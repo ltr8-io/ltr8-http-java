@@ -20,7 +20,8 @@ import org.junit.jupiter.api.TestFactory;
 /**
  * The hub's conformance suite ({@code .suite/cases/}), every case judged through each entry point of
  * {@link MediaType} and {@link MediaTypeParser}: whole and over a range, through the caller's functions and a bound
- * {@link MediaTypeReader}, and the value read held to the case field by field and by its canonical text.
+ * {@link MediaTypeReader}, with a refusal that throws and one that answers, and the value read held to the case field
+ * by field and by its canonical text.
  */
 class HubVectorsTest {
 
@@ -83,15 +84,23 @@ class HubVectorsTest {
         int from = BEFORE.length();
         int to = from + text.length();
         MediaTypeReader<MediaType> reader = parser.reader(MediaType::of, MediaTypeRefusal.throwing());
+        MediaTypeReader<Object> answering = parser.reader(MediaType::of, ANSWERED);
         List<Read> reads = new ArrayList<>(List.of(
-                new Read("parser.parse", () -> parser.parse(text), 0),
-                new Read("parser.parse(CharBuffer)", () -> parser.parse(CharBuffer.wrap(text)), 0),
-                new Read("parser.parse(from, to, value, refusal)",
+                new Read("parser.parse", true, () -> parser.parse(text), 0),
+                new Read("parser.parse(CharBuffer)", true, () -> parser.parse(CharBuffer.wrap(text)), 0),
+                new Read("parser.parse(from, to, value, refusal)", true,
                         () -> parser.parse(buffer, from, to, MediaType::of, MediaTypeRefusal.throwing()), from),
-                new Read("reader.read", () -> reader.read(text), 0),
-                new Read("reader.read(from, to)", () -> reader.read(new StringBuilder(buffer), from, to), from)));
+                new Read("reader.read", true, () -> reader.read(text), 0),
+                new Read("reader.read(from, to)", true, () -> reader.read(new StringBuilder(buffer), from, to), from),
+                new Read("parser.parse(value, answered refusal)", false,
+                        () -> parser.parse(text, MediaType::of, ANSWERED), 0),
+                new Read("parser.parse(from, to, value, answered refusal)", false,
+                        () -> parser.parse(buffer, from, to, MediaType::of, ANSWERED), from),
+                new Read("reader.read, answered refusal", false, () -> answering.read(text), 0),
+                new Read("reader.read(from, to), answered refusal", false,
+                        () -> answering.read(new StringBuilder(buffer), from, to), from)));
         if (c.options() == null) {
-            reads.add(new Read("MediaType.parse", () -> MediaType.parse(text), 0));
+            reads.add(new Read("MediaType.parse", true, () -> MediaType.parse(text), 0));
         }
         for (Read read : reads) {
             read.judge(c, text, differences);
@@ -122,36 +131,68 @@ class HubVectorsTest {
         return differences;
     }
 
-    /** One raising entry point, and where in its sequence the text begins. */
-    private record Read(String name, Supplier<MediaType> call, int offset) {
+    /** What a read refused with: the reason and the index, or the constraint. */
+    private record Refused(MediaTypeSyntaxException.Reason reason, int index, Constraint constraint) {
+    }
+
+    /** Answers a refusal as data, so that what a refusal function is given is held to the case without a throw. */
+    private static final MediaTypeRefusal<Object> ANSWERED = new MediaTypeRefusal<>() {
+        @Override
+        public Object syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason, int index) {
+            return new Refused(reason, index, null);
+        }
+
+        @Override
+        public Object constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
+                                 int subtypeEnd) {
+            return new Refused(null, -1, constraint);
+        }
+    };
+
+    /**
+     * One entry point that says why it refuses, whether it says so by throwing, and where in its sequence the text
+     * begins.
+     */
+    private record Read(String name, boolean throwing, Supplier<Object> call, int offset) {
 
         void judge(Case c, String text, List<String> differences) {
-            MediaType read;
+            Object answered;
             try {
-                read = call.get();
-            } catch (MediaTypeSyntaxException e) {
-                Integer index = e.index() < 0 ? null : Case.codePoints(text, e.index() - offset);
-                HubSuite.Refusal expected = c.refused();
-                if (expected == null || !e.reason().name().equals(expected.reason())
-                        || !Objects.equals(index, expected.index())) {
-                    differences.add(name + " refused " + e.reason() + (index == null ? "" : " at " + index)
-                            + ", expected " + answer(c));
+                answered = call.get();
+            } catch (RuntimeException e) {
+                if (throwing && e instanceof MediaTypeSyntaxException syntax) {
+                    answered = new Refused(syntax.reason(), syntax.index(), null);
+                } else if (throwing && e instanceof MediaTypeConstraintException constraint) {
+                    answered = new Refused(null, -1, constraint.constraint());
+                } else {
+                    differences.add(name + " raised " + e + ", expected " + answer(c));
+                    return;
                 }
-                return;
-            } catch (MediaTypeConstraintException e) {
-                if (c.refused() == null || !named(e.constraint(), c.refused().constraint())) {
-                    differences.add(name + " refused the constraint " + e.constraint() + ", expected "
+            }
+            if (answered instanceof Refused refused) {
+                refused(refused, c, text, differences);
+            } else if (c.accepted() == null) {
+                differences.add(name + " accepted " + answered + ", expected " + answer(c));
+            } else {
+                value(name, (MediaType) answered, c, differences);
+            }
+        }
+
+        private void refused(Refused refused, Case c, String text, List<String> differences) {
+            HubSuite.Refusal expected = c.refused();
+            if (refused.constraint() != null) {
+                if (expected == null || expected.constraint() == null
+                        || !named(refused.constraint(), expected.constraint())) {
+                    differences.add(name + " refused the constraint " + refused.constraint() + ", expected "
                             + answer(c));
                 }
                 return;
-            } catch (RuntimeException e) {
-                differences.add(name + " raised " + e + ", expected " + answer(c));
-                return;
             }
-            if (c.accepted() == null) {
-                differences.add(name + " accepted " + read + ", expected " + answer(c));
-            } else {
-                value(name, read, c, differences);
+            Integer index = refused.index() < 0 ? null : Case.codePoints(text, refused.index() - offset);
+            if (expected == null || !refused.reason().name().equals(expected.reason())
+                    || !Objects.equals(index, expected.index())) {
+                differences.add(name + " refused " + refused.reason() + (index == null ? "" : " at " + index)
+                        + ", expected " + answer(c));
             }
         }
     }

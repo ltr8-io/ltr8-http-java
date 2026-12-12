@@ -65,8 +65,9 @@ final class AllocationProbe {
     }
 
     /**
-     * The claims of one test, each measured, printed and asserted as it is made. A ceiling is the measured figure
-     * with a quarter again of headroom, for another JDK's object layout.
+     * The claims of one test, each measured, printed and asserted as it is made: exactly, but for a thrown refusal,
+     * whose stack trace is the JDK's own and grows with the caller's stack. That is held to a ceiling, the measured
+     * figure with a quarter again of headroom, so a change smaller than the headroom passes.
      */
     static final class Ledger {
 
@@ -83,11 +84,15 @@ final class AllocationProbe {
             assertEquals(0, beyond, entry + " allocated " + beyond + " bytes beyond its value");
         }
 
-        /** A successful call that allocates its value and at most {@code ceiling} bytes besides. */
-        void beyondAtMost(String entry, Runnable call, Runnable value, long ceiling) {
+        /**
+         * A successful call that allocates its value and some objects besides: exactly what {@code built} does, which
+         * builds the same objects directly, so that the claim holds whatever a JDK's object layout.
+         */
+        void beyondExactly(String entry, Runnable call, Runnable value, Runnable built) {
             long beyond = beyond(entry, call, value);
-            assertTrue(beyond <= ceiling, entry + " allocated " + beyond + " bytes beyond its value, over the "
-                    + ceiling + " claimed");
+            long expected = bytesPerCall(built) - bytesPerCall(value);
+            assertEquals(expected, beyond, entry + " allocated " + beyond + " bytes beyond its value, not the "
+                    + expected + " of the objects claimed");
         }
 
         /** A call that returns no value, or refuses without throwing, and allocates nothing. */
@@ -96,10 +101,15 @@ final class AllocationProbe {
             assertEquals(0, total, entry + " allocated " + total + " bytes");
         }
 
-        /** A call that returns no value, or refuses without throwing, and allocates at most {@code ceiling}. */
-        void atMost(String entry, Runnable call, long ceiling) {
+        /**
+         * A call that returns no value, or refuses without throwing, and allocates exactly what {@code built} does,
+         * which builds the same objects directly.
+         */
+        void exactly(String entry, Runnable call, Runnable built) {
             long total = total(entry, call);
-            assertTrue(total <= ceiling, entry + " allocated " + total + " bytes, over the " + ceiling + " claimed");
+            long expected = bytesPerCall(built);
+            assertEquals(expected, total, entry + " allocated " + total + " bytes, not the " + expected
+                    + " of the objects claimed");
         }
 
         /**

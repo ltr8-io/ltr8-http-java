@@ -159,7 +159,7 @@ with the parse called from a frame 93 deep.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `MediaType.parse` of `text/html;charset=utf-8` | `MediaType` (288) | 0 | 2,928, `text/html;charset` | |
+| `MediaType.parse` of `text/html;charset=utf-8` | `MediaType` (288) | 0 | 3,056, `text/html;charset` | |
 | `MediaType.parse` of `application/json` | `MediaType` (128) | 0 | | |
 | `MediaType.parse` of `text/html;charset="utf-8"` | `MediaType` (288) | 0 | | |
 | `MediaType.parse` of `Text/HTML; Charset="UTF-8"` | `MediaType` (288) | 144: `Text`, `HTML` and `UTF-8` as read, each copied before it is folded | | |
@@ -167,10 +167,10 @@ with the parse called from a frame 93 deep.
 | `MediaType.tryParse` | `Optional<MediaType>` | 16: the `Optional` | | 0 |
 | `MediaType.isValid` | `boolean` | 0 | | 0 |
 | `MediaType.isValid` of `text/plain;a=1;b=2` | `boolean` | 304: the names read, held to find a repeat | | 320, `text/plain;a=1;A=2` |
-| `MediaTypeParser.ANY.parse` | `MediaType` (288) | 0 | 2,928 | |
+| `MediaTypeParser.ANY.parse` | `MediaType` (288) | 0 | 3,056 | |
 | `MediaTypeParser.ANY.tryParse` | `Optional<MediaType>` | 16 | | 0 |
 | `MediaTypeParser.ANY.isValid` | `boolean` | 0 | | 0 |
-| no parameters, `types("application")`, `suffixes("json")`: `.parse` of `application/ld+json` | `MediaType` (128) | 0 | 2,928, `text/html;charset`; 3,400, `application/xml`, a `MediaTypeConstraintException` | |
+| no parameters, `types("application")`, `suffixes("json")`: `.parse` of `application/ld+json` | `MediaType` (128) | 0 | 3,056, `text/html;charset`; 3,544, `application/xml`, a `MediaTypeConstraintException` | |
 | the same parser, `.tryParse` | `Optional<MediaType>` | 16 | | 0 |
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |
 
@@ -181,7 +181,7 @@ capture nothing.
 
 | Functions | On success | Refusal of the text | Refusal by a constraint |
 |---|---|---|---|
-| `MediaType::of`, `MediaTypeRefusal.throwing()` | the `MediaType`, nothing beyond | 2,928 | 3,400 |
+| `MediaType::of`, `MediaTypeRefusal.throwing()` | the `MediaType`, nothing beyond | 3,056 | 3,544 |
 | a value function returning a held `MediaType`, a refusal returning a held sentinel | 0 | 0; 320 for `text/plain;a=1;A=2` | 0 |
 
 `HeldMediaTypes.COMMON`, through its own `parse` (whole, ranged and over a `StringBuilder`) and as the value function
@@ -208,8 +208,9 @@ object headers, **in the interpreter** (`-Xint`). The interpreter allocates exac
 on every run; compiled code only allocates less, because C2 removes some objects at some call sites and not at
 others. So each figure is the most a call allocates.
 
-`MediaTypeParseAllocationTest` holds every figure, asserting zero where it is zero and otherwise a ceiling a quarter
-above it. `./gradlew parseAllocation` runs it, and `test` runs it.
+`MediaTypeParseAllocationTest` holds each of these figures exactly, against the same objects built directly, but for
+a thrown refusal's: its stack trace is the JDK's own and grows with the caller's stack, so the test holds it to a
+ceiling a quarter above the figure. `./gradlew parseAllocation` runs it, and `test` runs it.
 
 ## Speed
 

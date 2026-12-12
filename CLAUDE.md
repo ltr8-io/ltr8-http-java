@@ -69,7 +69,8 @@ change of its own, and the report gives the count of cases run.
 
 `MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
 depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves
-with what was inlined. It holds the README's allocation figures; a change that moves one changes the README with it.
+with what was inlined. It prints each figure the README states; a change that moves one changes the README with it,
+a thrown refusal's too, which the test holds only to a ceiling.
 
 The module is `io.ltr8.http`, exports the one package of that name and requires nothing.
 
@@ -192,4 +193,7 @@ Each is easy to break silently; the test that holds it is named.
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
   reasons and the three constraints, so that nothing is added unnoticed. The test does not read the hub's
   `docs/surface.md`: a change to a public name is a change to that page too.
-- **What a parse allocates is what the README states.** `MediaTypeParseAllocationTest`, on `parseAllocation`.
+- **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
+  a refusal that is not thrown only what the README names.** Both are held exactly, against the same objects built
+  directly. A thrown refusal is held to a ceiling a quarter above the README's figure, and no closer.
+  `MediaTypeParseAllocationTest`, on `parseAllocation`.

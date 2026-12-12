@@ -5,7 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 /** {@link Quoting}'s rule, held through the messages of this library's refusals. */
 class RefusedTextQuotingTest {
@@ -42,6 +45,7 @@ class RefusedTextQuotingTest {
     void theBoundCountsCodePointsAndCutsNoPair() {
         assertEquals("\"" + "a".repeat(40) + "\"", Quoting.quote("a".repeat(40)));
         assertEquals("\"" + "a".repeat(39) + "\uD83D\uDE00...\"", Quoting.quote("a".repeat(39) + "\uD83D\uDE00b"));
+        assertEquals("\"" + "\uD83D\uDE00".repeat(40) + "\"", Quoting.quote("\uD83D\uDE00".repeat(40)));
         assertEquals("\"\\u0022\\u005C'\"", Quoting.quote("\"\\'"));
     }
 
@@ -50,6 +54,57 @@ class RefusedTextQuotingTest {
         assertEquals("types holds \"\\u0007" + "a".repeat(Quoting.BOUND - 1) + "...\", which is not an RFC 6838 name",
                 assertThrows(IllegalArgumentException.class, () -> MediaType.parser().types(LONG).build())
                         .getMessage());
+    }
+
+    /** Each place a message quotes, by a text that quoting by any other rule would write otherwise. */
+    @Test
+    void everyPlaceAMessageQuotesIsByTheRule() {
+        String a = "a".repeat(50);
+        String bounded = "\"" + "a".repeat(Quoting.BOUND) + "...\"";
+        assertSyntax("\"text/html \\u0007\" has \"\\u0007\" where ';' or the end belongs", "text/html \u0007");
+        assertSyntax("\"\\u0007/html\" has a type beginning with \"\\u0007\", and a type begins with a letter or digit "
+                + "(RFC 6838 \u00a74.2)", "\u0007/html");
+        assertSyntax("\"text/\\u0007\" has a subtype beginning with \"\\u0007\", and a subtype begins with a letter or "
+                + "digit (RFC 6838 \u00a74.2)", "text/\u0007");
+        assertSyntax("\"a/b;" + "a".repeat(Quoting.BOUND - 4) + "...\" has the parameter " + bounded + " with no value",
+                "a/b;" + a + "=");
+        assertSyntax("\"a/b;" + "a".repeat(Quoting.BOUND - 4) + "...\" has the parameter " + bounded
+                + " twice, and parameters are a map", "a/b;" + a + "=1;" + a + "=2");
+
+        assertConstraint("\"a/b;a=\\u0022\\u0009\\u0022\" carries parameters, which are not admitted",
+                MediaType.parser().allowParameters(false), "a/b;a=\"\t\"");
+        assertConstraint(bounded + " has the type " + bounded + ", which is not admitted",
+                MediaType.parser().types("text"), a + "/b");
+        assertConstraint("\"b/" + "a".repeat(Quoting.BOUND - 2) + "...\" has the subtype " + bounded
+                + ", which neither is nor ends with an admitted suffix", MediaType.parser().suffixes("json"), "b/" + a);
+
+        assertArgument("\"\\u0007\" has no type over [0, 0) and subtype over [1, 1)",
+                () -> MediaType.of("\u0007", 0, 1, 0, 1));
+        assertArgument("the parameters of \"a/b;\\u0007\" are not a media type's: has a parameter that is not a token "
+                + "name, '=', and a value", () -> MediaType.of("a/b;\u0007", 0, 5, 1, 3));
+        assertArgument("types holds \"\\u0007\", which is not an RFC 6838 name",
+                () -> MediaType.parser().types("\u0007").build());
+        assertArgument("suffixes holds \"\\u0007\", which is not an RFC 6838 name",
+                () -> MediaType.parser().suffixes("\u0007").build());
+        assertArgument("suffixes holds \"+\\u0007\", and a suffix is the text after a subtype's last '+'",
+                () -> MediaType.parser().suffixes("+\u0007").build());
+        MediaType many = MediaType.parse(IntStream.range(0, 65).mapToObj(i -> ";p" + i + "=1")
+                .collect(Collectors.joining("", a + "/b", "")));
+        assertArgument(bounded + " has more than 64 parameters, the most a held media type may have",
+                () -> HeldMediaTypes.holding(many));
+    }
+
+    private static void assertSyntax(String message, String text) {
+        assertEquals(message, assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse(text)).getMessage());
+    }
+
+    private static void assertConstraint(String message, MediaTypeParser.Builder options, String text) {
+        assertEquals(message, assertThrows(MediaTypeConstraintException.class, () -> options.build().parse(text))
+                .getMessage());
+    }
+
+    private static void assertArgument(String message, Executable misuse) {
+        assertEquals(message, assertThrows(IllegalArgumentException.class, misuse).getMessage());
     }
 
     private static boolean escapedCategory(int codePoint) {

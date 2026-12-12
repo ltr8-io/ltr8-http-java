@@ -82,7 +82,8 @@ class HeldMediaTypesTest {
                 "text/plain;charset=utf-8;charset=utf-8", "text/plain;charset=utf-8 ", "application/json ",
                 "application/jso", "application/jsonx", "application/json;charset=\"utf-8", "application/json;q=1",
                 "applicatio/njson", "text/plain;charset=\"utf-8\"x", "text/plain;charset=utf-8x",
-                "text/plain;charset=\"utf-8x\"", "text/plain;charset=\"utf-\"", "text/plain;charsex=utf-8"));
+                "text/plain;charset=\"utf-8x\"", "text/plain;charset=\"utf-\"", "text/plain;charsex=utf-8",
+                "text/plain;charset=\"utf-9\"", "text/plain;charset=\"utf-8\\", "text/plain;charset:utf-8"));
         for (String text : texts) {
             Object expected = outcome(() -> MediaType.parse(text));
             Object actual = outcome(() -> HeldMediaTypes.COMMON.parse(text));
@@ -107,7 +108,11 @@ class HeldMediaTypesTest {
             for (int n = 0; n < 20; n++) {
                 int slash = random.nextInt(text.length() + 2) - 1;
                 int subtypeEnd = random.nextInt(text.length() + 2) - 1;
-                int to = n % 2 == 0 ? text.length() : Math.max(0, Math.min(text.length(), subtypeEnd + 1));
+                int to = switch (n % 3) {
+                    case 0 -> text.length();
+                    case 1 -> Math.max(0, Math.min(text.length(), subtypeEnd + 1));
+                    default -> random.nextInt(text.length() + 1);
+                };
                 Object expected = outcome(() -> MediaType.of(text, 0, to, slash, subtypeEnd));
                 Object actual = outcome(() -> HeldMediaTypes.COMMON.of(text, 0, to, slash, subtypeEnd));
                 assertEquals(expected, actual, text + " " + slash + " " + subtypeEnd);
@@ -115,6 +120,8 @@ class HeldMediaTypesTest {
         }
         assertThrows(IllegalArgumentException.class, () -> HeldMediaTypes.COMMON.of("application/json ", 0, 17, 11, 16));
         assertThrows(IllegalArgumentException.class, () -> HeldMediaTypes.COMMON.of("application/json", 0, 16, 12, 16));
+        // The name held, running past the range.
+        assertThrows(IllegalArgumentException.class, () -> HeldMediaTypes.COMMON.of("application/json", 0, 12, 11, 16));
         assertThrows(IndexOutOfBoundsException.class, () -> HeldMediaTypes.COMMON.of("application/json", 0, 17, 11, 16));
     }
 
@@ -151,6 +158,26 @@ class HeldMediaTypesTest {
         assertEquals(MediaTypeSyntaxException.Reason.SEPARATOR + " 8", separator.reason() + " " + separator.index());
         MediaTypeSyntaxException noValue = assertThrows(MediaTypeSyntaxException.class, () -> held.parse("a/b;x="));
         assertEquals(MediaTypeSyntaxException.Reason.NO_VALUE + " 6", noValue.reason() + " " + noValue.index());
+    }
+
+    /** {@code ap} and {@code c2} hash alike, so only the comparison of the name tells them apart. */
+    @Test
+    void aNameThatHashesAsAHeldOneDoesIsNotIt() {
+        assertEquals("text/ap".hashCode(), "text/c2".hashCode());
+        HeldMediaTypes held = HeldMediaTypes.holding(MediaType.parse("text/ap"));
+        assertEquals(MediaType.parse("text/c2"), held.parse("text/c2"));
+        assertEquals(MediaType.parse("text/c2"), held.of("text/c2", 0, 7, 4, 7));
+    }
+
+    /** U+212A folds to {@code k} outside ASCII, and no name or value holds it. */
+    @Test
+    void onlyAsciiFoldsIntoAHeldName() {
+        HeldMediaTypes held = HeldMediaTypes.holding(MediaType.parse("text/k;k=1"),
+                MediaType.parse("text/plain;charset=koi8-r"));
+        for (String text : List.of("text/\u212A;k=1", "text/k;\u212A=1", "text/plain;charset=\u212Aoi8-r",
+                "text/plain;charset=\"\u212Aoi8-r\"")) {
+            assertThrows(MediaTypeSyntaxException.class, () -> held.parse(text), text);
+        }
     }
 
     @Test

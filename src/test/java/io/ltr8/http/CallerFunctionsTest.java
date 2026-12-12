@@ -217,6 +217,15 @@ class CallerFunctionsTest {
                 () -> JSON_ONLY.parse("text/html", NOT_CALLED_VALUE, MediaTypeRefusal.throwing()));
     }
 
+    @ParameterizedTest
+    @MethodSource("parsers")
+    void theValueFunctionIsNotCalledWhereTheTextIsRefused(MediaTypeParser parser) {
+        MediaType html = MediaType.parse("text/html");
+        for (SyntaxReasonTest.Refused refused : SyntaxReasonTest.REFUSED) {
+            assertSame(html, parser.parse(refused.text(), NOT_CALLED_VALUE, new Sentinel<>(html)), refused.text());
+        }
+    }
+
     /** Binding functions leaves the parser as it was: its verdicts never reach a caller's function. */
     @ParameterizedTest
     @MethodSource("parsers")
@@ -239,10 +248,16 @@ class CallerFunctionsTest {
     @Test
     void ofRefusesWhatIsNotAMediaTypesComponents() {
         assertEquals(MediaType.parse("text/html;a=\"b\""), MediaType.of("<Text/HTML ; A=\"b\">", 1, 18, 5, 10));
-        for (int[] at : new int[][] {{0, 9, 3, 9}, {0, 9, 4, 8}, {0, 9, 4, 10}, {0, 9, 9, 9}, {0, 4, 4, 9}}) {
+        for (int[] at : new int[][] {{0, 9, 3, 9}, {0, 9, 4, 8}, {0, 9, 4, 10}, {0, 9, 9, 9}, {0, 4, 4, 9},
+                {0, 9, -1, 9}, {0, 9, 4, 4}, {0, 9, 4, 3}, {5, 9, 4, 9}}) {
             assertThrows(IllegalArgumentException.class,
                     () -> MediaType.of("text/html", at[0], at[1], at[2], at[3]), () -> Arrays.toString(at));
         }
+        // A valid name on each side of the slash given, which is no '/'.
+        assertThrows(IllegalArgumentException.class, () -> MediaType.of("text;html", 0, 9, 4, 9));
+        assertThrows(IllegalArgumentException.class, () -> MediaType.of("texthtml", 0, 8, 3, 8));
+        // A valid subtype that runs past the range, within the text.
+        assertThrows(IllegalArgumentException.class, () -> MediaType.of("text/html", 0, 8, 4, 9));
         for (String text : List.of("*/html", "text/*", "te xt/html", "text/ht ml", "text/html;a", "text/html ",
                 "text/html;a=1;A=2")) {
             int slash = text.indexOf('/');

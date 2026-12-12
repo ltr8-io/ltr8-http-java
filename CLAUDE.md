@@ -2,12 +2,15 @@
 
 A Java library, `io.ltr8.http`, that reads the values an HTTP field carries, each to its RFC: the first is the media
 type of RFC 6838, with the parameters of RFC 9110 and the structured suffix of RFC 6839. Its runtime dependencies are
-of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has none yet.
+of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has none.
 
-The repository holds the build and no source yet. The library is being prepared within the TSON implementations for
-Java and TypeScript, which write and confirm it first, and it moves here once they have confirmed it. That move is the
-first work here: what the library answers is settled at the hub, and `README.md` and this file gain their account of
-it in the change that brings it.
+The JDK has no type for a media type, so the library defines its own, `MediaType`: immutable, equal by type, subtype
+and parameter map, its `toString()` the canonical text. `MediaType.parse`, `tryParse` and `isValid` read one;
+`MediaType.parser()` builds a `MediaTypeParser`, which also judges a media type against its options (no parameters,
+the top-level types listed, the RFC 6839 suffixes listed) and refuses one it does not admit with a
+`MediaTypeConstraintException`. A parser takes the caller's functions, a `MediaTypeValue` that makes the result and a
+`MediaTypeRefusal` that answers a refusal, per call or bound once in a `MediaTypeReader`. `HeldMediaTypes` is a value
+function that returns the instance it holds where the text spells a media type equal to it.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -34,14 +37,16 @@ This repository is the Java port of the ltr8-http project, one library in severa
 - **The version is the project's.** `X.Y.Z` means the same answers in every port, but for the differences
   `docs/differences.md` lists, and a release is cut in every port together.
 
-The TSON implementation for Java (`litterat/ltr8-io-tson-java`) prepares the library in its module `ltr8-http`. A
-commit imported from there carries an `Imported-from:` trailer naming the original, and an issue or pull request such
-a message names is that repository's (`litterat/ltr8-io-tson-java#N`).
+The library was first written in the TSON implementation for Java (`litterat/ltr8-io-tson-java`), as its module
+`ltr8-http`, and imported from there. A commit imported from there carries an `Imported-from:` trailer naming the
+original, and an issue or pull request such a message names is that repository's (`litterat/ltr8-io-tson-java#N`).
 
 ## Build
 
 ```
+scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
+./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it
 ./gradlew test --tests "io.ltr8.http.<a test class>"
 ./gradlew publishToMavenLocal    # unsigned, and needs no key
 scripts/check-line-length.sh     # lines this working tree adds over 125 characters
@@ -53,9 +58,21 @@ and on the latest by running the build under each (`JAVA_HOME`).
 JDKs on the development machine are installed with SDKMAN, one directory a version under
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
 
-The module is `io.ltr8.http`, and exports the one package of that name. `src/main/java/module-info.java` is written
-with the first type: a module cannot export a package that holds none, so there is no module descriptor while there
-is no source.
+The tests include the project's conformance suite, which `HubVectorsTest` reads through `HubSuite` from
+`.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
+reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling `../ltr8-http` when that holds the commit
+and otherwise from GitHub, replaces a `.suite/` at another commit and leaves one at the pin alone. CI runs it before
+the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
+script; it never skips. `.suite/` is ignored by git and is in no jar. The reader parses the suite with `Json`, a strict
+JSON reader in the test sources, since the JDK has none and JUnit stays the tests' one dependency. Moving the pin is a
+change of its own, and the report gives the count of cases run.
+
+`MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
+depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves
+with what was inlined. It prints each figure the README states; a change that moves one changes the README with it,
+the size of a value and a thrown refusal's figure too, which the test does not hold to the byte.
+
+The module is `io.ltr8.http`, exports the one package of that name and requires nothing.
 
 ## A change
 
@@ -146,4 +163,43 @@ part; the upload is `curl`.
 
 Each is easy to break silently; the test that holds it is named.
 
-None is stated yet. An invariant is added here with the code that keeps it and the test that holds it.
+- **The reason and the index of a refusal are the contract between ports**, and the order a media type is judged
+  in decides the reason where text breaks two rules: the `/`, then `MEDIA_RANGE`, then the type and then the subtype,
+  each by its length before its characters, then the parameters from the left, each wholly before the next. The index
+  counts UTF-16 units from the start of the sequence given, a range's into the caller's buffer; `NO_SLASH` alone has
+  none, -1. `SyntaxReasonTest.eachRefusalHasItsReasonAndIndex` and `HubVectorsTest`.
+- **Equality is the RFCs'**: names without ASCII case, parameters a map, a quoted value equal to its token, and only
+  `charset`'s value folded, a closed list. `MediaTypeTest.namesFoldAndAQuotedValueEqualsItsToken`,
+  `aValueOtherThanCharsetKeepsItsCase` and `parametersAreAMap`.
+- **A configured parser judges the text before the options, and the options in `Constraint`'s order**: parameters,
+  then type, then suffix. `ConfigurableParserTest.aSyntaxErrorIsThrownBeforeAnyOptionIsJudged` and
+  `theOptionsAreJudgedParametersThenTypeThenSuffix`.
+- **A list of options is the set it holds**: an unset `types` or `suffixes` admits every media type, and an empty one
+  admits none, so `build()` refuses it. `ConfigurableParserTest.anEmptyListAdmitsNoMediaTypeAndBuildsNoParser`
+  and `anyIsAParserWithNoOptionSet`.
+- **Nothing is built for a refused media type**: the text and the options are judged in place before the value
+  function is called, and `tryParse`, `isValid` and `violation` call no caller's function.
+  `CallerFunctionsTest.theValueFunctionIsNotCalledWhereTheTextIsRefused`,
+  `theValueFunctionIsNotCalledWhereAConstraintRefuses` and `theFormsThatStateAVerdictConsultNoCallersFunction`.
+- **The forms that do not throw agree with `parse`.** `SyntaxReasonTest.theFormsThatDoNotThrowAgreeWithParse`, and
+  `ConfigurableParserTest.theFormsThatDoNotThrowAgreeWithParse` and `violationJudgesAValueAsParseJudgesItsText`.
+- **`MediaType.of` judges its components again**, so no arguments a parse would not give make a media type.
+  `CallerFunctionsTest.ofRefusesWhatIsNotAMediaTypesComponents` and
+  `HeldMediaTypesTest.argumentsAParseWouldNotGiveAreRefusedAsMediaTypeOfRefusesThem`.
+- **A held media type is returned exactly where `equals` would say so** of the value a parse builds, and it is that
+  value in every respect but identity. A match skips the parser's judgement, so the comparison alone refuses what is
+  not a media type. `HeldMediaTypesTest`: `aTextGetsTheInstanceHeldExactlyWhereItsValueIsHeld`,
+  `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld`, `theCallersOwnSetComparesParametersAsAMap`,
+  `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`, `aNameThatHashesAsAHeldOneDoesIsNotIt` and
+  `onlyAsciiFoldsIntoAHeldName`.
+- **A refused text is quoted by the one rule every ltr8 library quotes by** (`Quoting`): bounded, and each control,
+  format, separator and surrogate character escaped. `RefusedTextQuotingTest`, whose
+  `everyPlaceAMessageQuotesIsByTheRule` has a row for each place a message quotes: a new one is a new row.
+- **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
+  reasons and the three constraints, so that nothing is added unnoticed. The test does not read the hub's
+  `docs/surface.md`: a change to a public name is a change to that page too.
+- **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
+  a refusal that is not thrown only what the README names.** Both are held exactly, against the same objects built
+  directly, so the size of a value itself is not held. A thrown refusal is held to a ceiling a quarter above the
+  README's figure, and no closer.
+  `MediaTypeParseAllocationTest`, on `parseAllocation`.

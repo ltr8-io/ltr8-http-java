@@ -189,7 +189,7 @@ Each is easy to break silently; the test that holds it is named.
   `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld` and `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`.
 - **A refused text is quoted by the one rule every ltr8 library quotes by** (`Quoting`): bounded, and each control,
   format, separator and surrogate character escaped. `RefusedTextQuotingTest`.
-- **The public surface is the settled one**, the names the hub's `docs/surface.md` gives in its Java column: the
-  public types, their members, the fourteen reasons and the three constraints, so that nothing is added unnoticed.
-  `PublicSurfaceTest`.
+- **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
+  reasons and the three constraints, so that nothing is added unnoticed. The test does not read the hub's
+  `docs/surface.md`: a change to a public name is a change to that page too.
 - **What a parse allocates is what the README states.** `MediaTypeParseAllocationTest`, on `parseAllocation`.

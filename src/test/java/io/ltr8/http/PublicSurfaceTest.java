@@ -132,6 +132,8 @@ class PublicSurfaceTest {
         assertEquals(List.of(MediaTypeConstraintException.Constraint.ALLOW_PARAMETERS,
                 MediaTypeConstraintException.Constraint.TYPES, MediaTypeConstraintException.Constraint.SUFFIXES),
                 List.of(MediaTypeConstraintException.Constraint.values()));
+        assertEquals(Set.of("field ALLOW_PARAMETERS", "field TYPES", "field SUFFIXES", "values()", "valueOf(String)"),
+                publicMembers(MediaTypeConstraintException.Constraint.class));
     }
 
     @Test

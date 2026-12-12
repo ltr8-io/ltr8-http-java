@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Each {@link Reason} with the index it reports, the forms that do not throw agreeing with {@link MediaType#parse},
- * and the sentence a refusal carries. Characters beyond ASCII are escapes.
+ * and the sentence a refusal carries. Characters beyond ASCII in the texts parsed are escapes.
  */
 class SyntaxReasonTest {
 
@@ -37,7 +37,7 @@ class SyntaxReasonTest {
             new Refused(LONG + "/html", Reason.TYPE_LENGTH, 0),
             new Refused("-text/html", Reason.TYPE_CHARACTER, 0),
             new Refused("te xt/html", Reason.TYPE_CHARACTER, 2),
-            new Refused("téxt/html", Reason.TYPE_CHARACTER, 1),
+            new Refused("t\u00e9xt/html", Reason.TYPE_CHARACTER, 1),
             new Refused("text/", Reason.SUBTYPE_LENGTH, 5),
             new Refused("text/;a=b", Reason.SUBTYPE_LENGTH, 5),
             new Refused("text/" + LONG, Reason.SUBTYPE_LENGTH, 5),
@@ -50,7 +50,7 @@ class SyntaxReasonTest {
             new Refused(PAIR.repeat(128) + "/html", Reason.TYPE_LENGTH, 0),
             new Refused("text/" + PAIR.repeat(128), Reason.SUBTYPE_LENGTH, 5),
             new Refused("text/.html", Reason.SUBTYPE_CHARACTER, 5),
-            new Refused("text/hétml", Reason.SUBTYPE_CHARACTER, 6),
+            new Refused("text/h\u00e9tml", Reason.SUBTYPE_CHARACTER, 6),
             new Refused("text/a/b", Reason.SUBTYPE_CHARACTER, 6),
             new Refused("text/html ", Reason.TRAILING_WHITESPACE, 9),
             new Refused("text/html;a=b \t", Reason.TRAILING_WHITESPACE, 13),
@@ -62,8 +62,8 @@ class SyntaxReasonTest {
             new Refused("text/html;a b=c", Reason.PARAMETER_NAME, 11),
             new Refused("text/html;title=\"open", Reason.UNCLOSED_QUOTE, 16),
             new Refused("text/html;a=\"x\\", Reason.QUOTED_PAIR, 14),
-            new Refused("text/html;a=\"\\é\"", Reason.QUOTED_PAIR, 13),
-            new Refused("text/html;a=\"é\"", Reason.QUOTED_CHARACTER, 13),
+            new Refused("text/html;a=\"\\\u00e9\"", Reason.QUOTED_PAIR, 13),
+            new Refused("text/html;a=\"\u00e9\"", Reason.QUOTED_CHARACTER, 13),
             new Refused("text/html;a=\"\u0001\"", Reason.QUOTED_CHARACTER, 13),
             new Refused("text/html;charset=", Reason.NO_VALUE, 18),
             new Refused("text/html;a=;b=c", Reason.NO_VALUE, 12),
@@ -153,7 +153,7 @@ class SyntaxReasonTest {
                         "holds U+0001 in a quoted parameter value, where it may not stand",
                         "has the parameter \"charset\" with no value",
                         "has the parameter \"a\" twice, and parameters are a map"),
-                Set.of("texthtml", "text/*", "text/", "-text/html", "text/hétml", "text/html ", "text/ht ml",
+                Set.of("texthtml", "text/*", "text/", "-text/html", "text/h\u00e9tml", "text/html ", "text/ht ml",
                         "text/html;charset", "text/html;title=\"open", "text/html;a=\"x\\",
                         "text/html;a=\"\u0001\"", "text/html;charset=", "text/plain;a=1;A=2").stream()
                         .map(text -> assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse(text))

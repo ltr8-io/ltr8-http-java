@@ -185,8 +185,8 @@ Each is easy to break silently; the test that holds it is named.
   `CallerFunctionsTest.ofRefusesWhatIsNotAMediaTypesComponents` and
   `HeldMediaTypesTest.argumentsAParseWouldNotGiveAreRefusedAsMediaTypeOfRefusesThem`.
 - **A held media type is returned exactly where `equals` would say so** of the value a parse builds, and it is that
-  value in every respect but identity. `HeldMediaTypesTest.aTextGetsTheInstanceHeldExactlyWhereItsValueIsHeld` and
-  `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld`.
+  value in every respect but identity. `HeldMediaTypesTest.aTextGetsTheInstanceHeldExactlyWhereItsValueIsHeld`,
+  `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld` and `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`.
 - **A refused text is quoted by the one rule every ltr8 library quotes by** (`Quoting`): bounded, and each control,
   format, separator and surrogate character escaped. `RefusedTextQuotingTest`.
 - **The public surface is the settled one**, the names the hub's `docs/surface.md` gives in its Java column: the

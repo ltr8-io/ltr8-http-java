@@ -138,6 +138,21 @@ class HeldMediaTypesTest {
                 () -> held.of("text/plain;format=flowed;format=flowed", 0, 38, 4, 10));
     }
 
+    /** A match skips the parser's judgement, so the comparison alone refuses a value only a quoted string may hold. */
+    @Test
+    void aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted() {
+        MediaType spaced = MediaType.parse("a/b;x=\"c d\"");
+        MediaType empty = MediaType.parse("a/b;x=\"\"");
+        HeldMediaTypes held = HeldMediaTypes.holding(spaced, empty);
+        assertSame(spaced, held.parse("A/B; X=\"c\\ d\""));
+        assertSame(empty, held.parse("A/B; X=\"\""));
+        MediaTypeSyntaxException separator = assertThrows(MediaTypeSyntaxException.class,
+                () -> held.parse("a/b;x=c d"));
+        assertEquals(MediaTypeSyntaxException.Reason.SEPARATOR + " 8", separator.reason() + " " + separator.index());
+        MediaTypeSyntaxException noValue = assertThrows(MediaTypeSyntaxException.class, () -> held.parse("a/b;x="));
+        assertEquals(MediaTypeSyntaxException.Reason.NO_VALUE + " 6", noValue.reason() + " " + noValue.index());
+    }
+
     @Test
     void ofTwoEqualTheFirstIsHeld() {
         MediaType first = MediaType.parse("text/plain");

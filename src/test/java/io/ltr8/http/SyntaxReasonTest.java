@@ -33,10 +33,17 @@ class SyntaxReasonTest {
             new Refused("*/*", Reason.MEDIA_RANGE, 0),
             new Refused("*/html", Reason.MEDIA_RANGE, 0),
             new Refused("text/*", Reason.MEDIA_RANGE, 5),
+            new Refused(LONG + "/*", Reason.MEDIA_RANGE, 129),
+            new Refused("-text/*", Reason.MEDIA_RANGE, 6),
+            // The index counts UTF-16 units: the type is one character and two of them.
+            new Refused(PAIR + "/*", Reason.MEDIA_RANGE, 3),
             new Refused("/html", Reason.TYPE_LENGTH, 0),
             new Refused(LONG + "/html", Reason.TYPE_LENGTH, 0),
             new Refused("-text/html", Reason.TYPE_CHARACTER, 0),
             new Refused("te xt/html", Reason.TYPE_CHARACTER, 2),
+            new Refused("-text/", Reason.TYPE_CHARACTER, 0),
+            new Refused("-text/-html", Reason.TYPE_CHARACTER, 0),
+            new Refused("/", Reason.TYPE_LENGTH, 0),
             new Refused("t\u00e9xt/html", Reason.TYPE_CHARACTER, 1),
             new Refused("text/", Reason.SUBTYPE_LENGTH, 5),
             new Refused("text/;a=b", Reason.SUBTYPE_LENGTH, 5),
@@ -52,6 +59,7 @@ class SyntaxReasonTest {
             new Refused("text/.html", Reason.SUBTYPE_CHARACTER, 5),
             new Refused("text/h\u00e9tml", Reason.SUBTYPE_CHARACTER, 6),
             new Refused("text/a/b", Reason.SUBTYPE_CHARACTER, 6),
+            new Refused("text/-html;a", Reason.SUBTYPE_CHARACTER, 5),
             new Refused("text/html ", Reason.TRAILING_WHITESPACE, 9),
             new Refused("text/html;a=b \t", Reason.TRAILING_WHITESPACE, 13),
             new Refused("text/ht ml", Reason.SEPARATOR, 8),
@@ -67,7 +75,9 @@ class SyntaxReasonTest {
             new Refused("text/html;a=\"\u0001\"", Reason.QUOTED_CHARACTER, 13),
             new Refused("text/html;charset=", Reason.NO_VALUE, 18),
             new Refused("text/html;a=;b=c", Reason.NO_VALUE, 12),
-            new Refused("text/plain;a=1;A=2", Reason.DUPLICATE_PARAMETER, 15));
+            new Refused("text/plain;a=1;A=2", Reason.DUPLICATE_PARAMETER, 15),
+            new Refused("text/plain;a=1;A=2;b=", Reason.DUPLICATE_PARAMETER, 15),
+            new Refused("text/plain;a=1;A=", Reason.NO_VALUE, 17));
 
     static final List<String> ADMITTED = List.of("text/html", "Text/HTML; Charset=\"UTF-8\"", "application/ld+json",
             "application/json", "image/svg+xml", "multipart/form-data;boundary=AbC", "text/plain;a=1;b=2",

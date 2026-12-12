@@ -121,12 +121,12 @@ class ConfigurableParserTest {
 
     @Test
     void aSyntaxErrorIsThrownBeforeAnyOptionIsJudged() {
-        // Every option refuses both texts. The second is wrong only in its parameters, which are read last.
-        MediaTypeSyntaxException name = assertThrows(MediaTypeSyntaxException.class, () -> ALL.parse("text/*;a=b"));
-        assertEquals(MediaTypeSyntaxException.Reason.MEDIA_RANGE, name.reason());
-        MediaTypeSyntaxException parameter = assertThrows(MediaTypeSyntaxException.class,
-                () -> ALL.parse("text/html;a"));
-        assertEquals(MediaTypeSyntaxException.Reason.PARAMETER_NAME, parameter.reason());
+        MediaTypeParser none = MediaType.parser().allowParameters(false).types("none").suffixes("none").build();
+        for (SyntaxReasonTest.Refused refused : SyntaxReasonTest.REFUSED) {
+            MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class,
+                    () -> none.parse(refused.text()), refused.text());
+            assertEquals(refused.reason() + " " + refused.index(), e.reason() + " " + e.index(), refused.text());
+        }
     }
 
     @Test

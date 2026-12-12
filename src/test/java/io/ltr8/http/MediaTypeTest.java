@@ -29,6 +29,13 @@ class MediaTypeTest {
         assertEquals(Optional.empty(), MediaType.parse("text/html").suffix());
     }
 
+    @Test
+    void theParametersAreUnmodifiable() {
+        for (String text : List.of("text/html", "text/html;a=b")) {
+            assertThrows(UnsupportedOperationException.class, () -> MediaType.parse(text).parameters().put("c", "d"));
+        }
+    }
+
     /** RFC 9110 §8.3.1's own example: these four are one media type. */
     @Test
     void namesFoldAndAQuotedValueEqualsItsToken() {
@@ -37,8 +44,12 @@ class MediaTypeTest {
                 "text/html;charset=UTF-8", "Text/HTML;Charset=\"utf-8\"", "text/html; charset=\"utf-8\"",
                 "text/html ; charset=utf-8"}) {
             assertEquals(canonical, MediaType.parse(spelling), spelling);
+            assertEquals(canonical.hashCode(), MediaType.parse(spelling).hashCode(), spelling);
         }
         assertEquals("text/html;charset=utf-8", MediaType.parse("Text/HTML;Charset=\"UTF-8\"").toString());
+        assertEquals(MediaType.parse("text/plain;format=abc"), MediaType.parse("text/plain;FORMAT=\"a\\bc\""));
+        assertNotEquals(MediaType.parse("text/xml"), MediaType.parse("application/xml"));
+        assertNotEquals(MediaType.parse("text/xml"), MediaType.parse("text/html"));
     }
 
     @Test

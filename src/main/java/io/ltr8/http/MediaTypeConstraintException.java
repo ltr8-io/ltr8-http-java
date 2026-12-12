@@ -43,6 +43,10 @@ public final class MediaTypeConstraintException extends IllegalArgumentException
         return constraint;
     }
 
+    /**
+     * The media type refused. It is null in an exception that was deserialized: a {@link MediaType} is not
+     * serializable, so the serialized form carries the constraint and the message without it.
+     */
     public MediaType mediaType() {
         return mediaType;
     }

@@ -3,6 +3,10 @@ package io.ltr8.http;
 import io.ltr8.http.MediaTypeConstraintException.Constraint;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -12,6 +16,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -136,6 +141,22 @@ class ConfigurableParserTest {
                 assertThrows(MediaTypeConstraintException.class, () -> ALL.parse("text/plain; A=b")).getMessage());
         assertEquals("\"text/plain\" has the type \"text\", which is not admitted",
                 assertThrows(MediaTypeConstraintException.class, () -> ALL.parse("Text/Plain")).getMessage());
+    }
+
+    @Test
+    void aDeserializedRefusalCarriesTheConstraintAndNoMediaType() throws Exception {
+        MediaTypeConstraintException thrown = assertThrows(MediaTypeConstraintException.class,
+                () -> ALL.parse("text/plain"));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+            out.writeObject(thrown);
+        }
+        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            MediaTypeConstraintException read = (MediaTypeConstraintException) in.readObject();
+            assertEquals(Constraint.TYPES, read.constraint());
+            assertEquals(thrown.getMessage(), read.getMessage());
+            assertNull(read.mediaType());
+        }
     }
 
     @Test

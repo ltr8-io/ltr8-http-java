@@ -31,7 +31,7 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
 
         /**
          * The type, the text before the {@code /}, is empty or longer than RFC 6838 §4.2's 127 characters, counted in
-         * code points; the index is 0.
+         * code points; the index is where the text begins: 0, or the start of the range read.
          */
         TYPE_LENGTH,
 
@@ -51,7 +51,10 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
         /** The subtype holds a character a {@code restricted-name} may not hold where it stands; the index is it. */
         SUBTYPE_CHARACTER,
 
-        /** The text ends in a space or tab; the index is the first of the whitespace that ends it. */
+        /**
+         * The text ends in spaces or tabs after the subtype or a parameter, with no {@code ;} between; whitespace after a
+         * last {@code ;} is admitted. The index is the first of the whitespace that ends the text.
+         */
         TRAILING_WHITESPACE,
 
         /**

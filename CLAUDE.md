@@ -70,7 +70,7 @@ change of its own, and the report gives the count of cases run.
 `MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
 depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves
 with what was inlined. It prints each figure the README states; a change that moves one changes the README with it,
-a thrown refusal's too, which the test holds only to a ceiling.
+the size of a value and a thrown refusal's figure too, which the test does not hold to the byte.
 
 The module is `io.ltr8.http`, exports the one package of that name and requires nothing.
 
@@ -175,25 +175,31 @@ Each is easy to break silently; the test that holds it is named.
   then type, then suffix. `ConfigurableParserTest.aSyntaxErrorIsThrownBeforeAnyOptionIsJudged` and
   `theOptionsAreJudgedParametersThenTypeThenSuffix`.
 - **A list of options is the set it holds**: an unset `types` or `suffixes` admits every media type, and an empty one
-  admits none, so `build()` refuses it. `ConfigurableParserTest.anEmptyListAdmitsNoMediaTypeAndBuildsNoParser`.
+  admits none, so `build()` refuses it. `ConfigurableParserTest.anEmptyListAdmitsNoMediaTypeAndBuildsNoParser`
+  and `anyIsAParserWithNoOptionSet`.
 - **Nothing is built for a refused media type**: the text and the options are judged in place before the value
   function is called, and `tryParse`, `isValid` and `violation` call no caller's function.
-  `CallerFunctionsTest.theValueFunctionIsNotCalledWhereAConstraintRefuses` and
-  `theFormsThatStateAVerdictConsultNoCallersFunction`.
-- **The forms that do not throw agree with `parse`.** `SyntaxReasonTest.theFormsThatDoNotThrowAgreeWithParse` and
-  `ConfigurableParserTest.theFormsThatDoNotThrowAgreeWithParse`.
+  `CallerFunctionsTest.theValueFunctionIsNotCalledWhereTheTextIsRefused`,
+  `theValueFunctionIsNotCalledWhereAConstraintRefuses` and `theFormsThatStateAVerdictConsultNoCallersFunction`.
+- **The forms that do not throw agree with `parse`.** `SyntaxReasonTest.theFormsThatDoNotThrowAgreeWithParse`, and
+  `ConfigurableParserTest.theFormsThatDoNotThrowAgreeWithParse` and `violationJudgesAValueAsParseJudgesItsText`.
 - **`MediaType.of` judges its components again**, so no arguments a parse would not give make a media type.
   `CallerFunctionsTest.ofRefusesWhatIsNotAMediaTypesComponents` and
   `HeldMediaTypesTest.argumentsAParseWouldNotGiveAreRefusedAsMediaTypeOfRefusesThem`.
 - **A held media type is returned exactly where `equals` would say so** of the value a parse builds, and it is that
-  value in every respect but identity. `HeldMediaTypesTest.aTextGetsTheInstanceHeldExactlyWhereItsValueIsHeld`,
-  `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld` and `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`.
+  value in every respect but identity. A match skips the parser's judgement, so the comparison alone refuses what is
+  not a media type. `HeldMediaTypesTest`: `aTextGetsTheInstanceHeldExactlyWhereItsValueIsHeld`,
+  `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld`, `theCallersOwnSetComparesParametersAsAMap`,
+  `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`, `aNameThatHashesAsAHeldOneDoesIsNotIt` and
+  `onlyAsciiFoldsIntoAHeldName`.
 - **A refused text is quoted by the one rule every ltr8 library quotes by** (`Quoting`): bounded, and each control,
-  format, separator and surrogate character escaped. `RefusedTextQuotingTest`.
+  format, separator and surrogate character escaped. `RefusedTextQuotingTest`, whose
+  `everyPlaceAMessageQuotesIsByTheRule` has a row for each place a message quotes: a new one is a new row.
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
   reasons and the three constraints, so that nothing is added unnoticed. The test does not read the hub's
   `docs/surface.md`: a change to a public name is a change to that page too.
 - **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
   a refusal that is not thrown only what the README names.** Both are held exactly, against the same objects built
-  directly. A thrown refusal is held to a ceiling a quarter above the README's figure, and no closer.
+  directly, so the size of a value itself is not held. A thrown refusal is held to a ceiling a quarter above the
+  README's figure, and no closer.
   `MediaTypeParseAllocationTest`, on `parseAllocation`.

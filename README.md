@@ -208,9 +208,11 @@ object headers, **in the interpreter** (`-Xint`). The interpreter allocates exac
 on every run; compiled code only allocates less, because C2 removes some objects at some call sites and not at
 others. So each figure is the most a call allocates.
 
-`MediaTypeParseAllocationTest` holds each of these figures exactly, against the same objects built directly, but for
-a thrown refusal's: its stack trace is the JDK's own and grows with the caller's stack, so the test holds it to a
-ceiling a quarter above the figure. `./gradlew parseAllocation` runs it, and `test` runs it.
+`MediaTypeParseAllocationTest` holds what a call allocates beyond its value, and what a refusal that is not thrown
+allocates, exactly, against the same objects built directly. It holds a thrown refusal, whose stack trace is the
+JDK's own and grows with the caller's stack, to a ceiling a quarter above its figure. The size of a value (288, 128
+and 296) is the JDK's layout of it: the test prints it and does not hold it. `./gradlew parseAllocation` runs the
+test, and `test` runs it.
 
 ## Speed
 

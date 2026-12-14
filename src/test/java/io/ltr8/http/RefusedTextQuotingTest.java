@@ -23,7 +23,7 @@ class RefusedTextQuotingTest {
     private static final String QUOTED = "\"\\u0007\\u0085\\u200B\\u{E0001}\\u2028\\u2029\\uD800\u115F\u3164\uFFA0"
             + "\\uDC00\u00E9\"";
 
-    private static final String LONG = "\u0007" + "a".repeat(1 << 20);
+    private static final String LONG = "\u0007" + "a".repeat(500);
 
     @Test
     void aRefusedTextIsQuotedWithEachControlFormatSeparatorAndSurrogateEscaped() {
@@ -78,6 +78,11 @@ class RefusedTextQuotingTest {
         assertConstraint("\"b/" + "a".repeat(Quoting.BOUND - 2) + "...\" has the subtype " + bounded
                 + ", which neither is nor ends with an admitted suffix", MediaType.parser().suffixes("json"), "b/" + a);
 
+        assertConstraint("\"\\u0007" + "a".repeat(Quoting.BOUND - 1) + "...\" is longer than maxLength, 1024 UTF-8 bytes",
+                MediaType.parser(), "\u0007" + "a".repeat(1 << 20));
+        assertConstraint("\"\\u0007\" is shorter than minLength, 2 UTF-8 bytes", MediaType.parser().minLength(2),
+                "\u0007");
+
         assertArgument("\"\\u0007\" has no type over [0, 0) and subtype over [1, 1)",
                 () -> MediaType.of("\u0007", 0, 1, 0, 1));
         assertArgument("the parameters of \"a/b;\\u0007\" are not a media type's: has a parameter that is not a token "
@@ -92,6 +97,22 @@ class RefusedTextQuotingTest {
                 .collect(Collectors.joining("", a + "/b", "")));
         assertArgument(bounded + " has more than 64 parameters, the most a held media type may have",
                 () -> HeldMediaTypes.holding(many));
+    }
+
+    /** What follows a range decides nothing of its message: the other half of a pair, or an earlier {@code /}. */
+    @Test
+    void aMessageAboutARangeStaysWithinIt() {
+        assertArgument("the parameters of \"a/b;\\uD83D\" are not a media type's: has a parameter that is not a token "
+                + "name, '=', and a value", () -> MediaType.of("a/b;\uD83D\uDE00", 0, 5, 1, 3));
+        assertEquals("\"text/a\\uD83D\" has U+D83D in its subtype, and a subtype is letters, digits and "
+                + "! # $ & - ^ _ . + (RFC 6838 \u00a74.2)", ranged("text/a\uD83D\uDE00", 0, 7));
+        assertEquals("\"text/-html\" has a subtype beginning with \"-\", and a subtype begins with a letter or digit "
+                + "(RFC 6838 \u00a74.2)", ranged("a/b, text/-html", 5, 15));
+    }
+
+    private static String ranged(String buffer, int from, int to) {
+        return assertThrows(MediaTypeSyntaxException.class, () -> MediaTypeParser.ANY.parse(buffer, from, to,
+                MediaType::of, MediaTypeRefusal.throwing())).getMessage();
     }
 
     private static void assertSyntax(String message, String text) {

@@ -13,7 +13,11 @@ import java.util.Optional;
  * Reads a media type as {@link MediaType#parse} does and judges it against the options: from
  * {@link MediaType#parser()}. Immutable, and safe to share between threads.
  *
- * <p>A media type is judged in the order {@link Constraint} declares: it must have no parameters where
+ * <p>The length of a text, in the bytes of its UTF-8, is judged before anything else of it, by {@code minLength} and
+ * {@code maxLength}, which is 1,024 unless it is set. A text of a length they refuse may be no media type. A range is
+ * held to its own length, and a lone surrogate, which UTF-8 does not encode, counts three.
+ *
+ * <p>A media type is then judged in the order {@link Constraint} declares: it must have no parameters where
  * {@code allowParameters} is false; its type must be one of {@code types} where that list is not empty; and its
  * subtype must be, or end {@code +} and, one of {@code suffixes} where that list is not empty. A name is compared
  * without ASCII case, as RFC 6838 §4.2 compares one.
@@ -40,6 +44,11 @@ public final class MediaTypeParser {
     private static final MediaTypeValue<Boolean> ADMITTED = (text, from, to, slash, subtypeEnd) -> Boolean.TRUE;
     private static final MediaTypeRefusal<Boolean> REFUSED = new Answer<>(Boolean.FALSE);
 
+    static final int DEFAULT_MAX_LENGTH = 1_024;
+    static final int GREATEST_MAX_LENGTH = 8 * DEFAULT_MAX_LENGTH;
+
+    private final int minLength;
+    private final int maxLength;
     private final boolean allowParameters;
     private final List<String> types;
     private final List<String> suffixes;
@@ -47,6 +56,8 @@ public final class MediaTypeParser {
     private final String[] foldedSuffixes;
 
     private MediaTypeParser(Builder builder) {
+        this.minLength = builder.minLength;
+        this.maxLength = builder.maxLength;
         this.allowParameters = builder.allowParameters;
         this.types = builder.types == null ? List.of() : builder.types;
         this.suffixes = builder.suffixes == null ? List.of() : builder.suffixes;
@@ -58,7 +69,8 @@ public final class MediaTypeParser {
      * The media type {@code text} spells, if the options admit it.
      *
      * @throws MediaTypeSyntaxException if the text is not a media type
-     * @throws MediaTypeConstraintException if it is one and an option refuses it
+     * @throws MediaTypeConstraintException if it is one and an option refuses it, or if its length is one an option
+     *         refuses, whether or not it is a media type
      * @throws NullPointerException if {@code text} is null
      */
     public MediaType parse(CharSequence text) {
@@ -111,13 +123,26 @@ public final class MediaTypeParser {
         return read(text, 0, Objects.requireNonNull(text, "text").length(), ADMITTED, REFUSED);
     }
 
-    /** The first option {@code mediaType} breaks, or empty where every one admits it. */
+    /**
+     * The first option {@code mediaType} breaks, or empty where every one admits it. The options on a length are on a
+     * text and not on a value, so none is ever {@link Constraint#MIN_LENGTH} or {@link Constraint#MAX_LENGTH}.
+     */
     public Optional<Constraint> violation(MediaType mediaType) {
         Objects.requireNonNull(mediaType, "mediaType");
         String type = mediaType.type();
         String subtype = mediaType.subtype();
         return Optional.ofNullable(judge(!mediaType.parameters().isEmpty(), type, 0, type.length(), subtype, 0,
                 subtype.length()));
+    }
+
+    /** The least length of a text, in UTF-8 bytes. */
+    public int minLength() {
+        return minLength;
+    }
+
+    /** The greatest length of a text, in UTF-8 bytes. */
+    public int maxLength() {
+        return maxLength;
     }
 
     public boolean allowParameters() {
@@ -140,13 +165,20 @@ public final class MediaTypeParser {
      */
     <T> T read(CharSequence text, int from, int to, MediaTypeValue<T> value, MediaTypeRefusal<T> refusal) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
+        if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+            return refusal.length(text, from, to, Constraint.MIN_LENGTH, minLength);
+        }
+        if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+            return refusal.length(text, from, to, Constraint.MAX_LENGTH, maxLength);
+        }
         int slash = MediaType.slash(text, from, to);
         if (slash == to) {
             return refusal.syntax(text, from, to, Reason.NO_SLASH, -1);
         }
         int subtypeEnd = MediaType.subtypeEnd(text, slash + 1, to);
         if (isStar(text, from, slash) || isStar(text, slash + 1, subtypeEnd)) {
-            return refusal.syntax(text, from, to, Reason.MEDIA_RANGE, isStar(text, from, slash) ? from : slash + 1);
+            return refusal.syntax(text, from, to, Reason.MEDIA_RANGE,
+                    isStar(text, from, slash) ? from : slash + 1);
         }
         if (!MediaType.isNameLength(text, from, slash)) {
             return refusal.syntax(text, from, to, Reason.TYPE_LENGTH, from);
@@ -162,9 +194,9 @@ public final class MediaTypeParser {
         if (refused >= 0) {
             return refusal.syntax(text, from, to, Reason.SUBTYPE_CHARACTER, refused);
         }
-        T answer = MediaType.parameters(text, from, to, subtypeEnd, null, refusal);
-        if (answer != MediaType.PASSED) {
-            return answer;
+        long parameters = MediaType.parameters(text, to, subtypeEnd, null);
+        if (parameters != MediaType.PASSED) {
+            return refusal.syntax(text, from, to, MediaType.reason(parameters), MediaType.index(parameters));
         }
         Constraint broken = judge(!allowParameters && MediaType.hasParameters(text, subtypeEnd, to), text, from,
                 slash, text, slash + 1, subtypeEnd);
@@ -173,7 +205,7 @@ public final class MediaTypeParser {
     }
 
     private static boolean isStar(CharSequence text, int from, int to) {
-        return to - from == 1 && text.charAt(from) == '*';
+        return to - from == 1 && MediaType.charAt(text, from) == '*';
     }
 
     /**
@@ -194,7 +226,7 @@ public final class MediaTypeParser {
         for (String suffix : foldedSuffixes) {
             int plus = subtypeTo - suffix.length() - 1;
             if (isFolded(subtype, subtypeFrom, subtypeTo, suffix)
-                    || plus >= subtypeFrom && subtype.charAt(plus) == '+'
+                    || plus >= subtypeFrom && MediaType.charAt(subtype, plus) == '+'
                     && isFolded(subtype, plus + 1, subtypeTo, suffix)) {
                 return null;
             }
@@ -217,8 +249,8 @@ public final class MediaTypeParser {
             return false;
         }
         for (int i = from; i < to; i++) {
-            char c = text.charAt(i);
-            if ((c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c) != folded.charAt(i - from)) {
+            char c = MediaType.charAt(text, i);
+            if ((c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c) != MediaType.charAt(folded, i - from)) {
                 return false;
             }
         }
@@ -230,6 +262,11 @@ public final class MediaTypeParser {
 
         @Override
         public T syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            return answer;
+        }
+
+        @Override
+        public T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
             return answer;
         }
 
@@ -246,12 +283,29 @@ public final class MediaTypeParser {
      */
     public static final class Builder {
 
+        private int minLength;
+        private int maxLength = DEFAULT_MAX_LENGTH;
         private boolean allowParameters = true;
         /** Each null where unset. */
         private List<String> types;
         private List<String> suffixes;
 
         Builder() {
+        }
+
+        /**
+         * The greatest length of a text, in UTF-8 bytes, its parameters and whitespace included: 1,024 unless it is
+         * given, and 1 to 8,192.
+         */
+        public Builder maxLength(int maxLength) {
+            this.maxLength = maxLength;
+            return this;
+        }
+
+        /** The least length of a text, in UTF-8 bytes: 0 unless it is given, which is none. */
+        public Builder minLength(int minLength) {
+            this.minLength = minLength;
+            return this;
         }
 
         /** Whether a media type may carry parameters; true, the default, admits them. */
@@ -293,11 +347,23 @@ public final class MediaTypeParser {
         /**
          * The parser of these options.
          *
-         * @throws IllegalArgumentException naming the option, where {@code types} or {@code suffixes} is empty,
-         *         {@code suffixes} holds a {@code +}, or {@code types} or {@code suffixes} a name that is not an RFC 6838
-         *         {@code restricted-name}
+         * @throws IllegalArgumentException naming the option, where {@code minLength} is negative, {@code maxLength} is
+         *         less than 1 or greater than 8,192, or {@code minLength} is greater than {@code maxLength}, given or
+         *         by default; or where {@code types} or {@code suffixes} is empty, {@code suffixes} holds a {@code +},
+         *         or {@code types} or {@code suffixes} a name that is not an RFC 6838 {@code restricted-name}
          */
         public MediaTypeParser build() {
+            if (minLength < 0) {
+                throw new IllegalArgumentException("minLength is negative: " + minLength);
+            }
+            if (maxLength < 1 || maxLength > GREATEST_MAX_LENGTH) {
+                throw new IllegalArgumentException("maxLength is " + maxLength + ", and is from 1 to "
+                        + GREATEST_MAX_LENGTH);
+            }
+            if (minLength > maxLength) {
+                throw new IllegalArgumentException("minLength, " + minLength + ", is greater than maxLength, "
+                        + maxLength);
+            }
             refuseEmpty("types", types);
             refuseEmpty("suffixes", suffixes);
             for (String type : types == null ? List.<String>of() : types) {

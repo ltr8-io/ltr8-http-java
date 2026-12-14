@@ -168,10 +168,19 @@ Each is easy to break silently; the test that holds it is named.
   each by its length before its characters, then the parameters from the left, each wholly before the next. The index
   counts UTF-16 units from the start of the sequence given, a range's into the caller's buffer; `NO_SLASH` alone has
   none, -1. `SyntaxReasonTest.eachRefusalHasItsReasonAndIndex` and `HubVectorsTest`.
+- **A text's length is judged before anything else of it**, and is the bytes of its UTF-8, a lone surrogate three.
+  `Utf8Length` answers it as two questions, whether the text is shorter and whether it is longer, neither made from the
+  other, and each reads no more of the text than tells: none of a text of up to a third of its limit, and none of one of
+  more characters than its limit (`Utf8LengthTest`; `LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`,
+  `aTextOfUpToAThirdOfItsLimitIsNotCounted` and `noCharacterIsReadOfATextOfMoreThanTheLimit`). The README's table states
+  the default and the greatest limit: `theReadmeStatesTheLimits`.
+- **A character of a text is read by `MediaType.charAt`**, never by the sequence's own method, which is an interface call
+  in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
+  the sources).
 - **Equality is the RFCs'**: names without ASCII case, parameters a map, a quoted value equal to its token, and only
   `charset`'s value folded, a closed list. `MediaTypeTest.namesFoldAndAQuotedValueEqualsItsToken`,
   `aValueOtherThanCharsetKeepsItsCase` and `parametersAreAMap`.
-- **A configured parser judges the text before the options, and the options in `Constraint`'s order**: parameters,
+- **A configured parser judges the text before the options on its value, and those in `Constraint`'s order**: parameters,
   then type, then suffix. `ConfigurableParserTest.aSyntaxErrorIsThrownBeforeAnyOptionIsJudged` and
   `theOptionsAreJudgedParametersThenTypeThenSuffix`.
 - **A list of options is the set it holds**: an unset `types` or `suffixes` admits every media type, and an empty one
@@ -196,7 +205,7 @@ Each is easy to break silently; the test that holds it is named.
   format, separator and surrogate character escaped. `RefusedTextQuotingTest`, whose
   `everyPlaceAMessageQuotesIsByTheRule` has a row for each place a message quotes: a new one is a new row.
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
-  reasons and the three constraints, so that nothing is added unnoticed. The test does not read the hub's
+  reasons and the five constraints, so that nothing is added unnoticed. The test does not read the hub's
   `docs/surface.md`: a change to a public name is a change to that page too.
 - **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
   a refusal that is not thrown only what the README names.** Both are held exactly, against the same objects built

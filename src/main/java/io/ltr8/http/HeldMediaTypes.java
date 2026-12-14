@@ -100,6 +100,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
      * {@link MediaType#parse(CharSequence)}, returning the instance held where the media type {@code text} spells is
      * equal to one.
      *
+     * @throws MediaTypeConstraintException if the text is longer than 1,024 UTF-8 bytes
      * @throws MediaTypeSyntaxException if the text is not a media type
      * @throws NullPointerException if {@code text} is null
      */
@@ -111,18 +112,23 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
      * {@link #parse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws MediaTypeConstraintException if the range is longer than 1,024 UTF-8 bytes
      * @throws MediaTypeSyntaxException if the text is not a media type
      * @throws NullPointerException if {@code text} is null
      */
     public MediaType parse(CharSequence text, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
+        // A text that matches is ASCII, so its characters are its bytes. A longer text is the parser's to refuse.
+        if (to - from > MediaTypeParser.DEFAULT_MAX_LENGTH) {
+            return MediaTypeParser.ANY.parse(text, from, to, MediaType::of, MediaTypeRefusal.throwing());
+        }
         // The slash and the subtype's end are the parser's, so that a miss, which would miss again in of, goes to it
         // with MediaType::of.
         int slash = -1;
         int hash = 0;
         int subtypeEnd = from;
         for (; subtypeEnd < to; subtypeEnd++) {
-            char c = text.charAt(subtypeEnd);
+            char c = MediaType.charAt(text, subtypeEnd);
             if (c == ';' || c == ' ' || c == '\t') {
                 break;
             }
@@ -181,7 +187,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
     private static int hash(CharSequence text, int from, int to) {
         int hash = 0;
         for (int i = from; i < to; i++) {
-            hash = 31 * hash + lower(text.charAt(i));
+            hash = 31 * hash + lower(MediaType.charAt(text, i));
         }
         return spread(hash);
     }
@@ -248,11 +254,11 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
             long seen = 0;
             while (i < to) {
                 i = MediaType.skipWhitespace(text, i, to);
-                if (i == to || text.charAt(i) != ';') {
+                if (i == to || MediaType.charAt(text, i) != ';') {
                     return false;
                 }
                 i = MediaType.skipWhitespace(text, i + 1, to);
-                if (i == to || text.charAt(i) == ';') {
+                if (i == to || MediaType.charAt(text, i) == ';') {
                     continue;
                 }
                 int p = nameAt(text, i, to);
@@ -272,7 +278,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
         private int nameAt(CharSequence text, int i, int to) {
             for (int p = 0; p < names.length; p++) {
                 int end = i + names[p].length();
-                if (end < to && text.charAt(end) == '=' && MediaTypeParser.isFolded(text, i, end, names[p])) {
+                if (end < to && MediaType.charAt(text, end) == '=' && MediaTypeParser.isFolded(text, i, end, names[p])) {
                     return p;
                 }
             }
@@ -283,26 +289,26 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
         private int valueEnd(CharSequence text, int i, int to, int p) {
             String held = values[p];
             boolean fold = folds[p];
-            if (i < to && text.charAt(i) == '"') {
+            if (i < to && MediaType.charAt(text, i) == '"') {
                 int k = 0;
                 int j = i + 1;
                 while (j < to) {
-                    char c = text.charAt(j);
+                    char c = MediaType.charAt(text, j);
                     if (c == '"') {
                         return k == held.length() ? j + 1 : -1;
                     }
                     if (c == '\\') {
-                        if (j + 1 >= to || !MediaType.isQuotedPairChar(text.charAt(j + 1))) {
+                        if (j + 1 >= to || !MediaType.isQuotedPairChar(MediaType.charAt(text, j + 1))) {
                             return -1;
                         }
-                        c = text.charAt(j + 1);
+                        c = MediaType.charAt(text, j + 1);
                         j += 2;
                     } else if (MediaType.isQdtext(c)) {
                         j++;
                     } else {
                         return -1;
                     }
-                    if (k == held.length() || (fold ? lower(c) : c) != held.charAt(k)) {
+                    if (k == held.length() || (fold ? lower(c) : c) != MediaType.charAt(held, k)) {
                         return -1;
                     }
                     k++;
@@ -314,7 +320,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
                 return -1;
             }
             for (int j = i; j < end; j++) {
-                if ((fold ? lower(text.charAt(j)) : text.charAt(j)) != held.charAt(j - i)) {
+                if ((fold ? lower(MediaType.charAt(text, j)) : MediaType.charAt(text, j)) != MediaType.charAt(held, j - i)) {
                     return -1;
                 }
             }

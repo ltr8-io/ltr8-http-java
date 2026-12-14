@@ -1,18 +1,26 @@
 package io.ltr8.http;
 
+import java.util.Optional;
+
 /**
- * Thrown by {@link MediaTypeParser#parse}, and by {@link MediaTypeRefusal#constraint} unless a caller overrides it,
- * when the text is a media type and the parser's options refuse it: a different type from
- * {@link MediaTypeSyntaxException} so that text not of the grammar and a value outside the options are told apart.
- * {@link #constraint()} names the option and {@link #mediaType()} is the media type refused; the message is for
- * reading, and may change.
+ * Thrown by {@link MediaTypeParser#parse}, and by {@link MediaTypeRefusal#length} and
+ * {@link MediaTypeRefusal#constraint} unless a caller overrides them, when the parser's options refuse a text for its
+ * length, or the media type it spells: a different type from {@link MediaTypeSyntaxException}, so that text not of the
+ * grammar and what is outside the options are told apart. {@link #constraint()} names the option and {@link #mediaType()}
+ * is the media type refused; the message is for reading, and may change.
  */
 public final class MediaTypeConstraintException extends IllegalArgumentException {
 
     private static final long serialVersionUID = 1L;
 
-    /** The option that refused the media type, in the order a parser judges them. */
+    /** The option that refused the text or the media type, in the order a parser judges them. */
     public enum Constraint {
+
+        /** The text has fewer UTF-8 bytes than {@code minLength}. It may be no media type. */
+        MIN_LENGTH,
+
+        /** The text has more UTF-8 bytes than {@code maxLength}. It may be no media type. */
+        MAX_LENGTH,
 
         /** The media type has parameters, and {@code allowParameters} is false. */
         ALLOW_PARAMETERS,
@@ -28,26 +36,37 @@ public final class MediaTypeConstraintException extends IllegalArgumentException
     private final transient MediaType mediaType;
 
     MediaTypeConstraintException(Constraint constraint, MediaType mediaType) {
-        super(Quoting.quote(mediaType.toString()) + " " + switch (constraint) {
+        this(constraint, Quoting.quote(mediaType.toString()) + " " + switch (constraint) {
             case ALLOW_PARAMETERS -> "carries parameters, which are not admitted";
             case TYPES -> "has the type " + Quoting.quote(mediaType.type()) + ", which is not admitted";
             case SUFFIXES -> "has the subtype " + Quoting.quote(mediaType.subtype()) + ", which neither is nor ends with an "
                     + "admitted suffix";
-        });
+            case MIN_LENGTH, MAX_LENGTH -> throw new IllegalArgumentException(constraint + " refuses a text");
+        }, mediaType);
+    }
+
+    /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no media type. */
+    MediaTypeConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
+        this(constraint, Quoting.quote(text, from, to) + (constraint == Constraint.MIN_LENGTH
+                ? " is shorter than minLength, " : " is longer than maxLength, ") + limit + " UTF-8 bytes", null);
+    }
+
+    private MediaTypeConstraintException(Constraint constraint, String message, MediaType mediaType) {
+        super(message);
         this.constraint = constraint;
         this.mediaType = mediaType;
     }
 
-    /** The option that refused the media type. */
+    /** The option that refused the text or the media type. */
     public Constraint constraint() {
         return constraint;
     }
 
     /**
-     * The media type refused. It is null in an exception that was deserialized: a {@link MediaType} is not
-     * serializable, so the serialized form carries the constraint and the message without it.
+     * The media type refused, or empty where {@link #constraint()} is {@link Constraint#MIN_LENGTH} or
+     * {@link Constraint#MAX_LENGTH}: a text refused for its length is not read.
      */
-    public MediaType mediaType() {
-        return mediaType;
+    public Optional<MediaType> mediaType() {
+        return Optional.ofNullable(mediaType);
     }
 }

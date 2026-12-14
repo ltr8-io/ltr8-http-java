@@ -3,10 +3,6 @@ package io.ltr8.http;
 import io.ltr8.http.MediaTypeConstraintException.Constraint;
 import org.junit.jupiter.api.Test;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -16,7 +12,6 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -134,7 +129,7 @@ class ConfigurableParserTest {
         MediaTypeConstraintException e = assertThrows(MediaTypeConstraintException.class,
                 () -> ALL.parse("Application/LD+YAML"));
         assertEquals(Constraint.SUFFIXES, e.constraint());
-        assertEquals(MediaType.parse("application/ld+yaml"), e.mediaType());
+        assertEquals(Optional.of(MediaType.parse("application/ld+yaml")), e.mediaType());
         assertEquals("\"application/ld+yaml\" has the subtype \"ld+yaml\", which neither is nor ends with an admitted "
                 + "suffix", e.getMessage());
         assertEquals("\"text/plain;a=b\" carries parameters, which are not admitted",
@@ -144,26 +139,11 @@ class ConfigurableParserTest {
     }
 
     @Test
-    void aDeserializedRefusalCarriesTheConstraintAndNoMediaType() throws Exception {
-        MediaTypeConstraintException thrown = assertThrows(MediaTypeConstraintException.class,
-                () -> ALL.parse("text/plain"));
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
-            out.writeObject(thrown);
-        }
-        try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
-            MediaTypeConstraintException read = (MediaTypeConstraintException) in.readObject();
-            assertEquals(Constraint.TYPES, read.constraint());
-            assertEquals(thrown.getMessage(), read.getMessage());
-            assertNull(read.mediaType());
-        }
-    }
-
-    @Test
     void anOptionGivenTwiceIsTheSecond() {
         MediaTypeParser parser = MediaType.parser().allowParameters(false).allowParameters(true).types("text")
-                .types("image").suffixes("xml").suffixes("json").build();
+                .types("image").suffixes("xml").suffixes("json").maxLength(5).maxLength(9).minLength(8).minLength(7).build();
         assertTrue(parser.allowParameters());
+        assertEquals(List.of(7, 9), List.of(parser.minLength(), parser.maxLength()));
         assertEquals(List.of("image"), parser.types());
         assertEquals(List.of("json"), parser.suffixes());
     }
@@ -202,6 +182,7 @@ class ConfigurableParserTest {
 
     @Test
     void anyIsAParserWithNoOptionSet() {
+        assertEquals(List.of(0, 1_024), List.of(MediaTypeParser.ANY.minLength(), MediaTypeParser.ANY.maxLength()));
         assertTrue(MediaTypeParser.ANY.allowParameters());
         assertEquals(List.of(), MediaTypeParser.ANY.types());
         assertEquals(List.of(), MediaTypeParser.ANY.suffixes());

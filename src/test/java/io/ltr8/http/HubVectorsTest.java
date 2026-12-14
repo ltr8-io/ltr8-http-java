@@ -25,10 +25,14 @@ import org.junit.jupiter.api.TestFactory;
  */
 class HubVectorsTest {
 
-    private static final Set<String> OPTIONS = Set.of("allow_parameters", "types", "suffixes");
+    private static final Set<String> OPTIONS = Set.of("min_length", "max_length", "allow_parameters", "types",
+            "suffixes");
     private static final Map<String, Format> FORMATS = Map.of(
-            "media-type", new Format(OPTIONS, reasons(), OPTIONS),
+            "media-type", new Format(OPTIONS, reasons(), OPTIONS, Set.of("max_length")),
             "restricted-name", Format.whether(Set.of()));
+
+    /** Reads a canonical text again, whatever the length the case read it under. */
+    private static final MediaTypeParser WIDEST = MediaType.parser().maxLength(8_192).build();
 
     // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
     private static final String BEFORE = "a/b;";
@@ -59,6 +63,12 @@ class HubVectorsTest {
 
     private static List<String> mediaType(Case c) {
         MediaTypeParser.Builder builder = MediaType.parser();
+        if (c.option("min_length") != null) {
+            builder.minLength(HubSuite.integer(c.option("min_length")));
+        }
+        if (c.option("max_length") != null) {
+            builder.maxLength(HubSuite.integer(c.option("max_length")));
+        }
         if (c.option("allow_parameters") != null) {
             builder.allowParameters((Boolean) c.option("allow_parameters"));
         }
@@ -101,6 +111,9 @@ class HubVectorsTest {
                         () -> answering.read(new StringBuilder(buffer), from, to), from)));
         if (c.options() == null) {
             reads.add(new Read("MediaType.parse", true, () -> MediaType.parse(text), 0));
+            reads.add(new Read("HeldMediaTypes.parse", true, () -> HeldMediaTypes.COMMON.parse(text), 0));
+            reads.add(new Read("HeldMediaTypes.parse(from, to)", true,
+                    () -> HeldMediaTypes.COMMON.parse(buffer, from, to), from));
         }
         for (Read read : reads) {
             read.judge(c, text, differences);
@@ -113,16 +126,16 @@ class HubVectorsTest {
             same("MediaType.isValid", MediaType.isValid(text), accepts, differences);
         }
         if (accepts) {
-            MediaType read = MediaType.parse(text);
+            MediaType read = parser.parse(text);
             parser.violation(read).ifPresent(broken -> differences.add("parser.violation answered " + broken));
             if (!read.toString().equals(c.written())) {
                 differences.add(HubSuite.differs("toString", c.written(), read.toString()));
             }
-            MediaType again = MediaType.tryParse(read.toString()).orElse(null);
+            MediaType again = WIDEST.tryParse(read.toString()).orElse(null);
             if (!read.equals(again)) {
                 differences.add("the canonical text reads to " + again);
             }
-        } else if (c.refused().constraint() != null) {
+        } else if (c.refused().constraint() != null && !c.refused().constraint().endsWith("_length")) {
             Optional<Constraint> broken = parser.violation(MediaType.parse(text));
             if (broken.map(b -> !named(b, c.refused().constraint())).orElse(true)) {
                 differences.add(HubSuite.differs("parser.violation", c.refused().constraint(), broken));
@@ -140,6 +153,11 @@ class HubVectorsTest {
         @Override
         public Object syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason, int index) {
             return new Refused(reason, index, null);
+        }
+
+        @Override
+        public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+            return new Refused(null, -1, constraint);
         }
 
         @Override

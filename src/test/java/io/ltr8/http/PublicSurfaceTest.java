@@ -62,18 +62,21 @@ class PublicSurfaceTest {
         assertEquals(Set.of("field ANY", "parse(CharSequence)", "tryParse(CharSequence)", "isValid(CharSequence)",
                 "parse(CharSequence,MediaTypeValue,MediaTypeRefusal)",
                 "parse(CharSequence,int,int,MediaTypeValue,MediaTypeRefusal)", "reader(MediaTypeValue,MediaTypeRefusal)",
-                "violation(MediaType)", "allowParameters()", "types()", "suffixes()"),
+                "violation(MediaType)", "minLength()", "maxLength()", "allowParameters()", "types()",
+                "suffixes()"),
                 publicMembers(MediaTypeParser.class));
-        assertEquals(Set.of("allowParameters(boolean)", "types(Collection)", "types(String[])",
-                "suffixes(Collection)", "suffixes(String[])", "build()"), publicMembers(MediaTypeParser.Builder.class));
+        assertEquals(Set.of("minLength(int)", "maxLength(int)", "allowParameters(boolean)", "types(Collection)",
+                "types(String[])", "suffixes(Collection)", "suffixes(String[])", "build()"),
+                publicMembers(MediaTypeParser.Builder.class));
     }
 
     @Test
-    void theFunctionsAreAValueOfTheComponentsAndARefusalOfTwoKinds() {
+    void theFunctionsAreAValueOfTheComponentsAndARefusalOfThreeKinds() {
         assertEquals(Set.of("of(CharSequence,int,int,int,int)"), publicMembers(MediaTypeValue.class));
         assertTrue(MediaTypeValue.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)",
-                "constraint(CharSequence,int,int,Constraint,int,int)", "throwing()"),
+                "length(CharSequence,int,int,Constraint,int)", "constraint(CharSequence,int,int,Constraint,int,int)",
+                "throwing()"),
                 publicMembers(MediaTypeRefusal.class));
         assertTrue(MediaTypeRefusal.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("read(CharSequence)", "read(CharSequence,int,int)", "parser()"),
@@ -128,11 +131,13 @@ class PublicSurfaceTest {
     }
 
     @Test
-    void theConstraintsAreTheThreeCodesInJudgingOrder() {
-        assertEquals(List.of(MediaTypeConstraintException.Constraint.ALLOW_PARAMETERS,
+    void theConstraintsAreTheFiveCodesInJudgingOrder() {
+        assertEquals(List.of(MediaTypeConstraintException.Constraint.MIN_LENGTH,
+                MediaTypeConstraintException.Constraint.MAX_LENGTH, MediaTypeConstraintException.Constraint.ALLOW_PARAMETERS,
                 MediaTypeConstraintException.Constraint.TYPES, MediaTypeConstraintException.Constraint.SUFFIXES),
                 List.of(MediaTypeConstraintException.Constraint.values()));
-        assertEquals(Set.of("field ALLOW_PARAMETERS", "field TYPES", "field SUFFIXES", "values()", "valueOf(String)"),
+        assertEquals(Set.of("field MIN_LENGTH", "field MAX_LENGTH", "field ALLOW_PARAMETERS", "field TYPES",
+                "field SUFFIXES", "values()", "valueOf(String)"),
                 publicMembers(MediaTypeConstraintException.Constraint.class));
     }
 

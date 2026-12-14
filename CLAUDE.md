@@ -65,7 +65,9 @@ and otherwise from GitHub, replaces a `.suite/` at another commit and leaves one
 the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
 script; it never skips. `.suite/` is ignored by git and is in no jar. The reader parses the suite with `Json`, a strict
 JSON reader in the test sources, since the JDK has none and JUnit stays the tests' one dependency. Moving the pin is a
-change of its own, and the report gives the count of cases run, which `HubVectorsTest` asserts.
+change of its own, and the report gives the count of cases run and of those skipped, which `HubVectorsTest` asserts.
+The skipped are the cases of octets that are no UTF-8, which no `CharSequence` holds and the hub's
+`docs/differences.md` declares.
 
 `MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
 depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves

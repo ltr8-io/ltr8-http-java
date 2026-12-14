@@ -10,9 +10,10 @@ import io.ltr8.http.MediaTypeSyntaxException.Reason;
  *
  * <p>Each method receives the sequence and the range the parse was given, so that a function capturing nothing
  * serves every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the
- * call. {@link #constraint} throws what {@link MediaTypeParser#parse(CharSequence)} throws unless it is overridden,
- * so that a caller of a parser with no option set writes one lambda. {@link #throwing()} is the refusal
- * {@code parse} uses.
+ * call. {@link #length} and {@link #constraint} throw what {@link MediaTypeParser#parse(CharSequence)} throws unless
+ * they are overridden, so that a lambda is a refusal. Every parser has a limit on a text's length, so a caller that must
+ * not be thrown at overrides {@code length}, whatever the options. {@link #throwing()} is the refusal {@code parse}
+ * uses.
  *
  * @param <T> the value the parse returns
  */
@@ -31,9 +32,22 @@ public interface MediaTypeRefusal<T> {
     T syntax(CharSequence text, int from, int to, Reason reason, int index);
 
     /**
+     * Answers text over {@code [from, to)} of {@code text} whose length breaks {@code constraint},
+     * {@link Constraint#MIN_LENGTH} or {@link Constraint#MAX_LENGTH}. It is judged before anything else of the text,
+     * which may be no media type.
+     *
+     * @param limit the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in UTF-8 bytes
+     * @return the parse's result
+     * @throws MediaTypeConstraintException unless overridden, as {@code parse} throws it
+     */
+    default T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        throw new MediaTypeConstraintException(constraint, limit, text, from, to);
+    }
+
+    /**
      * Answers a media type the parser's options refuse: the text over {@code [from, to)} of {@code text} is a media
      * type, whose components lie as {@link MediaTypeValue#of} receives them, and it breaks {@code constraint}, the
-     * first option in judging order it breaks.
+     * first option in judging order it breaks, neither of them one on its length.
      *
      * @return the parse's result
      * @throws MediaTypeConstraintException unless overridden, as {@code parse} throws it
@@ -44,9 +58,9 @@ public interface MediaTypeRefusal<T> {
 
     /**
      * The refusal {@link MediaTypeParser#parse(CharSequence)} uses: it throws a {@link MediaTypeSyntaxException} for
-     * text that is not a media type and a {@link MediaTypeConstraintException} for one the options refuse, each with
-     * the reason, index, constraint, media type and message {@code parse} gives, and returns nothing, so it serves a
-     * parse of any value.
+     * text that is not a media type, and a {@link MediaTypeConstraintException} for a text of a length the options refuse
+     * or a media type they refuse, each with the reason, index, constraint, media type and message {@code parse} gives,
+     * and returns nothing, so it serves a parse of any value.
      */
     @SuppressWarnings("unchecked")
     static <T> MediaTypeRefusal<T> throwing() {

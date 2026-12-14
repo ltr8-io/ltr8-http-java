@@ -100,6 +100,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
      * {@link MediaType#parse(CharSequence)}, returning the instance held where the media type {@code text} spells is
      * equal to one.
      *
+     * @throws MediaTypeConstraintException if the text is longer than 1,024 UTF-8 bytes
      * @throws MediaTypeSyntaxException if the text is not a media type
      * @throws NullPointerException if {@code text} is null
      */
@@ -111,11 +112,16 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
      * {@link #parse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws MediaTypeConstraintException if the range is longer than 1,024 UTF-8 bytes
      * @throws MediaTypeSyntaxException if the text is not a media type
      * @throws NullPointerException if {@code text} is null
      */
     public MediaType parse(CharSequence text, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
+        // A text that matches is ASCII, so its characters are its bytes. A longer text is the parser's to refuse.
+        if (to - from > MediaTypeParser.DEFAULT_MAX_LENGTH) {
+            return MediaTypeParser.ANY.parse(text, from, to, MediaType::of, MediaTypeRefusal.throwing());
+        }
         // The slash and the subtype's end are the parser's, so that a miss, which would miss again in of, goes to it
         // with MediaType::of.
         int slash = -1;

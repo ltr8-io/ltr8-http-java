@@ -59,6 +59,7 @@ class MediaTypeParseAllocationTest {
     private static final StringBuilder LD_JSON_BUILDER = new StringBuilder(LD_JSON);
     private static final String REFUSED_IN_BUFFER = "type=" + REFUSED + ",";
     private static final int REFUSED_TO = REFUSED_IN_BUFFER.length() - 1;
+    private static final String LONG = "a/" + "b".repeat(1_023);
     private static final StringBuilder REFUSED_BUILDER = new StringBuilder(REFUSED);
     private static final String XML_IN_BUFFER = "type=" + XML + ";";
     private static final int XML_TO = XML_IN_BUFFER.length() - 1;
@@ -78,6 +79,12 @@ class MediaTypeParseAllocationTest {
         @Override
         public MediaType syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
                 int index) {
+            return LD_JSON_HELD;
+        }
+
+        @Override
+        public MediaType length(CharSequence text, int from, int to, MediaTypeConstraintException.Constraint constraint,
+                int limit) {
             return LD_JSON_HELD;
         }
 
@@ -177,6 +184,10 @@ class MediaTypeParseAllocationTest {
         ledger.none("MediaType.isValid", () -> sink = MediaType.isValid(HTML));
         ledger.none("MediaType.tryParse refused", () -> sink = MediaType.tryParse(REFUSED));
         ledger.none("MediaType.isValid refused", () -> sink = MediaType.isValid(REFUSED));
+        ledger.throwsAtMost("MediaType.parse refused for its length", MediaTypeConstraintException.class,
+                () -> sink = MediaType.parse(LONG), SYNTAX_REFUSAL);
+        ledger.none("MediaType.tryParse refused for its length", () -> sink = MediaType.tryParse(LONG));
+        ledger.none("MediaType.isValid refused for its length", () -> sink = MediaType.isValid(LONG));
         ledger.exactly("MediaType.isValid \"" + TWO + "\"", () -> sink = MediaType.isValid(TWO),
                 () -> sink = namesRead(TWO));
         ledger.exactly("MediaType.isValid refused \"" + REPEATED + "\"", () -> sink = MediaType.isValid(REPEATED),
@@ -245,6 +256,8 @@ class MediaTypeParseAllocationTest {
 
         ledger.none("MediaTypeParser.ANY.parse refused, a held sentinel",
                 () -> sink = MediaTypeParser.ANY.parse(REFUSED, HELD, SENTINEL));
+        ledger.none("MediaTypeParser.ANY.parse refused for its length, a held sentinel",
+                () -> sink = MediaTypeParser.ANY.parse(LONG, HELD, SENTINEL));
         ledger.none(configured + " .parse refused, a held sentinel",
                 () -> sink = JSON_ONLY.parse(REFUSED, HELD, SENTINEL));
         ledger.none("bound reader .read refused, a held sentinel", () -> sink = HELD_READER.read(REFUSED));

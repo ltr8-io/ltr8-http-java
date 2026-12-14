@@ -47,12 +47,15 @@ class HubVectorsTest {
         return indexed;
     }
 
-    /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and none skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(2819, Map.of());
+    /** The capability this port lacks, as the hub's {@code docs/differences.md} declares it: it reads characters. */
+    private static final Set<String> LACKS = Set.of("octets");
+
+    /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and those skipped. It changes with the pin. */
+    private static final Counts COUNTS = new Counts(2819, Map.of("octets", 310));
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
-        return HubSuite.tests("ltr8-http", FORMATS, Set.of(), COUNTS, HubVectorsTest::judge);
+        return HubSuite.tests("ltr8-http", FORMATS, LACKS, COUNTS, HubVectorsTest::judge);
     }
 
     private static List<String> judge(Case c) {

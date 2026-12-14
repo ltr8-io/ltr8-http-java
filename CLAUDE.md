@@ -174,6 +174,9 @@ Each is easy to break silently; the test that holds it is named.
   more characters than its limit (`Utf8LengthTest`; `LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`,
   `aTextOfUpToAThirdOfItsLimitIsNotCounted` and `noCharacterIsReadOfATextOfMoreThanTheLimit`). The README's table states
   the default and the greatest limit: `theReadmeStatesTheLimits`.
+- **A character of a text is read by `MediaType.charAt`**, never by the sequence's own method, which is an interface call
+  in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
+  the sources).
 - **Equality is the RFCs'**: names without ASCII case, parameters a map, a quoted value equal to its token, and only
   `charset`'s value folded, a closed list. `MediaTypeTest.namesFoldAndAQuotedValueEqualsItsToken`,
   `aValueOtherThanCharsetKeepsItsCase` and `parametersAreAMap`.

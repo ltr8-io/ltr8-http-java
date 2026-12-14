@@ -205,7 +205,7 @@ public final class MediaTypeParser {
     }
 
     private static boolean isStar(CharSequence text, int from, int to) {
-        return to - from == 1 && text.charAt(from) == '*';
+        return to - from == 1 && MediaType.charAt(text, from) == '*';
     }
 
     /**
@@ -226,7 +226,7 @@ public final class MediaTypeParser {
         for (String suffix : foldedSuffixes) {
             int plus = subtypeTo - suffix.length() - 1;
             if (isFolded(subtype, subtypeFrom, subtypeTo, suffix)
-                    || plus >= subtypeFrom && subtype.charAt(plus) == '+'
+                    || plus >= subtypeFrom && MediaType.charAt(subtype, plus) == '+'
                     && isFolded(subtype, plus + 1, subtypeTo, suffix)) {
                 return null;
             }
@@ -249,8 +249,8 @@ public final class MediaTypeParser {
             return false;
         }
         for (int i = from; i < to; i++) {
-            char c = text.charAt(i);
-            if ((c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c) != folded.charAt(i - from)) {
+            char c = MediaType.charAt(text, i);
+            if ((c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c) != MediaType.charAt(folded, i - from)) {
                 return false;
             }
         }

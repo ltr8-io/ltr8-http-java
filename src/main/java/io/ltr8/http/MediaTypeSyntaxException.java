@@ -157,9 +157,9 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
 
     /** The character at {@code index}, a surrogate pair within the range named as the one code point it is. */
     private static int codePoint(CharSequence text, int index, int to) {
-        char c = text.charAt(index);
-        return Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(text.charAt(index + 1))
-                ? Character.toCodePoint(c, text.charAt(index + 1)) : c;
+        char c = MediaType.charAt(text, index);
+        return Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(MediaType.charAt(text, index + 1))
+                ? Character.toCodePoint(c, MediaType.charAt(text, index + 1)) : c;
     }
 
     /** Why the text was refused. */

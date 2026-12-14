@@ -104,7 +104,7 @@ public final class MediaType {
      */
     public static MediaType of(CharSequence text, int from, int to, int slash, int subtypeEnd) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
-        if (slash < from || subtypeEnd <= slash || subtypeEnd > to || text.charAt(slash) != '/'
+        if (slash < from || subtypeEnd <= slash || subtypeEnd > to || charAt(text, slash) != '/'
                 || !isRestrictedName(text, from, slash) || !isRestrictedName(text, slash + 1, subtypeEnd)
                 || subtypeEnd < to && subtypeEnd(text, subtypeEnd, to) != subtypeEnd) {
             throw new IllegalArgumentException(Quoting.quote(text, from, to) + " has no type over [" + from + ", "
@@ -159,12 +159,12 @@ public final class MediaType {
         StringBuilder text = new StringBuilder(type).append('/').append(subtype);
         parameters.forEach((name, value) -> {
             text.append(';').append(name).append('=');
-            if (!value.isEmpty() && value.chars().allMatch(c -> isTchar((char) c))) {
+            if (!value.isEmpty() && tokenEnd(value, 0, value.length()) == value.length()) {
                 text.append(value);
             } else {
                 text.append('"');
                 for (int i = 0; i < value.length(); i++) {
-                    char c = value.charAt(i);
+                    char c = charAt(value, i);
                     if (c == '"' || c == '\\') {
                         text.append('\\');
                     }
@@ -205,21 +205,29 @@ public final class MediaType {
 
     /** The first character of the name over {@code [from, to)}, not empty, that may not stand where it does, or -1. */
     static int nameCharacterRefused(CharSequence text, int from, int to) {
-        if (!isAlphaNum(text.charAt(from))) {
+        if (!isAlphaNum(charAt(text, from))) {
             return from;
         }
         for (int i = from + 1; i < to; i++) {
-            if (!isRestrictedNameChar(text.charAt(i))) {
+            if (!isRestrictedNameChar(charAt(text, i))) {
                 return i;
             }
         }
         return -1;
     }
 
+    /**
+     * The character at {@code i}, as every read of one asks for it. A {@code String} is asked as one, so that its reads
+     * stay direct in a program that passes other sequences too, where {@code text.charAt} is an interface call.
+     */
+    static char charAt(CharSequence text, int i) {
+        return text instanceof String string ? string.charAt(i) : text.charAt(i);
+    }
+
     /** The first {@code /} of {@code [from, to)}, or {@code to}. */
     static int slash(CharSequence text, int from, int to) {
         int i = from;
-        while (i < to && text.charAt(i) != '/') {
+        while (i < to && charAt(text, i) != '/') {
             i++;
         }
         return i;
@@ -227,7 +235,7 @@ public final class MediaType {
 
     /** Where the subtype beginning at {@code i} ends: the first {@code ;}, space or tab, or {@code to}. */
     static int subtypeEnd(CharSequence text, int i, int to) {
-        while (i < to && text.charAt(i) != ';' && text.charAt(i) != ' ' && text.charAt(i) != '\t') {
+        while (i < to && charAt(text, i) != ';' && charAt(text, i) != ' ' && charAt(text, i) != '\t') {
             i++;
         }
         return i;
@@ -236,7 +244,7 @@ public final class MediaType {
     /** Whether the parameters a parse admitted over {@code [i, to)} are any: there may be only separators. */
     static boolean hasParameters(CharSequence text, int i, int to) {
         for (; i < to; i++) {
-            char c = text.charAt(i);
+            char c = charAt(text, i);
             if (c != ';' && c != ' ' && c != '\t') {
                 return true;
             }
@@ -273,21 +281,21 @@ public final class MediaType {
             if (i == to) {
                 return refused(Reason.TRAILING_WHITESPACE, whitespace);
             }
-            if (text.charAt(i) != ';') {
+            if (charAt(text, i) != ';') {
                 return refused(Reason.SEPARATOR, i);
             }
             i = skipWhitespace(text, i + 1, to);
-            if (i == to || text.charAt(i) == ';') {
+            if (i == to || charAt(text, i) == ';') {
                 continue;
             }
             int nameStart = i;
             int nameEnd = tokenEnd(text, i, to);
-            if (nameEnd == nameStart || nameEnd == to || text.charAt(nameEnd) != '=') {
+            if (nameEnd == nameStart || nameEnd == to || charAt(text, nameEnd) != '=') {
                 return refused(Reason.PARAMETER_NAME, nameEnd);
             }
             int valueStart = nameEnd + 1;
             int valueEnd;
-            boolean quoted = valueStart < to && text.charAt(valueStart) == '"';
+            boolean quoted = valueStart < to && charAt(text, valueStart) == '"';
             boolean escaped = false;
             if (quoted) {
                 int j = valueStart + 1;
@@ -295,12 +303,12 @@ public final class MediaType {
                     if (j >= to) {
                         return refused(Reason.UNCLOSED_QUOTE, valueStart);
                     }
-                    char c = text.charAt(j);
+                    char c = charAt(text, j);
                     if (c == '"') {
                         break;
                     }
                     if (c == '\\') {
-                        if (j + 1 >= to || !isQuotedPairChar(text.charAt(j + 1))) {
+                        if (j + 1 >= to || !isQuotedPairChar(charAt(text, j + 1))) {
                             return refused(Reason.QUOTED_PAIR, j);
                         }
                         escaped = true;
@@ -359,14 +367,14 @@ public final class MediaType {
         char[] built = new char[to - from];
         int length = 0;
         for (int i = from; i < to; i++) {
-            built[length++] = text.charAt(i) == '\\' ? text.charAt(++i) : text.charAt(i);
+            built[length++] = charAt(text, i) == '\\' ? charAt(text, ++i) : charAt(text, i);
         }
         return new String(built, 0, length);
     }
 
     /** Where the run of token characters beginning at {@code i} ends. */
     static int tokenEnd(CharSequence text, int i, int to) {
-        while (i < to && isTchar(text.charAt(i))) {
+        while (i < to && isTchar(charAt(text, i))) {
             i++;
         }
         return i;
@@ -374,7 +382,7 @@ public final class MediaType {
 
     /** Where the run of token characters ending at {@code end} begins, no earlier than {@code from}. */
     static int tokenStart(CharSequence text, int from, int end) {
-        while (end > from && isTchar(text.charAt(end - 1))) {
+        while (end > from && isTchar(charAt(text, end - 1))) {
             end--;
         }
         return end;
@@ -385,7 +393,7 @@ public final class MediaType {
     }
 
     static int skipWhitespace(CharSequence text, int i, int to) {
-        while (i < to && (text.charAt(i) == ' ' || text.charAt(i) == '\t')) {
+        while (i < to && (charAt(text, i) == ' ' || charAt(text, i) == '\t')) {
             i++;
         }
         return i;

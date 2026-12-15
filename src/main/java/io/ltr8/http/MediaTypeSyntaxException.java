@@ -1,23 +1,21 @@
 package io.ltr8.http;
 
 import io.ltr8.unicode.units.CodePoints;
-import io.ltr8.unicode.units.Quote;
 
 /**
  * Thrown when text is not a {@link MediaType}, by {@link MediaType#parse}, and by
  * {@link MediaTypeRefusal#throwing()} in any parse given it. {@link #reason()} and {@link #index()} say what was
  * wrong and where, and are the same in every port of this library; {@link #detail()} and the message are for reading,
- * and may change. The message quotes the text as every {@code ltr8} library quotes text it refused, by
- * ltr8-unicode-units' quotation: its first 40 code points, each control, separator and invisible character escaped. A
- * part it names is quoted the same way, and a character named in words is written by its {@code U+} name; the message
- * holds nothing more of the text.
+ * and may change. The exception holds nothing of the text, no character of it and nothing made from it, so that it is
+ * safe to log: its message states the reason, the index and, where the reason is a length, that length. A caller who
+ * shows its text quotes it itself, with ltr8-unicode-units' {@code Quote}.
  *
  * <p><b>The order a media type is judged in</b>, which decides the reason where text breaks two rules: the
  * {@code /}; then {@code MEDIA_RANGE}; then the type, then the subtype, each by its length before its characters;
  * then the parameters from the left, each wholly before the next.
  *
  * <p>An index counts UTF-16 units from the start of the sequence given, so where a range of it was read the index is
- * into the caller's own buffer and not into {@link #text()}.
+ * into the caller's own buffer.
  */
 public final class MediaTypeSyntaxException extends IllegalArgumentException {
 
@@ -108,18 +106,16 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
 
     private final Reason reason;
     private final int index;
-    private final String text;
     private final String detail;
 
     MediaTypeSyntaxException(CharSequence text, int from, int to, Reason reason, int index) {
-        this(reason, index, text.subSequence(from, to).toString(), detail(text, from, to, reason, index));
+        this(reason, index, detail(text, from, to, reason, index));
     }
 
-    private MediaTypeSyntaxException(Reason reason, int index, String text, String detail) {
-        super(Quote.of(text) + " " + detail);
+    private MediaTypeSyntaxException(Reason reason, int index, String detail) {
+        super(index < 0 ? "the text " + detail : "at index " + index + ", the text " + detail);
         this.reason = reason;
         this.index = index;
-        this.text = text;
         this.detail = detail;
     }
 
@@ -133,23 +129,18 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
             case NO_SLASH -> "has no '/', and a media type is a type and a subtype";
             case MEDIA_RANGE -> "is a media range, Accept's pattern over media types, and not a media type";
             case TYPE_LENGTH -> length("type", CodePoints.length(text, from, MediaType.slash(text, from, to)));
-            case TYPE_CHARACTER -> character("type", CodePoints.at(text, index, to), index == from);
+            case TYPE_CHARACTER -> character("type", index == from);
             case SUBTYPE_LENGTH -> length("subtype",
                     CodePoints.length(text, index, MediaType.subtypeEnd(text, index, to)));
-            case SUBTYPE_CHARACTER -> character("subtype", CodePoints.at(text, index, to),
-                    index == MediaType.slash(text, from, to) + 1);
+            case SUBTYPE_CHARACTER -> character("subtype", index == MediaType.slash(text, from, to) + 1);
             case TRAILING_WHITESPACE -> "ends in whitespace";
-            case SEPARATOR -> "has " + Quote.of(Character.toString(CodePoints.at(text, index, to))) + " where ';' or "
-                    + "the end belongs";
+            case SEPARATOR -> "has a character other than ';' where ';' or the end belongs";
             case PARAMETER_NAME -> "has a parameter that is not a token name, '=', and a value";
             case UNCLOSED_QUOTE -> "has a quoted parameter value with no closing '\"'";
             case QUOTED_PAIR -> "has a '\\' escaping nothing it may escape";
-            case QUOTED_CHARACTER -> "holds " + CodePoints.name(CodePoints.at(text, index, to))
-                    + " in a quoted parameter value, where it may not stand";
-            case NO_VALUE -> "has the parameter " + Quote.of(MediaType.fold(text,
-                    MediaType.tokenStart(text, from, index - 1), index - 1)) + " with no value";
-            case DUPLICATE_PARAMETER -> "has the parameter " + Quote.of(MediaType.fold(text, index,
-                    MediaType.tokenEnd(text, index, to))) + " twice, and parameters are a map";
+            case QUOTED_CHARACTER -> "holds a character a quoted parameter value may not hold";
+            case NO_VALUE -> "has a parameter with no value";
+            case DUPLICATE_PARAMETER -> "has a parameter whose name an earlier one has, and parameters are a map";
         };
     }
 
@@ -157,11 +148,10 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
         return "has a " + part + " of " + length + " characters, and a " + part + " is 1 to 127 (RFC 6838 §4.2)";
     }
 
-    private static String character(String part, int c, boolean first) {
-        return first ? "has a " + part + " beginning with " + Quote.of(Character.toString(c)) + ", and a " + part
-                + " begins with a letter or digit (RFC 6838 §4.2)"
-                : "has " + CodePoints.name(c) + " in its " + part + ", and a " + part + " is letters, digits and "
-                        + "! # $ & - ^ _ . + (RFC 6838 §4.2)";
+    private static String character(String part, boolean first) {
+        return first ? "has a " + part + " beginning with a character other than a letter or digit (RFC 6838 §4.2)"
+                : "has a character in its " + part + " other than letters, digits and ! # $ & - ^ _ . + "
+                        + "(RFC 6838 §4.2)";
     }
 
     /** Why the text was refused. */
@@ -172,11 +162,6 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
     /** The index, from 0, the {@link Reason} names, or -1 where it names none. */
     public int index() {
         return index;
-    }
-
-    /** The text that failed to parse: the range read, where a range of a longer sequence was. */
-    public String text() {
-        return text;
     }
 
     /**

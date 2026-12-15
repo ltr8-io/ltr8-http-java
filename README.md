@@ -18,7 +18,7 @@ It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parame
 - Java 21 or later: the jar is compiled with `--release 21`.
 - One runtime dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0
   (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's and a name's code points and
-  quotes a refused text, and none outside the ltr8 libraries.
+  quotes an argument the caller gave, and none outside the ltr8 libraries.
 
 The coordinates are `io.ltr8:ltr8-http`, and the module is `io.ltr8.http`, exporting the package `io.ltr8.http`.
 
@@ -37,18 +37,21 @@ person, whose words may change.
 A minor version may add a reason; a caller that matches every reason keeps a default arm.
 `MediaType.isRestrictedName` judges a type, subtype or suffix on its own.
 
-A refusal's message quotes the text as every ltr8 library quotes text it refused, by ltr8-unicode-units' quotation:
-in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
-more follow. A part it names, a parameter's name or a character, is quoted the same way, and a character it names in
-words is written by its `U+` name. The message holds nothing more of the text.
+A refusal holds nothing of the text, and is safe to log: no character of it, no part of it and nothing made from it,
+in its message, its accessors or a cause, of which it has none. Its message states the reason, the index and, where a
+name's length is the reason, that length, as
+`at index 0, the text has a type of 128 characters, and a type is 1 to 127 (RFC 6838 §4.2)`. A caller who wants to
+show the text quotes it itself, with ltr8-unicode-units' `Quote.of`. An argument the caller gave, a type or suffix
+listed to a parser's builder, is the caller's own and is quoted in the message that refuses it.
 
 A text of more than 1,024 code points is refused for its length, unless the caller sets another limit:
 [below](#the-limit-on-a-texts-length).
 
 A configured parser also refuses a media type its options do not admit: one with parameters, a top-level type not
 listed, or a subtype that neither is nor ends `+` and a structured suffix listed. That refusal is a
-`MediaTypeConstraintException`, a different type, whose `constraint()` names the option and `mediaType()` is an
-`Optional` of the value refused, empty where the text was refused for its length and not read.
+`MediaTypeConstraintException`, a different type, whose `constraint()` names the option. It holds nothing of the
+text either, the media type refused included; a caller that wants that value parses the text with
+`MediaTypeParser.ANY`.
 A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 
 ## The limit on a text's length
@@ -69,7 +72,8 @@ text's length in UTF-16 units wherever that settles it: a text of at most n unit
 past it, each with none read. Only a text between is counted, and no more of it than the answer needs, so a limit of n
 reads at most 2n units and the cost does not grow with the text. The refusal
 is a `MediaTypeConstraintException` and no `MediaTypeSyntaxException`. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH`
-where a caller has set a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 code points`.
+where a caller has set a `minLength`, and its message states the limit, as
+`the text is longer than maxLength, 1024 code points`.
 
 **To tell a text too long from one that is no media type** where `tryParse` is empty or `isValid` false, `parse` the text
 and catch the one exception or the other, or give a read a `MediaTypeRefusal` ([below](#the-callers-functions)): it is
@@ -129,18 +133,26 @@ function is called, so a refused media type is never built. `parse(text)` is thi
 `MediaTypeRefusal.throwing()`; `tryParse`, `isValid` and `violation` take no function and state what the options
 admit.
 
-`MediaTypeRefusal` is functional on `syntax`: `length` and `constraint` throw the `MediaTypeConstraintException` `parse`
-throws unless overridden, so a refusal may be one lambda. Every parser has a limit on a text's length, so a caller that
-must not be thrown at overrides `length` as well, whatever its options. `MediaTypeSyntaxException.detail`
+`MediaTypeRefusal` has three methods, each the caller's to answer and none throwing unless the caller's does: every
+parser has a limit on a text's length, whatever its options, so a refusal that answered only `syntax` would be thrown
+at for a long text. `MediaTypeRefusal.of(syntax, length, constraint)` makes one of three lambdas, one a kind.
+`MediaTypeSyntaxException.detail`
 words a refusal from the arguments `syntax` receives, for a caller that leads with its own subject and builds no
 exception of the library's. `MediaType.of` judges the components again as it builds, so no arguments a parse would
 not give make a media type.
 
 ```java
 // The caller's own exception: one exception per refusal, not two.
-MediaType type = json.parse(text, MediaType::of, (t, from, to, reason, index) -> {
-    throw new BadRequest("not a media type: it " + MediaTypeSyntaxException.detail(t, from, to, reason, index));
-});
+MediaType type = json.parse(text, MediaType::of, MediaTypeRefusal.of(
+        (t, from, to, reason, index) -> {
+            throw new BadRequest("not a media type: it " + MediaTypeSyntaxException.detail(t, from, to, reason, index));
+        },
+        (t, from, to, constraint, limit) -> {
+            throw new BadRequest("a media type is at most " + limit + " characters");
+        },
+        (t, from, to, constraint, slash, subtypeEnd) -> {
+            throw new BadRequest("not a JSON media type");
+        }));
 
 // Bound once: an immutable reader, safe to share where its functions are.
 MediaTypeReader<MediaType> reader = json.reader(MediaType::of, MediaTypeRefusal.throwing());
@@ -212,7 +224,7 @@ with the parse called from a frame 103 deep.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `MediaType.parse` of `text/html;charset=utf-8` | `MediaType` (288) | 0 | 3,056, `text/html;charset` | |
+| `MediaType.parse` of `text/html;charset=utf-8` | `MediaType` (288) | 0 | 2,920, `text/html;charset` | |
 | `MediaType.parse` of `application/json` | `MediaType` (128) | 0 | | |
 | `MediaType.parse` of `text/html;charset="utf-8"` | `MediaType` (288) | 0 | | |
 | `MediaType.parse` of `Text/HTML; Charset="UTF-8"` | `MediaType` (288) | 144: `Text`, `HTML` and `UTF-8` as read, each copied before it is folded | | |
@@ -220,10 +232,10 @@ with the parse called from a frame 103 deep.
 | `MediaType.tryParse` | `Optional<MediaType>` | 16: the `Optional` | | 0 |
 | `MediaType.isValid` | `boolean` | 0 | | 0 |
 | `MediaType.isValid` of `text/plain;a=1;b=2` | `boolean` | 304: the names read, held to find a repeat | | 320, `text/plain;a=1;A=2` |
-| `MediaTypeParser.ANY.parse` | `MediaType` (288) | 0 | 3,056 | |
+| `MediaTypeParser.ANY.parse` | `MediaType` (288) | 0 | 2,920 | |
 | `MediaTypeParser.ANY.tryParse` | `Optional<MediaType>` | 16 | | 0 |
 | `MediaTypeParser.ANY.isValid` | `boolean` | 0 | | 0 |
-| no parameters, `types("application")`, `suffixes("json")`: `.parse` of `application/ld+json` | `MediaType` (128) | 0 | 3,056, `text/html;charset`; 3,544, `application/xml`, a `MediaTypeConstraintException` | |
+| no parameters, `types("application")`, `suffixes("json")`: `.parse` of `application/ld+json` | `MediaType` (128) | 0 | 2,920, `text/html;charset`; 2,912, `application/xml`, a `MediaTypeConstraintException` | |
 | the same parser, `.tryParse` | `Optional<MediaType>` | 16 | | 0 |
 | the same parser, `.isValid` | `boolean` | 0 | | 0 |
 
@@ -234,7 +246,7 @@ capture nothing.
 
 | Functions | On success | Refusal of the text | Refusal by a constraint |
 |---|---|---|---|
-| `MediaType::of`, `MediaTypeRefusal.throwing()` | the `MediaType`, nothing beyond | 3,056 | 3,544 |
+| `MediaType::of`, `MediaTypeRefusal.throwing()` | the `MediaType`, nothing beyond | 2,920 | 2,912 |
 | a value function returning a held `MediaType`, a refusal returning a held sentinel | 0 | 0; 320 for `text/plain;a=1;A=2` | 0 |
 
 `HeldMediaTypes.COMMON`, through its own `parse` (whole, ranged and over a `StringBuilder`) and as the value function
@@ -247,7 +259,7 @@ of `MediaTypeParser.ANY`, of the configured parser and of a reader bound to eith
 
 A refusal costs what `parse`'s does.
 
-A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 3,104.
+A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,888.
 
 The text is read by index, judged in place, and copied only into the strings of the value built, so a whole text, a
 range `[from, to)` and a `CharSequence` that is not a `String` cost the same. Text already in lowercase, quoted or

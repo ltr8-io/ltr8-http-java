@@ -2,7 +2,6 @@ package io.ltr8.http;
 
 import io.ltr8.http.MediaTypeSyntaxException.Reason;
 import io.ltr8.unicode.units.CodePoints;
-import io.ltr8.unicode.units.Quote;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
@@ -109,14 +108,15 @@ public final class MediaType {
         if (slash < from || subtypeEnd <= slash || subtypeEnd > to || charAt(text, slash) != '/'
                 || !isRestrictedName(text, from, slash) || !isRestrictedName(text, slash + 1, subtypeEnd)
                 || subtypeEnd < to && subtypeEnd(text, subtypeEnd, to) != subtypeEnd) {
-            throw new IllegalArgumentException(Quote.of(text, from, to) + " has no type over [" + from + ", "
-                    + slash + ") and subtype over [" + (slash + 1) + ", " + subtypeEnd + ")");
+            throw new IllegalArgumentException("the text over [" + from + ", " + to + ") has no type over [" + from
+                    + ", " + slash + ") and subtype over [" + (slash + 1) + ", " + subtypeEnd + ")");
         }
         Map<String, String> parameters = hasParameters(text, subtypeEnd, to) ? new TreeMap<>() : null;
         long read = parameters(text, to, subtypeEnd, parameters);
         if (read != PASSED) {
-            throw new IllegalArgumentException("the parameters of " + Quote.of(text, from, to) + " are not a "
-                    + "media type's: " + MediaTypeSyntaxException.detail(text, from, to, reason(read), index(read)));
+            throw new IllegalArgumentException("at index " + index(read) + ", the parameters of the text over [" + from
+                    + ", " + to + ") are not a media type's: the text "
+                    + MediaTypeSyntaxException.detail(text, from, to, reason(read), index(read)));
         }
         return new MediaType(fold(text, from, slash), fold(text, slash + 1, subtypeEnd),
                 parameters == null ? NO_PARAMETERS : parameters);

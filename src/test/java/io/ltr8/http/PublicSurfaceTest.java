@@ -45,7 +45,9 @@ class PublicSurfaceTest {
         }
         assertEquals(Set.of("MediaType", "MediaTypeSyntaxException", "MediaTypeSyntaxException$Reason",
                 "MediaTypeParser", "MediaTypeParser$Builder", "MediaTypeConstraintException",
-                "MediaTypeConstraintException$Constraint", "MediaTypeValue", "MediaTypeRefusal", "MediaTypeReader",
+                "MediaTypeConstraintException$Constraint", "MediaTypeValue", "MediaTypeRefusal",
+                "MediaTypeRefusal$SyntaxFunction", "MediaTypeRefusal$LengthFunction",
+                "MediaTypeRefusal$ConstraintFunction", "MediaTypeReader",
                 "HeldMediaTypes"), exported);
     }
 
@@ -76,9 +78,22 @@ class PublicSurfaceTest {
         assertTrue(MediaTypeValue.class.isAnnotationPresent(FunctionalInterface.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)",
                 "length(CharSequence,int,int,Constraint,int)", "constraint(CharSequence,int,int,Constraint,int,int)",
-                "throwing()"),
+                "of(SyntaxFunction,LengthFunction,ConstraintFunction)", "throwing()"),
                 publicMembers(MediaTypeRefusal.class));
-        assertTrue(MediaTypeRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+        assertFalse(MediaTypeRefusal.class.isAnnotationPresent(FunctionalInterface.class));
+        for (Method method : MediaTypeRefusal.class.getDeclaredMethods()) {
+            assertFalse(method.isDefault(), method::toString);
+        }
+        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)"),
+                publicMembers(MediaTypeRefusal.SyntaxFunction.class));
+        assertEquals(Set.of("length(CharSequence,int,int,Constraint,int)"),
+                publicMembers(MediaTypeRefusal.LengthFunction.class));
+        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,int,int)"),
+                publicMembers(MediaTypeRefusal.ConstraintFunction.class));
+        for (Class<?> function : List.of(MediaTypeRefusal.SyntaxFunction.class, MediaTypeRefusal.LengthFunction.class,
+                MediaTypeRefusal.ConstraintFunction.class)) {
+            assertTrue(function.isAnnotationPresent(FunctionalInterface.class), function::toString);
+        }
         assertEquals(Set.of("read(CharSequence)", "read(CharSequence,int,int)", "parser()"),
                 publicMembers(MediaTypeReader.class));
     }
@@ -121,7 +136,7 @@ class PublicSurfaceTest {
 
     @Test
     void theSyntaxExceptionHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("reason()", "index()", "text()", "detail()",
+        assertEquals(Set.of("reason()", "index()", "detail()",
                 "detail(CharSequence,int,int,Reason,int)"),
                 publicMembers(MediaTypeSyntaxException.class));
         assertEquals(IllegalArgumentException.class, MediaTypeSyntaxException.class.getSuperclass());
@@ -129,7 +144,7 @@ class PublicSurfaceTest {
 
     @Test
     void theConstraintExceptionHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("constraint()", "mediaType()"), publicMembers(MediaTypeConstraintException.class));
+        assertEquals(Set.of("constraint()"), publicMembers(MediaTypeConstraintException.class));
         assertEquals(IllegalArgumentException.class, MediaTypeConstraintException.class.getSuperclass());
     }
 

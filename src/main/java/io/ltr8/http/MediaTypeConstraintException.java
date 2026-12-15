@@ -1,14 +1,11 @@
 package io.ltr8.http;
 
-import io.ltr8.unicode.units.Quote;
-import java.util.Optional;
-
 /**
- * Thrown by {@link MediaTypeParser#parse}, and by {@link MediaTypeRefusal#length} and
- * {@link MediaTypeRefusal#constraint} unless a caller overrides them, when the parser's options refuse a text for its
- * length, or the media type it spells: a different type from {@link MediaTypeSyntaxException}, so that text not of the
- * grammar and what is outside the options are told apart. {@link #constraint()} names the option and {@link #mediaType()}
- * is the media type refused; the message is for reading, and may change.
+ * Thrown by {@link MediaTypeParser#parse}, and by {@link MediaTypeRefusal#throwing()} in any parse given it, when the
+ * parser's options refuse a text for its length, or the media type it spells: a different type from
+ * {@link MediaTypeSyntaxException}, so that text not of the grammar and what is outside the options are told apart.
+ * {@link #constraint()} names the option; the message is for reading, and may change. Like a syntax exception, it holds
+ * nothing of the text, the media type refused included: its message states the option and, for a length, the limit.
  */
 public final class MediaTypeConstraintException extends IllegalArgumentException {
 
@@ -38,40 +35,30 @@ public final class MediaTypeConstraintException extends IllegalArgumentException
     }
 
     private final Constraint constraint;
-    private final transient MediaType mediaType;
 
-    MediaTypeConstraintException(Constraint constraint, MediaType mediaType) {
-        this(constraint, Quote.of(mediaType.toString()) + " " + switch (constraint) {
+    /** {@code constraint} is one judged on the media type, and not on the text's length. */
+    MediaTypeConstraintException(Constraint constraint) {
+        this(constraint, "the media type " + switch (constraint) {
             case ALLOW_PARAMETERS -> "carries parameters, which are not admitted";
-            case TYPES -> "has the type " + Quote.of(mediaType.type()) + ", which is not admitted";
-            case SUFFIXES -> "has the subtype " + Quote.of(mediaType.subtype()) + ", which neither is nor ends with an "
-                    + "admitted suffix";
+            case TYPES -> "has a type that is not admitted";
+            case SUFFIXES -> "has a subtype that neither is nor ends with an admitted suffix";
             case MIN_LENGTH, MAX_LENGTH -> throw new IllegalArgumentException(constraint + " refuses a text");
-        }, mediaType);
+        });
     }
 
-    /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no media type. */
-    MediaTypeConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
-        this(constraint, Quote.of(text, from, to) + (constraint == Constraint.MIN_LENGTH
-                ? " is shorter than minLength, " : " is longer than maxLength, ") + limit + " code points", null);
+    /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}. */
+    MediaTypeConstraintException(Constraint constraint, int limit) {
+        this(constraint, (constraint == Constraint.MIN_LENGTH ? "the text is shorter than minLength, "
+                : "the text is longer than maxLength, ") + limit + " code points");
     }
 
-    private MediaTypeConstraintException(Constraint constraint, String message, MediaType mediaType) {
+    private MediaTypeConstraintException(Constraint constraint, String message) {
         super(message);
         this.constraint = constraint;
-        this.mediaType = mediaType;
     }
 
     /** The option that refused the text or the media type. */
     public Constraint constraint() {
         return constraint;
-    }
-
-    /**
-     * The media type refused, or empty where {@link #constraint()} is {@link Constraint#MIN_LENGTH} or
-     * {@link Constraint#MAX_LENGTH}: a text refused for its length is not read.
-     */
-    public Optional<MediaType> mediaType() {
-        return Optional.ofNullable(mediaType);
     }
 }

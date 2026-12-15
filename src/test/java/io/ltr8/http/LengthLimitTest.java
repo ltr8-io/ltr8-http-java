@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.unicode.units.Quote;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -63,7 +64,7 @@ class LengthLimitTest {
             MediaTypeParser parser = MediaType.parser().minLength(min).maxLength(max).build();
             String expected = bytes < min ? "MIN_LENGTH" : bytes > max ? "MAX_LENGTH"
                     : answer(0, () -> WIDEST.parse(text));
-            String of = Quoting.quote(text) + ", " + bytes + " bytes, min " + min + ", max " + max;
+            String of = Quote.of(text) + ", " + bytes + " bytes, min " + min + ", max " + max;
             assertEquals(expected, answer(0, () -> parser.parse(text)), of);
             assertEquals(expected.startsWith("read"), parser.isValid(text), of);
             assertEquals(expected.startsWith("read"), parser.tryParse(text).isPresent(), of);

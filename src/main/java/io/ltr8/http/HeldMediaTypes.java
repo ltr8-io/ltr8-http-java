@@ -1,5 +1,6 @@
 package io.ltr8.http;
 
+import io.ltr8.unicode.units.Quote;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -78,7 +79,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
         Set<MediaType> held = new LinkedHashSet<>();
         for (MediaType mediaType : mediaTypes) {
             if (Objects.requireNonNull(mediaType, "a held media type").parameters().size() > MAX_PARAMETERS) {
-                throw new IllegalArgumentException(Quoting.quote(mediaType.toString()) + " has more than " + MAX_PARAMETERS
+                throw new IllegalArgumentException(Quote.of(mediaType.toString()) + " has more than " + MAX_PARAMETERS
                         + " parameters, the most a held media type may have");
             }
             held.add(mediaType);

@@ -1,5 +1,6 @@
 package io.ltr8.http;
 
+import io.ltr8.unicode.units.Quote;
 import java.util.Optional;
 
 /**
@@ -36,10 +37,10 @@ public final class MediaTypeConstraintException extends IllegalArgumentException
     private final transient MediaType mediaType;
 
     MediaTypeConstraintException(Constraint constraint, MediaType mediaType) {
-        this(constraint, Quoting.quote(mediaType.toString()) + " " + switch (constraint) {
+        this(constraint, Quote.of(mediaType.toString()) + " " + switch (constraint) {
             case ALLOW_PARAMETERS -> "carries parameters, which are not admitted";
-            case TYPES -> "has the type " + Quoting.quote(mediaType.type()) + ", which is not admitted";
-            case SUFFIXES -> "has the subtype " + Quoting.quote(mediaType.subtype()) + ", which neither is nor ends with an "
+            case TYPES -> "has the type " + Quote.of(mediaType.type()) + ", which is not admitted";
+            case SUFFIXES -> "has the subtype " + Quote.of(mediaType.subtype()) + ", which neither is nor ends with an "
                     + "admitted suffix";
             case MIN_LENGTH, MAX_LENGTH -> throw new IllegalArgumentException(constraint + " refuses a text");
         }, mediaType);
@@ -47,7 +48,7 @@ public final class MediaTypeConstraintException extends IllegalArgumentException
 
     /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no media type. */
     MediaTypeConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
-        this(constraint, Quoting.quote(text, from, to) + (constraint == Constraint.MIN_LENGTH
+        this(constraint, Quote.of(text, from, to) + (constraint == Constraint.MIN_LENGTH
                 ? " is shorter than minLength, " : " is longer than maxLength, ") + limit + " UTF-8 bytes", null);
     }
 

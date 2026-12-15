@@ -16,7 +16,10 @@ It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parame
 ## Requirements
 
 - Java 21 or later: the jar is compiled with `--release 21`.
-- No dependencies.
+- One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) (`io.ltr8:ltr8-unicode-units`,
+  module `io.ltr8.unicode.units`), which counts a text's UTF-8 and a name's characters and quotes a refused text, and
+  none outside the ltr8 libraries. It is not yet released, so neither is this library: until it is, the build compiles
+  it from its source (see [Building](#building)).
 
 The coordinates are `io.ltr8:ltr8-http`, and the module is `io.ltr8.http`, exporting the package `io.ltr8.http`.
 
@@ -32,6 +35,11 @@ Refused with a `MediaTypeSyntaxException`: anything beyond US-ASCII, a repeated 
 value, and a media range (`text/*`), which is `Accept`'s pattern over media types and not one. Its `reason()` is a
 code saying what is wrong, its `index()` where in the text, and both are the contract; `detail()` is a sentence for a
 person, whose words may change. `MediaType.isRestrictedName` judges a type, subtype or suffix on its own.
+
+A refusal's message quotes the text as every ltr8 library quotes text it refused, by ltr8-unicode-units' quotation:
+in double quotes, its first 40 code points, each control, separator and invisible character escaped, and `...` where
+more follow. A part it names, a parameter's name or a character, is quoted the same way, and a character it names in
+words is written by its `U+` name. The message holds nothing more of the text.
 
 A text of more than 1,024 UTF-8 bytes is refused for its length, unless the caller sets another limit:
 [below](#the-limit-on-a-texts-length).
@@ -287,10 +295,17 @@ a text with no parameters and some 25 ns for one with a parameter whose subtype 
 ## Building
 
 ```
+scripts/fetch-units.sh           # fetches ltr8-unicode-units, which the build compiles from its source
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-http:1.0.0-SNAPSHOT in ~/.m2
 ```
+
+ltr8-unicode-units is not yet released, so the build takes it from its source: `scripts/fetch-units.sh` copies
+[ltr8-unicode-units-java](https://github.com/ltr8-io/ltr8-unicode-units-java) at the commit the file `UNITS_PIN`
+names into `.units/`, from a clone beside this repository, `../ltr8-unicode-units-java`, when it holds that commit,
+and otherwise from GitHub, and Gradle builds it as part of this build. Without it, or at another commit, the build
+stops and says to run the script.
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.

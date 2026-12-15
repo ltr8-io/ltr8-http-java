@@ -2,6 +2,8 @@ package io.ltr8.http;
 
 import io.ltr8.http.MediaTypeConstraintException.Constraint;
 import io.ltr8.http.MediaTypeSyntaxException.Reason;
+import io.ltr8.unicode.units.Quote;
+import io.ltr8.unicode.units.Utf8;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -165,10 +167,10 @@ public final class MediaTypeParser {
      */
     <T> T read(CharSequence text, int from, int to, MediaTypeValue<T> value, MediaTypeRefusal<T> refusal) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
-        if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+        if (Utf8.isShorterThan(text, from, to, minLength)) {
             return refusal.length(text, from, to, Constraint.MIN_LENGTH, minLength);
         }
-        if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+        if (Utf8.isLongerThan(text, from, to, maxLength)) {
             return refusal.length(text, from, to, Constraint.MAX_LENGTH, maxLength);
         }
         int slash = MediaType.slash(text, from, to);
@@ -368,17 +370,17 @@ public final class MediaTypeParser {
             refuseEmpty("suffixes", suffixes);
             for (String type : types == null ? List.<String>of() : types) {
                 if (!MediaType.isRestrictedName(type)) {
-                    throw new IllegalArgumentException("types holds " + Quoting.quote(type)
+                    throw new IllegalArgumentException("types holds " + Quote.of(type)
                             + ", which is not an RFC 6838 name");
                 }
             }
             for (String suffix : suffixes == null ? List.<String>of() : suffixes) {
                 if (suffix.indexOf('+') >= 0) {
-                    throw new IllegalArgumentException("suffixes holds " + Quoting.quote(suffix) + ", and a suffix is the "
+                    throw new IllegalArgumentException("suffixes holds " + Quote.of(suffix) + ", and a suffix is the "
                             + "text after a subtype's last '+'");
                 }
                 if (!MediaType.isRestrictedName(suffix)) {
-                    throw new IllegalArgumentException("suffixes holds " + Quoting.quote(suffix) + ", which is not an "
+                    throw new IllegalArgumentException("suffixes holds " + Quote.of(suffix) + ", which is not an "
                             + "RFC 6838 name");
                 }
             }

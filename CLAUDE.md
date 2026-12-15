@@ -2,7 +2,11 @@
 
 A Java library, `io.ltr8.http`, that reads the values an HTTP field carries, each to its RFC: the first is the media
 type of RFC 6838, with the parameters of RFC 9110 and the structured suffix of RFC 6839. Its runtime dependencies are
-of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has none.
+of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has one,
+ltr8-unicode-units (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), not yet released: a text's length
+in code points and in UTF-8, a refused character's `U+` name, and the quotation of a refused text are that library's,
+and this one holds no copy of them. Where the JDK answers one of those questions alike and faster, ltr8-unicode-units
+takes the JDK's answer itself; this library does not go round it.
 
 The JDK has no type for a media type, so the library defines its own, `MediaType`: immutable, equal by type, subtype
 and parameter map, its `toString()` the canonical text. `MediaType.parse`, `tryParse` and `isValid` read one;
@@ -44,6 +48,7 @@ original, and an issue or pull request such a message names is that repository's
 ## Build
 
 ```
+scripts/fetch-units.sh           # ltr8-unicode-units at the commit UNITS_PIN names, into .units/
 scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it
@@ -57,6 +62,15 @@ and on the latest by running the build under each (`JAVA_HOME`).
 
 JDKs on the development machine are installed with SDKMAN, one directory a version under
 `~/.sdkman/candidates/java/` (list it for what is there): `JAVA_HOME=~/.sdkman/candidates/java/<version> ./gradlew build`.
+
+ltr8-unicode-units is built from its source until it is released. `scripts/fetch-units.sh` copies
+ltr8-io/ltr8-unicode-units-java at the commit `UNITS_PIN` names into `.units/`, from the sibling
+`../ltr8-unicode-units-java` when that holds the commit and otherwise from GitHub, and `settings.gradle.kts` includes
+`.units/` as a build, so that `io.ltr8:ltr8-unicode-units:1.0.0-SNAPSHOT` resolves to it. The settings refuse a
+`.units/` that is missing or at another commit, before any task runs. CI runs the script before the build. `.units/`
+is ignored by git and is in no jar. Moving `UNITS_PIN` is a change of its own, with the tests run at the new commit.
+The script, and the settings' lines that include `.units/`, are the same in every ltr8 library that depends on
+ltr8-unicode-units this way: nothing in them names this library.
 
 The tests include the project's conformance suite, which `HubVectorsTest` reads through `HubSuite` from
 `.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
@@ -74,7 +88,8 @@ depends on: the interpreter allocates exactly what the bytecode does, the same o
 with what was inlined. It prints each figure the README states; a change that moves one changes the README with it,
 the size of a value and a thrown refusal's figure too, which the test does not hold to the byte.
 
-The module is `io.ltr8.http`, exports the one package of that name and requires nothing.
+The module is `io.ltr8.http`, exports the one package of that name and requires `io.ltr8.unicode.units`, not
+transitively.
 
 ## A change
 
@@ -132,7 +147,10 @@ Run these and report the results; fix what fails.
 
 ## Releasing
 
-A release waits for the owner's word for that version, and it is the one thing here that does. It goes to Maven
+A release waits for the owner's word for that version, and it is the one thing here that does. It waits for
+ltr8-unicode-units' release too: a POM that names a snapshot is no release, so nothing is published to Maven Central
+until ltr8-unicode-units is, and the release's pull request then takes out `UNITS_PIN`, `scripts/fetch-units.sh`,
+the settings' `includeBuild` and CI's fetch, and names the version released. It goes to Maven
 Central as one signed archive, and once published it is permanent. The version released is the project's: every port
 releases it, each by its own steps, under the rules of the hub's `docs/releasing.md`. Only Gradle's own plugins take
 part; the upload is `curl`.
@@ -171,9 +189,9 @@ Each is easy to break silently; the test that holds it is named.
   counts UTF-16 units from the start of the sequence given, a range's into the caller's buffer; `NO_SLASH` alone has
   none, -1. `SyntaxReasonTest.eachRefusalHasItsReasonAndIndex` and `HubVectorsTest`.
 - **A text's length is judged before anything else of it**, and is the bytes of its UTF-8, a lone surrogate three.
-  `Utf8Length` answers it as two questions, whether the text is shorter and whether it is longer, neither made from the
-  other, and each reads no more of the text than tells: none of a text of up to a third of its limit, and none of one of
-  more characters than its limit (`Utf8LengthTest`; `LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`,
+  ltr8-unicode-units' `Utf8.isShorterThan` and `Utf8.isLongerThan` answer it as two questions, neither made from the
+  other, and each reads no more of the text than tells: none of a text of up to a third of its limit, and none of one
+  of more characters than its limit (`LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`,
   `aTextOfUpToAThirdOfItsLimitIsNotCounted` and `noCharacterIsReadOfATextOfMoreThanTheLimit`). The README's table states
   the default and the greatest limit: `theReadmeStatesTheLimits`.
 - **A character of a text is read by `MediaType.charAt`**, never by the sequence's own method, which is an interface call
@@ -203,9 +221,13 @@ Each is easy to break silently; the test that holds it is named.
   `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld`, `theCallersOwnSetComparesParametersAsAMap`,
   `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`, `aNameThatHashesAsAHeldOneDoesIsNotIt` and
   `onlyAsciiFoldsIntoAHeldName`.
-- **A refused text is quoted by the one rule every ltr8 library quotes by** (`Quoting`): bounded, and each control,
-  format, separator and surrogate character escaped. `RefusedTextQuotingTest`, whose
-  `everyPlaceAMessageQuotesIsByTheRule` has a row for each place a message quotes: a new one is a new row.
+- **A message holds nothing of the text but quotations by ltr8-unicode-units' `Quote.of`, each 40 code points at
+  most, and the `U+` name of one refused character** (`CodePoints.name`): the text, a label, a parameter's name and a
+  character at an index are each quoted so, and no other words of the text are written. `RefusedTextQuotingTest`:
+  `aMessageHoldsNothingOfTheTextButQuotationsOfFortyCodePointsAtMost`, and `everyPlaceAMessageQuotesIsByTheRule`,
+  which has a row for each place a message quotes: a new one is a new row.
+- **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
+  ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
   reasons and the five constraints, so that nothing is added unnoticed. The test does not read the hub's
   `docs/surface.md`: a change to a public name is a change to that page too.

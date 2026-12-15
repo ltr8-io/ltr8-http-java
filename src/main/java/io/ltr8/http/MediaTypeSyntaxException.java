@@ -1,10 +1,16 @@
 package io.ltr8.http;
 
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Quote;
+
 /**
  * Thrown when text is not a {@link MediaType}, by {@link MediaType#parse}, and by
  * {@link MediaTypeRefusal#throwing()} in any parse given it. {@link #reason()} and {@link #index()} say what was
  * wrong and where, and are the same in every port of this library; {@link #detail()} and the message are for reading,
- * and may change.
+ * and may change. The message quotes the text as every {@code ltr8} library quotes text it refused, by
+ * ltr8-unicode-units' quotation: its first 40 code points, each control, separator and invisible character escaped. A
+ * part it names is quoted the same way, and a character named in words is written by its {@code U+} name; the message
+ * holds nothing more of the text.
  *
  * <p><b>The order a media type is judged in</b>, which decides the reason where text breaks two rules: the
  * {@code /}; then {@code MEDIA_RANGE}; then the type, then the subtype, each by its length before its characters;
@@ -107,7 +113,7 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
     }
 
     private MediaTypeSyntaxException(Reason reason, int index, String text, String detail) {
-        super(Quoting.quote(text) + " " + detail);
+        super(Quote.of(text) + " " + detail);
         this.reason = reason;
         this.index = index;
         this.text = text;
@@ -123,23 +129,23 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
         return switch (reason) {
             case NO_SLASH -> "has no '/', and a media type is a type and a subtype";
             case MEDIA_RANGE -> "is a media range, Accept's pattern over media types, and not a media type";
-            case TYPE_LENGTH -> length("type", Character.codePointCount(text, from, MediaType.slash(text, from, to)));
-            case TYPE_CHARACTER -> character("type", codePoint(text, index, to), index == from);
+            case TYPE_LENGTH -> length("type", CodePoints.length(text, from, MediaType.slash(text, from, to)));
+            case TYPE_CHARACTER -> character("type", CodePoints.at(text, index, to), index == from);
             case SUBTYPE_LENGTH -> length("subtype",
-                    Character.codePointCount(text, index, MediaType.subtypeEnd(text, index, to)));
-            case SUBTYPE_CHARACTER -> character("subtype", codePoint(text, index, to),
+                    CodePoints.length(text, index, MediaType.subtypeEnd(text, index, to)));
+            case SUBTYPE_CHARACTER -> character("subtype", CodePoints.at(text, index, to),
                     index == MediaType.slash(text, from, to) + 1);
             case TRAILING_WHITESPACE -> "ends in whitespace";
-            case SEPARATOR -> "has " + Quoting.quote(Character.toString(codePoint(text, index, to))) + " where ';' or the "
-                    + "end belongs";
+            case SEPARATOR -> "has " + Quote.of(Character.toString(CodePoints.at(text, index, to))) + " where ';' or "
+                    + "the end belongs";
             case PARAMETER_NAME -> "has a parameter that is not a token name, '=', and a value";
             case UNCLOSED_QUOTE -> "has a quoted parameter value with no closing '\"'";
             case QUOTED_PAIR -> "has a '\\' escaping nothing it may escape";
-            case QUOTED_CHARACTER -> "holds U+%04X in a quoted parameter value, where it may not stand"
-                    .formatted(codePoint(text, index, to));
-            case NO_VALUE -> "has the parameter " + Quoting.quote(MediaType.fold(text,
+            case QUOTED_CHARACTER -> "holds " + CodePoints.name(CodePoints.at(text, index, to))
+                    + " in a quoted parameter value, where it may not stand";
+            case NO_VALUE -> "has the parameter " + Quote.of(MediaType.fold(text,
                     MediaType.tokenStart(text, from, index - 1), index - 1)) + " with no value";
-            case DUPLICATE_PARAMETER -> "has the parameter " + Quoting.quote(MediaType.fold(text, index,
+            case DUPLICATE_PARAMETER -> "has the parameter " + Quote.of(MediaType.fold(text, index,
                     MediaType.tokenEnd(text, index, to))) + " twice, and parameters are a map";
         };
     }
@@ -149,17 +155,10 @@ public final class MediaTypeSyntaxException extends IllegalArgumentException {
     }
 
     private static String character(String part, int c, boolean first) {
-        return first ? "has a " + part + " beginning with " + Quoting.quote(Character.toString(c)) + ", and a " + part
+        return first ? "has a " + part + " beginning with " + Quote.of(Character.toString(c)) + ", and a " + part
                 + " begins with a letter or digit (RFC 6838 §4.2)"
-                : ("has U+%04X in its " + part + ", and a " + part + " is letters, digits and ! # $ & - ^ _ . + (RFC "
-                        + "6838 §4.2)").formatted(c);
-    }
-
-    /** The character at {@code index}, a surrogate pair within the range named as the one code point it is. */
-    private static int codePoint(CharSequence text, int index, int to) {
-        char c = MediaType.charAt(text, index);
-        return Character.isHighSurrogate(c) && index + 1 < to && Character.isLowSurrogate(MediaType.charAt(text, index + 1))
-                ? Character.toCodePoint(c, MediaType.charAt(text, index + 1)) : c;
+                : "has " + CodePoints.name(c) + " in its " + part + ", and a " + part + " is letters, digits and "
+                        + "! # $ & - ^ _ . + (RFC 6838 §4.2)";
     }
 
     /** Why the text was refused. */

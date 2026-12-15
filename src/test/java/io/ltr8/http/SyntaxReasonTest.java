@@ -1,6 +1,7 @@
 package io.ltr8.http;
 
 import io.ltr8.http.MediaTypeSyntaxException.Reason;
+import io.ltr8.unicode.units.Quote;
 import org.junit.jupiter.api.Test;
 
 import java.util.EnumSet;
@@ -96,7 +97,7 @@ class SyntaxReasonTest {
                     r.text());
             assertEquals(r.reason() + " " + r.index(), e.reason() + " " + e.index(), r.text());
             assertEquals(r.text(), e.text());
-            assertEquals(Quoting.quote(r.text()) + " " + e.detail(), e.getMessage());
+            assertEquals(Quote.of(r.text()) + " " + e.detail(), e.getMessage());
         }));
     }
 

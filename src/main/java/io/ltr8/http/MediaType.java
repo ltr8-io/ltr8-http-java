@@ -1,6 +1,8 @@
 package io.ltr8.http;
 
 import io.ltr8.http.MediaTypeSyntaxException.Reason;
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Quote;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Locale;
@@ -107,13 +109,13 @@ public final class MediaType {
         if (slash < from || subtypeEnd <= slash || subtypeEnd > to || charAt(text, slash) != '/'
                 || !isRestrictedName(text, from, slash) || !isRestrictedName(text, slash + 1, subtypeEnd)
                 || subtypeEnd < to && subtypeEnd(text, subtypeEnd, to) != subtypeEnd) {
-            throw new IllegalArgumentException(Quoting.quote(text, from, to) + " has no type over [" + from + ", "
+            throw new IllegalArgumentException(Quote.of(text, from, to) + " has no type over [" + from + ", "
                     + slash + ") and subtype over [" + (slash + 1) + ", " + subtypeEnd + ")");
         }
         Map<String, String> parameters = hasParameters(text, subtypeEnd, to) ? new TreeMap<>() : null;
         long read = parameters(text, to, subtypeEnd, parameters);
         if (read != PASSED) {
-            throw new IllegalArgumentException("the parameters of " + Quoting.quote(text, from, to) + " are not a "
+            throw new IllegalArgumentException("the parameters of " + Quote.of(text, from, to) + " are not a "
                     + "media type's: " + MediaTypeSyntaxException.detail(text, from, to, reason(read), index(read)));
         }
         return new MediaType(fold(text, from, slash), fold(text, slash + 1, subtypeEnd),
@@ -193,14 +195,12 @@ public final class MediaType {
     }
 
     /**
-     * Whether the name over {@code [from, to)} is 1 to 127 code points long. Code points are counted only past 127
-     * UTF-16 units, where a name of ASCII alone is already too long, and to twice that, beyond which no name is short
-     * enough however many surrogate pairs it holds.
+     * Whether the name over {@code [from, to)} is 1 to 127 code points long. A name of up to 127 UTF-16 units, every
+     * name a parse accepts, is judged by its units alone, with no call made.
      */
     static boolean isNameLength(CharSequence text, int from, int to) {
         int length = to - from;
-        return length >= 1 && (length <= MAX_NAME
-                || length <= 2 * MAX_NAME && Character.codePointCount(text, from, to) <= MAX_NAME);
+        return length >= 1 && (length <= MAX_NAME || !CodePoints.isLongerThan(text, from, to, MAX_NAME));
     }
 
     /** The first character of the name over {@code [from, to)}, not empty, that may not stand where it does, or -1. */

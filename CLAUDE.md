@@ -4,7 +4,7 @@ A Java library, `io.ltr8.http`, that reads the values an HTTP field carries, eac
 type of RFC 6838, with the parameters of RFC 9110 and the structured suffix of RFC 6839. Its runtime dependencies are
 of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has one,
 ltr8-unicode-units (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), not yet released: a text's length
-in code points and in UTF-8, a refused character's `U+` name, and the quotation of a refused text are that library's,
+in code points, a refused character's `U+` name, and the quotation of a refused text are that library's,
 and this one holds no copy of them. Where the JDK answers one of those questions alike and faster, ltr8-unicode-units
 takes the JDK's answer itself; this library does not go round it.
 
@@ -188,12 +188,13 @@ Each is easy to break silently; the test that holds it is named.
   each by its length before its characters, then the parameters from the left, each wholly before the next. The index
   counts UTF-16 units from the start of the sequence given, a range's into the caller's buffer; `NO_SLASH` alone has
   none, -1. `SyntaxReasonTest.eachRefusalHasItsReasonAndIndex` and `HubVectorsTest`.
-- **A text's length is judged before anything else of it**, and is the bytes of its UTF-8, a lone surrogate three.
-  ltr8-unicode-units' `Utf8.isShorterThan` and `Utf8.isLongerThan` answer it as two questions, neither made from the
-  other, and each reads no more of the text than tells: none of a text of up to a third of its limit, and none of one
-  of more characters than its limit (`LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`,
-  `aTextOfUpToAThirdOfItsLimitIsNotCounted` and `noCharacterIsReadOfATextOfMoreThanTheLimit`). The README's table states
-  the default and the greatest limit: `theReadmeStatesTheLimits`.
+- **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one.
+  ltr8-unicode-units' `CodePoints.isShorterThan` and `CodePoints.isLongerThan` answer it as two questions, neither
+  made from the other, and each reads no more of the text than tells: none of a text of up to its limit in UTF-16
+  units, none of one of more than twice it, and between them no further than the answer needs, so a limit of n reads
+  at most 2n units (`LengthLimitTest.everyTextIsHeldToItsCodePoints`, `aTextOfUpToItsLimitInUnitsIsNotCounted`,
+  `noCharacterIsReadOfATextOfMoreThanTwiceTheLimitInUnits` and `aTextIsCountedNoFurtherThanTheAnswerNeeds`). The
+  README's table states the default and the greatest limit: `theReadmeStatesTheLimits`.
 - **A character of a text is read by `MediaType.charAt`**, never by the sequence's own method, which is an interface call
   in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
   the sources).

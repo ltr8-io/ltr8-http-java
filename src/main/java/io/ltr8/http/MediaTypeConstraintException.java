@@ -17,10 +17,10 @@ public final class MediaTypeConstraintException extends IllegalArgumentException
     /** The option that refused the text or the media type, in the order a parser judges them. */
     public enum Constraint {
 
-        /** The text has fewer UTF-8 bytes than {@code minLength}. It may be no media type. */
+        /** The text has fewer code points than {@code minLength}. It may be no media type. */
         MIN_LENGTH,
 
-        /** The text has more UTF-8 bytes than {@code maxLength}. It may be no media type. */
+        /** The text has more code points than {@code maxLength}. It may be no media type. */
         MAX_LENGTH,
 
         /** The media type has parameters, and {@code allowParameters} is false. */
@@ -49,7 +49,7 @@ public final class MediaTypeConstraintException extends IllegalArgumentException
     /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}, which refuses the text and knows no media type. */
     MediaTypeConstraintException(Constraint constraint, int limit, CharSequence text, int from, int to) {
         this(constraint, Quote.of(text, from, to) + (constraint == Constraint.MIN_LENGTH
-                ? " is shorter than minLength, " : " is longer than maxLength, ") + limit + " UTF-8 bytes", null);
+                ? " is shorter than minLength, " : " is longer than maxLength, ") + limit + " code points", null);
     }
 
     private MediaTypeConstraintException(Constraint constraint, String message, MediaType mediaType) {

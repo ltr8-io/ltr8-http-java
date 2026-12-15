@@ -80,9 +80,9 @@ class RefusedTextQuotingTest {
         assertConstraint("\"b/" + "a".repeat(BOUND - 2) + "...\" has the subtype " + bounded
                 + ", which neither is nor ends with an admitted suffix", MediaType.parser().suffixes("json"), "b/" + a);
 
-        assertConstraint("\"\\u0007" + "a".repeat(BOUND - 1) + "...\" is longer than maxLength, 1024 UTF-8 bytes",
+        assertConstraint("\"\\u0007" + "a".repeat(BOUND - 1) + "...\" is longer than maxLength, 1024 code points",
                 MediaType.parser(), "\u0007" + "a".repeat(1 << 20));
-        assertConstraint("\"\\u0007\" is shorter than minLength, 2 UTF-8 bytes", MediaType.parser().minLength(2),
+        assertConstraint("\"\\u0007\" is shorter than minLength, 2 code points", MediaType.parser().minLength(2),
                 "\u0007");
 
         assertArgument("\"\\u0007\" has no type over [0, 0) and subtype over [1, 1)",

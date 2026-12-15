@@ -17,7 +17,7 @@ It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parame
 
 - Java 21 or later: the jar is compiled with `--release 21`.
 - One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) (`io.ltr8:ltr8-unicode-units`,
-  module `io.ltr8.unicode.units`), which counts a text's UTF-8 and a name's characters and quotes a refused text, and
+  module `io.ltr8.unicode.units`), which counts a text's and a name's code points and quotes a refused text, and
   none outside the ltr8 libraries. It is not yet released, so neither is this library: until it is, the build compiles
   it from its source (see [Building](#building)).
 
@@ -41,7 +41,7 @@ in double quotes, its first 40 code points, each control, separator and invisibl
 more follow. A part it names, a parameter's name or a character, is quoted the same way, and a character it names in
 words is written by its `U+` name. The message holds nothing more of the text.
 
-A text of more than 1,024 UTF-8 bytes is refused for its length, unless the caller sets another limit:
+A text of more than 1,024 code points is refused for its length, unless the caller sets another limit:
 [below](#the-limit-on-a-texts-length).
 
 A configured parser also refuses a media type its options do not admit: one with parameters, a top-level type not
@@ -55,17 +55,19 @@ Every read holds its text to a maximum length:
 
 | What is read | Default `maxLength` | At most | What is counted |
 |---|---|---|---|
-| a media type, by every read of `MediaType`, `MediaTypeParser`, `MediaTypeReader` and `HeldMediaTypes` | 1,024 | 8,192 | UTF-8 bytes of the text |
+| a media type, by every read of `MediaType`, `MediaTypeParser`, `MediaTypeReader` and `HeldMediaTypes` | 1,024 | 8,192 | code points of the text |
 
 The limit is this library's: the RFCs give a media type none, but for the 127 characters of a type and of a subtype,
 which stand beside it. It is of the whole text as it is written, parameters, quotes and spaces included, or of the range
-where one is read. Every media type is ASCII, a byte a character. A character beyond ASCII, of which no media type has
-any, counts its two to four bytes, and a lone surrogate, which UTF-8 does not encode, three.
+where one is read. A character beyond U+FFFF, two UTF-16 units, counts one, as does a lone surrogate. Every media type
+is ASCII, a unit a code point.
 
-A text past its limit is refused for that, whatever else is wrong with it. One of more characters than the limit is
-refused with none read, and no other has more to read than the limit, so the cost does not grow with the text. The refusal
+A text past its limit is refused for that, whatever else is wrong with it. A limit of n code points is told from the
+text's length in UTF-16 units wherever that settles it: a text of at most n units is within it and one of more than 2n
+past it, each with none read. Only a text between is counted, and no more of it than the answer needs, so a limit of n
+reads at most 2n units and the cost does not grow with the text. The refusal
 is a `MediaTypeConstraintException` and no `MediaTypeSyntaxException`. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH`
-where a caller has set a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 UTF-8 bytes`.
+where a caller has set a `minLength`, and its message states the limit, as `is longer than maxLength, 1024 code points`.
 
 **To tell a text too long from one that is no media type** where `tryParse` is empty or `isValid` false, `parse` the text
 and catch the one exception or the other, or give a read a `MediaTypeRefusal` ([below](#the-callers-functions)): it is
@@ -80,9 +82,9 @@ MediaType signed = longer.parse("multipart/signed;micalg=\"" + "a".repeat(2_000)
 
 The options are `maxLength`, from 1 to the greatest limit of the table, and `minLength`, which is 0 unless it is set. Any
 other `maxLength`, a negative `minLength`, or one greater than `maxLength` is refused by `build()` with an
-`IllegalArgumentException`. There is no way to say no limit: a text longer than 8,192 bytes takes a parser of the caller's
-own. **A value is written whatever its length**, so `toString()` may give a text longer than a read takes, and no
-`MediaType` a caller holds is refused by `violation` for a length.
+`IllegalArgumentException`. There is no way to say no limit: a text longer than 8,192 code points takes a parser of the
+caller's own. **A value is written whatever its length**, so `toString()` may give a text longer than a read takes, and
+no `MediaType` a caller holds is refused by `violation` for a length.
 
 ## Use
 
@@ -104,7 +106,7 @@ json.parse("application/ld+json");                                       // a Me
 json.tryParse("application/xml");                                        // Optional.empty(): no json suffix
 json.parse("text/html");                                                 // MediaTypeConstraintException: TYPES
 json.violation(MediaType.parse("application/json;q=1"));                 // Optional[ALLOW_PARAMETERS]
-MediaType.parser().maxLength(8_192).build();                             // a text longer than the default 1,024 bytes
+MediaType.parser().maxLength(8_192).build();                             // a text longer than the default 1,024 code points
 ```
 
 `MediaTypeParser.ANY` is the parser with no option set. A list is the set it holds: an unset `types` or `suffixes`
@@ -243,7 +245,7 @@ of `MediaTypeParser.ANY`, of the configured parser and of a reader bound to eith
 
 A refusal costs what `parse`'s does.
 
-A text refused for its length, past 1,024 bytes, allocates nothing but where it throws, and there 3,104.
+A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 3,104.
 
 The text is read by index, judged in place, and copied only into the strings of the value built, so a whole text, a
 range `[from, to)` and a `CharSequence` that is not a `String` cost the same. Text already in lowercase, quoted or

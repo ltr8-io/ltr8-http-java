@@ -41,14 +41,14 @@ class LengthLimitTest {
         return parser.parse(text, from, to, MediaType::of, MediaTypeRefusal.throwing());
     }
 
-    /** The rule with no shortcut: each code point's bytes, a lone surrogate being a code point of three. */
-    private static int bytes(String text) {
-        return text.codePoints().map(c -> c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x1_0000 ? 3 : 4).sum();
+    /** The rule with no shortcut: each code point one, a lone surrogate among them. */
+    private static int points(String text) {
+        return (int) text.codePoints().count();
     }
 
     /** Media types and not, of every width of character, under lengths about their own. */
     @Test
-    void everyTextIsHeldToItsUtf8Bytes() {
+    void everyTextIsHeldToItsCodePoints() {
         String[] pieces = {"a", "/b", ";c=d", ";", " ", "\"", "*", "é", "߿", "ࠀ", "€", "￿", PAIR,
                 "\uD83D", "\uDE00"};
         Random random = new Random(12);
@@ -58,13 +58,13 @@ class LengthLimitTest {
                 written.append(pieces[random.nextInt(i % 4 == 0 ? 4 : pieces.length)]);
             }
             String text = written.toString();
-            int bytes = bytes(text);
-            int max = Math.max(1, bytes + random.nextInt(-3, 4));
-            int min = Math.clamp(bytes + random.nextInt(-3, 4), 0, max);
+            int points = points(text);
+            int max = Math.max(1, points + random.nextInt(-3, 4));
+            int min = Math.clamp(points + random.nextInt(-3, 4), 0, max);
             MediaTypeParser parser = MediaType.parser().minLength(min).maxLength(max).build();
-            String expected = bytes < min ? "MIN_LENGTH" : bytes > max ? "MAX_LENGTH"
+            String expected = points < min ? "MIN_LENGTH" : points > max ? "MAX_LENGTH"
                     : answer(0, () -> WIDEST.parse(text));
-            String of = Quote.of(text) + ", " + bytes + " bytes, min " + min + ", max " + max;
+            String of = Quote.of(text) + ", " + points + " code points, min " + min + ", max " + max;
             assertEquals(expected, answer(0, () -> parser.parse(text)), of);
             assertEquals(expected.startsWith("read"), parser.isValid(text), of);
             assertEquals(expected.startsWith("read"), parser.tryParse(text).isPresent(), of);
@@ -74,15 +74,15 @@ class LengthLimitTest {
         }
     }
 
-    /** A text whose characters after its head are one repeated, that counts how many were read. */
+    /** A text whose characters after its head are a run of units repeated, that counts how many were read. */
     private static final class Watched implements CharSequence {
 
         private final int length;
         private final String head;
-        private final char repeated;
+        private final String repeated;
         private long read;
 
-        Watched(int length, String head, char repeated) {
+        Watched(int length, String head, String repeated) {
             this.length = length;
             this.head = head;
             this.repeated = repeated;
@@ -96,7 +96,8 @@ class LengthLimitTest {
         @Override
         public char charAt(int index) {
             read++;
-            return index < head.length() ? head.charAt(index) : repeated;
+            return index < head.length() ? head.charAt(index)
+                    : repeated.charAt((index - head.length()) % repeated.length());
         }
 
         @Override
@@ -105,10 +106,11 @@ class LengthLimitTest {
         }
     }
 
+    /** A text of more UTF-16 units than twice the limit is of more code points than it, and is refused unread. */
     @Test
-    void noCharacterIsReadOfATextOfMoreThanTheLimit() {
-        for (int length : new int[] {1_025, 1 << 20, Integer.MAX_VALUE}) {
-            for (char repeated : new char[] {'b', ' ', '\uD800'}) {
+    void noCharacterIsReadOfATextOfMoreThanTwiceTheLimitInUnits() {
+        for (int length : new int[] {2_049, 1 << 20, Integer.MAX_VALUE}) {
+            for (String repeated : new String[] {"b", " ", "\uD800", PAIR}) {
                 Watched text = new Watched(length, "a/b;", repeated);
                 assertFalse(MediaType.isValid(text));
                 assertEquals(Optional.empty(), MediaType.tryParse(text));
@@ -132,38 +134,45 @@ class LengthLimitTest {
         }
     }
 
-    /** Each is read as often as one a character shorter is, but for that character, and the one past a third twice. */
+    /** Each is read as often as one a character shorter is, but for that character: its units tell its length. */
     @Test
-    void aTextOfUpToAThirdOfItsLimitIsNotCounted() {
-        long[] read = new long[3];
-        for (int i = 0; i < 3; i++) {
-            Watched text = new Watched(340 + i, "a/b;c=", 'd');
+    void aTextOfUpToItsLimitInUnitsIsNotCounted() {
+        long[] read = new long[2];
+        for (int i = 0; i < 2; i++) {
+            Watched text = new Watched(1_023 + i, "a/b;c=", "d");
             assertTrue(MediaType.isValid(text));
             read[i] = text.read;
         }
         assertEquals(read[0] + 1, read[1]);
-        assertEquals(read[1] + 2, read[2]);
     }
 
-    /** A hundred characters of three bytes: one tells that they are 101 or more, and 35 that they are past 169. */
+    /**
+     * Between the limit and twice it in units, a count stops once the pairs the units left could hold can no longer
+     * change the answer. 150 units of ASCII are past 100 code points once 51 are read, since 50 pairs would be wanted
+     * to bring them to 100 and the 99 left hold 49. 75 pairs are short of 80 code points once 71 pairs, 142 units, are
+     * read, since 71 pairs bring 150 units to 79.
+     */
     @Test
-    void aTextIsCountedNoFurtherThanTheLimit() {
-        Watched text = new Watched(100, "", '€');
-        assertFalse(MediaType.parser().minLength(101).maxLength(169).build().isValid(text));
-        assertEquals(1 + 35, text.read);
+    void aTextIsCountedNoFurtherThanTheAnswerNeeds() {
+        Watched ascii = new Watched(150, "", "d");
+        assertFalse(MediaType.parser().maxLength(100).build().isValid(ascii));
+        assertEquals(51, ascii.read);
+        Watched pairs = new Watched(150, "", PAIR);
+        assertFalse(MediaType.parser().minLength(80).build().isValid(pairs));
+        assertEquals(142, pairs.read);
     }
 
     @Test
     void aRefusalStatesTheLimitInForceAndQuotesTheRange() {
         MediaTypeParser parser = MediaType.parser().minLength(4).maxLength(6).build();
-        assertEquals("\"text/html\" is longer than maxLength, 6 UTF-8 bytes", refusal(() -> parser.parse("text/html"))
+        assertEquals("\"text/html\" is longer than maxLength, 6 code points", refusal(() -> parser.parse("text/html"))
                 .getMessage());
         MediaTypeConstraintException e = refusal(() -> ranged(parser, "text/html", 3, 6));
-        assertEquals("\"t/h\" is shorter than minLength, 4 UTF-8 bytes", e.getMessage());
+        assertEquals("\"t/h\" is shorter than minLength, 4 code points", e.getMessage());
         assertEquals(Optional.empty(), e.mediaType());
         for (Supplier<MediaType> read : List.<Supplier<MediaType>>of(() -> MediaType.parse("a".repeat(1_025)),
                 () -> HeldMediaTypes.COMMON.parse("a".repeat(1_025)))) {
-            assertEquals("\"" + "a".repeat(40) + "...\" is longer than maxLength, 1024 UTF-8 bytes",
+            assertEquals("\"" + "a".repeat(40) + "...\" is longer than maxLength, 1024 code points",
                     refusal(read).getMessage());
         }
     }
@@ -223,7 +232,7 @@ class LengthLimitTest {
         int most = number(rows.get(0)[3]);
         assertTrue(MediaType.parser().maxLength(most).build().isValid("a/b;c=" + "d".repeat(most - 6)));
         refused(MediaType.parser().maxLength(most + 1));
-        assertTrue(readme.contains("A text of more than " + rows.get(0)[2].strip() + " UTF-8 bytes is refused for its"));
+        assertTrue(readme.contains("A text of more than " + rows.get(0)[2].strip() + " code points is refused for its"));
     }
 
     private static int number(String cell) {

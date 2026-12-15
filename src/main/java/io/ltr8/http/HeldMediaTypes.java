@@ -1,5 +1,6 @@
 package io.ltr8.http;
 
+import io.ltr8.unicode.units.Quote;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -78,7 +79,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
         Set<MediaType> held = new LinkedHashSet<>();
         for (MediaType mediaType : mediaTypes) {
             if (Objects.requireNonNull(mediaType, "a held media type").parameters().size() > MAX_PARAMETERS) {
-                throw new IllegalArgumentException(Quoting.quote(mediaType.toString()) + " has more than " + MAX_PARAMETERS
+                throw new IllegalArgumentException(Quote.of(mediaType.toString()) + " has more than " + MAX_PARAMETERS
                         + " parameters, the most a held media type may have");
             }
             held.add(mediaType);
@@ -100,7 +101,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
      * {@link MediaType#parse(CharSequence)}, returning the instance held where the media type {@code text} spells is
      * equal to one.
      *
-     * @throws MediaTypeConstraintException if the text is longer than 1,024 UTF-8 bytes
+     * @throws MediaTypeConstraintException if the text is longer than 1,024 code points
      * @throws MediaTypeSyntaxException if the text is not a media type
      * @throws NullPointerException if {@code text} is null
      */
@@ -112,13 +113,13 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
      * {@link #parse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws MediaTypeConstraintException if the range is longer than 1,024 UTF-8 bytes
+     * @throws MediaTypeConstraintException if the range is longer than 1,024 code points
      * @throws MediaTypeSyntaxException if the text is not a media type
      * @throws NullPointerException if {@code text} is null
      */
     public MediaType parse(CharSequence text, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
-        // A text that matches is ASCII, so its characters are its bytes. A longer text is the parser's to refuse.
+        // A text that matches is ASCII, a code point a unit. A longer one is the parser's to judge by its code points.
         if (to - from > MediaTypeParser.DEFAULT_MAX_LENGTH) {
             return MediaTypeParser.ANY.parse(text, from, to, MediaType::of, MediaTypeRefusal.throwing());
         }

@@ -2,7 +2,11 @@
 
 A Java library, `io.ltr8.http`, that reads the values an HTTP field carries, each to its RFC: the first is the media
 type of RFC 6838, with the parameters of RFC 9110 and the structured suffix of RFC 6839. Its runtime dependencies are
-of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has none.
+of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has one,
+ltr8-unicode-units 1.0.0 (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), from Maven Central: a text's
+length in code points, a refused character's `U+` name, and the quotation of a refused text are that library's, and
+this one holds no copy of them. Where the JDK answers one of those questions alike and faster, ltr8-unicode-units
+takes the JDK's answer itself; this library does not go round it.
 
 The JDK has no type for a media type, so the library defines its own, `MediaType`: immutable, equal by type, subtype
 and parameter map, its `toString()` the canonical text. `MediaType.parse`, `tryParse` and `isValid` read one;
@@ -72,9 +76,10 @@ The skipped are the cases of octets that are no UTF-8, which no `CharSequence` h
 `MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
 depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves
 with what was inlined. It prints each figure the README states; a change that moves one changes the README with it,
-the size of a value and a thrown refusal's figure too, which the test does not hold to the byte.
+the size of a value too, which the test does not hold.
 
-The module is `io.ltr8.http`, exports the one package of that name and requires nothing.
+The module is `io.ltr8.http`, exports the one package of that name and requires `io.ltr8.unicode.units`, not
+transitively.
 
 ## A change
 
@@ -170,12 +175,13 @@ Each is easy to break silently; the test that holds it is named.
   each by its length before its characters, then the parameters from the left, each wholly before the next. The index
   counts UTF-16 units from the start of the sequence given, a range's into the caller's buffer; `NO_SLASH` alone has
   none, -1. `SyntaxReasonTest.eachRefusalHasItsReasonAndIndex` and `HubVectorsTest`.
-- **A text's length is judged before anything else of it**, and is the bytes of its UTF-8, a lone surrogate three.
-  `Utf8Length` answers it as two questions, whether the text is shorter and whether it is longer, neither made from the
-  other, and each reads no more of the text than tells: none of a text of up to a third of its limit, and none of one of
-  more characters than its limit (`Utf8LengthTest`; `LengthLimitTest.everyTextIsHeldToItsUtf8Bytes`,
-  `aTextOfUpToAThirdOfItsLimitIsNotCounted` and `noCharacterIsReadOfATextOfMoreThanTheLimit`). The README's table states
-  the default and the greatest limit: `theReadmeStatesTheLimits`.
+- **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one.
+  ltr8-unicode-units' `CodePoints.isShorterThan` and `CodePoints.isLongerThan` answer it as two questions, neither
+  made from the other, and each reads no more of the text than tells: none of a text of up to its limit in UTF-16
+  units, none of one of more than twice it, and between them no further than the answer needs, so a limit of n reads
+  at most 2n units (`LengthLimitTest.everyTextIsHeldToItsCodePoints`, `aTextOfUpToItsLimitInUnitsIsNotCounted`,
+  `noCharacterIsReadOfATextOfMoreThanTwiceTheLimitInUnits` and `aTextIsCountedNoFurtherThanTheAnswerNeeds`). The
+  README's table states the default and the greatest limit: `theReadmeStatesTheLimits`.
 - **A character of a text is read by `MediaType.charAt`**, never by the sequence's own method, which is an interface call
   in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
   the sources).
@@ -203,14 +209,19 @@ Each is easy to break silently; the test that holds it is named.
   `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld`, `theCallersOwnSetComparesParametersAsAMap`,
   `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`, `aNameThatHashesAsAHeldOneDoesIsNotIt` and
   `onlyAsciiFoldsIntoAHeldName`.
-- **A refused text is quoted by the one rule every ltr8 library quotes by** (`Quoting`): bounded, and each control,
-  format, separator and surrogate character escaped. `RefusedTextQuotingTest`, whose
-  `everyPlaceAMessageQuotesIsByTheRule` has a row for each place a message quotes: a new one is a new row.
+- **A message holds nothing of the text but quotations by ltr8-unicode-units' `Quote.of`, each 40 code points at
+  most, and the `U+` name of one refused character** (`CodePoints.name`): the text, a label, a parameter's name and a
+  character at an index are each quoted so, and no other words of the text are written. `RefusedTextQuotingTest`:
+  `aMessageHoldsNothingOfTheTextButQuotationsOfFortyCodePointsAtMost`, and `everyPlaceAMessageQuotesIsByTheRule`,
+  which has a row for each place a message quotes: a new one is a new row.
+- **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
+  ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
   reasons and the five constraints, so that nothing is added unnoticed. The test does not read the hub's
   `docs/surface.md`: a change to a public name is a change to that page too.
 - **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
-  a refusal that is not thrown only what the README names.** Both are held exactly, against the same objects built
-  directly, so the size of a value itself is not held. A thrown refusal is held to a ceiling a quarter above the
-  README's figure, and no closer.
+  a refusal only what the README names**, each figure held exactly, so the size of a value itself is not held. They
+  are of one object layout, which `parseAllocation` sets, since JDK 27's default differs, and a thrown refusal's of a
+  stack made up to a fixed depth, since the runner's is not. A message is built without `String.format`, whose
+  `Formatter` allocates differently on each JDK.
   `MediaTypeParseAllocationTest`, on `parseAllocation`.

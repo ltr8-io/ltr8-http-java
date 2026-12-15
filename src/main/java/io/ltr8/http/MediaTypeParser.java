@@ -2,6 +2,8 @@ package io.ltr8.http;
 
 import io.ltr8.http.MediaTypeConstraintException.Constraint;
 import io.ltr8.http.MediaTypeSyntaxException.Reason;
+import io.ltr8.unicode.units.Quote;
+import io.ltr8.unicode.units.CodePoints;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -13,9 +15,9 @@ import java.util.Optional;
  * Reads a media type as {@link MediaType#parse} does and judges it against the options: from
  * {@link MediaType#parser()}. Immutable, and safe to share between threads.
  *
- * <p>The length of a text, in the bytes of its UTF-8, is judged before anything else of it, by {@code minLength} and
+ * <p>The length of a text, in code points, is judged before anything else of it, by {@code minLength} and
  * {@code maxLength}, which is 1,024 unless it is set. A text of a length they refuse may be no media type. A range is
- * held to its own length, and a lone surrogate, which UTF-8 does not encode, counts three.
+ * held to its own length, and a lone surrogate counts one.
  *
  * <p>A media type is then judged in the order {@link Constraint} declares: it must have no parameters where
  * {@code allowParameters} is false; its type must be one of {@code types} where that list is not empty; and its
@@ -135,12 +137,12 @@ public final class MediaTypeParser {
                 subtype.length()));
     }
 
-    /** The least length of a text, in UTF-8 bytes. */
+    /** The least length of a text, in code points. */
     public int minLength() {
         return minLength;
     }
 
-    /** The greatest length of a text, in UTF-8 bytes. */
+    /** The greatest length of a text, in code points. */
     public int maxLength() {
         return maxLength;
     }
@@ -165,10 +167,10 @@ public final class MediaTypeParser {
      */
     <T> T read(CharSequence text, int from, int to, MediaTypeValue<T> value, MediaTypeRefusal<T> refusal) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
-        if (Utf8Length.isShorterThan(text, from, to, minLength)) {
+        if (CodePoints.isShorterThan(text, from, to, minLength)) {
             return refusal.length(text, from, to, Constraint.MIN_LENGTH, minLength);
         }
-        if (Utf8Length.isLongerThan(text, from, to, maxLength)) {
+        if (CodePoints.isLongerThan(text, from, to, maxLength)) {
             return refusal.length(text, from, to, Constraint.MAX_LENGTH, maxLength);
         }
         int slash = MediaType.slash(text, from, to);
@@ -294,7 +296,7 @@ public final class MediaTypeParser {
         }
 
         /**
-         * The greatest length of a text, in UTF-8 bytes, its parameters and whitespace included: 1,024 unless it is
+         * The greatest length of a text, in code points, its parameters and whitespace included: 1,024 unless it is
          * given, and 1 to 8,192.
          */
         public Builder maxLength(int maxLength) {
@@ -302,7 +304,7 @@ public final class MediaTypeParser {
             return this;
         }
 
-        /** The least length of a text, in UTF-8 bytes: 0 unless it is given, which is none. */
+        /** The least length of a text, in code points: 0 unless it is given, which is none. */
         public Builder minLength(int minLength) {
             this.minLength = minLength;
             return this;
@@ -368,17 +370,17 @@ public final class MediaTypeParser {
             refuseEmpty("suffixes", suffixes);
             for (String type : types == null ? List.<String>of() : types) {
                 if (!MediaType.isRestrictedName(type)) {
-                    throw new IllegalArgumentException("types holds " + Quoting.quote(type)
+                    throw new IllegalArgumentException("types holds " + Quote.of(type)
                             + ", which is not an RFC 6838 name");
                 }
             }
             for (String suffix : suffixes == null ? List.<String>of() : suffixes) {
                 if (suffix.indexOf('+') >= 0) {
-                    throw new IllegalArgumentException("suffixes holds " + Quoting.quote(suffix) + ", and a suffix is the "
+                    throw new IllegalArgumentException("suffixes holds " + Quote.of(suffix) + ", and a suffix is the "
                             + "text after a subtype's last '+'");
                 }
                 if (!MediaType.isRestrictedName(suffix)) {
-                    throw new IllegalArgumentException("suffixes holds " + Quoting.quote(suffix) + ", which is not an "
+                    throw new IllegalArgumentException("suffixes holds " + Quote.of(suffix) + ", which is not an "
                             + "RFC 6838 name");
                 }
             }

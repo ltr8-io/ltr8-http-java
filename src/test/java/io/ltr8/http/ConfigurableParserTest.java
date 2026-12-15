@@ -1,6 +1,7 @@
 package io.ltr8.http;
 
 import io.ltr8.http.MediaTypeConstraintException.Constraint;
+import io.ltr8.unicode.units.Quote;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -194,10 +195,10 @@ class ConfigurableParserTest {
     @Test
     void aNameThatIsNoRestrictedNameIsRefusedNamingTheOption() {
         for (String name : new String[] {"", "-json", "a b", "a/b", "*", "téxt", "a;b", "x".repeat(128)}) {
-            assertEquals("types holds " + Quoting.quote(name) + ", which is not an RFC 6838 name",
+            assertEquals("types holds " + Quote.of(name) + ", which is not an RFC 6838 name",
                     assertThrows(IllegalArgumentException.class, () -> MediaType.parser().types("text", name).build())
                             .getMessage());
-            assertEquals("suffixes holds " + Quoting.quote(name) + ", which is not an RFC 6838 name",
+            assertEquals("suffixes holds " + Quote.of(name) + ", which is not an RFC 6838 name",
                     assertThrows(IllegalArgumentException.class, () -> MediaType.parser().suffixes(name).build())
                             .getMessage());
         }

@@ -16,10 +16,9 @@ It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parame
 ## Requirements
 
 - Java 21 or later: the jar is compiled with `--release 21`.
-- One dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) (`io.ltr8:ltr8-unicode-units`,
-  module `io.ltr8.unicode.units`), which counts a text's and a name's code points and quotes a refused text, and
-  none outside the ltr8 libraries. It is not yet released, so neither is this library: until it is, the build compiles
-  it from its source (see [Building](#building)).
+- One runtime dependency, [ltr8-unicode-units](https://github.com/ltr8-io/ltr8-unicode-units) 1.0.0
+  (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's and a name's code points and
+  quotes a refused text, and none outside the ltr8 libraries.
 
 The coordinates are `io.ltr8:ltr8-http`, and the module is `io.ltr8.http`, exporting the package `io.ltr8.http`.
 
@@ -296,17 +295,10 @@ a text with no parameters and some 25 ns for one with a parameter whose subtype 
 ## Building
 
 ```
-scripts/fetch-units.sh           # fetches ltr8-unicode-units, which the build compiles from its source
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-http:1.0.0-SNAPSHOT in ~/.m2
 ```
-
-ltr8-unicode-units is not yet released, so the build takes it from its source: `scripts/fetch-units.sh` copies
-[ltr8-unicode-units-java](https://github.com/ltr8-io/ltr8-unicode-units-java) at the commit the file `UNITS_PIN`
-names into `.units/`, from a clone beside this repository, `../ltr8-unicode-units-java`, when it holds that commit,
-and otherwise from GitHub, and Gradle builds it as part of this build. Without it, or at another commit, the build
-stops and says to run the script.
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on
 another, run the build with `JAVA_HOME` set to it.

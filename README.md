@@ -206,7 +206,7 @@ its bytes less the bytes of building the same value directly, over fresh copies 
 empty map and the name `charset` that every value shares. A `tryParse`'s `Optional` (16 bytes) is counted beyond the
 value. For a form that returns a `boolean`, the figure is everything it allocates. A thrown refusal is the exception,
 its message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
-with the parse called from a frame 93 deep.
+with the parse called from a frame 103 deep.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
@@ -261,11 +261,10 @@ object headers, **in the interpreter** (`-Xint`). The interpreter allocates exac
 on every run; compiled code only allocates less, because C2 removes some objects at some call sites and not at
 others. So each figure is the most a call allocates.
 
-`MediaTypeParseAllocationTest` holds what a call allocates beyond its value, and what a refusal that is not thrown
-allocates, exactly, against the same objects built directly. It holds a thrown refusal, whose stack trace is the
-JDK's own and grows with the caller's stack, to a ceiling a quarter above its figure. The size of a value (288, 128
-and 296) is the JDK's layout of it: the test prints it and does not hold it. `./gradlew parseAllocation` runs the
-test, and `test` runs it.
+`MediaTypeParseAllocationTest` holds each figure here exactly, on JDKs 21 to 27: what a call allocates beyond its
+value, what a refusal that is not thrown allocates, and what a thrown refusal does, its caller's stack made up to the
+same depth on every runner. `./gradlew parseAllocation` runs the test, in the layout above, and `test` runs it. The
+size of a value (288, 128 and 296) is the JDK's layout of it: the test prints it and does not hold it.
 
 ## Speed
 

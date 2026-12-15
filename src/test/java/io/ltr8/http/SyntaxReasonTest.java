@@ -100,6 +100,26 @@ class SyntaxReasonTest {
         }));
     }
 
+    // The padding holds a '/' and no ';' or space on each side, so a detail that read past the range would count
+    // or place the type and subtype differently.
+    @Test
+    void aRangedRefusalHasTheWholeTextsDetail() {
+        String before = "ab/";
+        String after = "/cd";
+        assertAll(REFUSED.stream().map(r -> () -> {
+            MediaTypeSyntaxException whole = assertThrows(MediaTypeSyntaxException.class,
+                    () -> MediaType.parse(r.text()), r.text());
+            String padded = before + r.text() + after;
+            int from = before.length();
+            MediaTypeSyntaxException ranged = assertThrows(MediaTypeSyntaxException.class,
+                    () -> MediaTypeParser.ANY.parse(padded, from, from + r.text().length(), MediaType::of,
+                            MediaTypeRefusal.throwing()), r.text());
+            assertEquals(whole.reason(), ranged.reason(), r.text());
+            assertEquals(whole.index() < 0 ? -1 : whole.index() + from, ranged.index(), r.text());
+            assertEquals(whole.detail(), ranged.detail(), r.text());
+        }));
+    }
+
     @Test
     void theFormsThatDoNotThrowAgreeWithParse() {
         assertAll(REFUSED.stream().map(r -> () -> {

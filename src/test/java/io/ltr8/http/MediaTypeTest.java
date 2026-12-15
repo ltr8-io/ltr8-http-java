@@ -62,7 +62,7 @@ class MediaTypeTest {
     void parametersAreAMap() {
         assertEquals(MediaType.parse("text/plain;a=1;b=2"), MediaType.parse("text/plain;b=2;a=1"));
         assertEquals("text/plain;a=1;b=2", MediaType.parse("text/plain;b=2;a=1").toString());
-        assertTrue(refused("text/plain;a=1;A=2").contains("twice"));
+        assertTrue(refused("text/plain;a=1;A=2").contains("an earlier one has"));
     }
 
     @Test
@@ -82,7 +82,7 @@ class MediaTypeTest {
         assertTrue(refused("text/html;charset").contains("'='"));
         assertTrue(refused("text/html;charset=").contains("no value"));
         assertTrue(refused("text/html;title=\"open").contains("closing"));
-        assertTrue(refused("text/hétml").contains("U+00E9"));
+        assertTrue(refused("text/hétml").contains("a character in its subtype"));
         assertTrue(refused("text/html ").contains("whitespace"));
     }
 

@@ -61,9 +61,8 @@ class CallerFunctionsTest {
         }
     };
 
-    /** What a parse came to, compared whole: the value, or the exception's type, codes, text, detail and message. */
-    private record Outcome(Object value, Class<?> type, Object code, int index, String text, String detail,
-            String message, MediaType mediaType) {
+    /** What a parse came to, compared whole: the value, or the exception's type, codes, detail and message. */
+    private record Outcome(Object value, Class<?> type, Object code, int index, String detail, String message) {
     }
 
     /**
@@ -117,8 +116,8 @@ class CallerFunctionsTest {
             assertEquals(expected, outcome(() -> reader.read(text)), text);
             assertEquals(expected, outcome(() -> reader.read(new StringBuilder(text))), text);
             Outcome ranged = expected.type() != MediaTypeSyntaxException.class || expected.index() < 0 ? expected
-                    : new Outcome(null, expected.type(), expected.code(), expected.index() + 1, expected.text(),
-                            expected.detail(), expected.message(), null);
+                    : new Outcome(null, expected.type(), expected.code(), expected.index() + 1, expected.detail(),
+                            "at index " + (expected.index() + 1) + ", the text " + expected.detail());
             assertEquals(ranged, outcome(() -> parser.parse(buffer, 1, to, MediaType::of,
                     MediaTypeRefusal.throwing())), text);
             assertEquals(ranged, outcome(() -> reader.read(buffer, 1, to)), text);
@@ -142,7 +141,7 @@ class CallerFunctionsTest {
                         + e.detail()), recording.calls, text);
                 assertSame(Recording.SYNTAX, answered, text);
             } catch (MediaTypeConstraintException e) {
-                assertEquals(List.of("constraint " + e.constraint() + " " + e.mediaType().orElseThrow()),
+                assertEquals(List.of("constraint " + e.constraint() + " " + MediaTypeParser.ANY.parse(text)),
                         recording.calls, text);
                 assertSame(Recording.CONSTRAINT, answered, text);
             }
@@ -152,18 +151,14 @@ class CallerFunctionsTest {
 
     @Test
     void aConstraintRefusalMayAcceptTheValue() {
-        MediaTypeRefusal<MediaType> accepting = new MediaTypeRefusal<>() {
-            @Override
-            public MediaType syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                throw new AssertionError(reason);
-            }
-
-            @Override
-            public MediaType constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                    int subtypeEnd) {
-                return MediaType.of(text, from, to, slash, subtypeEnd);
-            }
-        };
+        MediaTypeRefusal<MediaType> accepting = MediaTypeRefusal.of(
+                (text, from, to, reason, index) -> {
+                    throw new AssertionError(reason);
+                },
+                (text, from, to, constraint, limit) -> {
+                    throw new AssertionError(constraint);
+                },
+                (text, from, to, constraint, slash, subtypeEnd) -> MediaType.of(text, from, to, slash, subtypeEnd));
         assertEquals(MediaType.parse("text/html;q=1"), JSON_ONLY.parse("Text/HTML; Q=1", MediaType::of, accepting));
         assertEquals(MediaType.parse("application/xml"), JSON_ONLY.reader(MediaType::of, accepting)
                 .read("application/xml"));
@@ -172,17 +167,12 @@ class CallerFunctionsTest {
     /** The refusal is told which limit, what it is and the range given, and {@code value} is not called. */
     @Test
     void theRefusalReceivesTheLengthsConstraintAndTheLimitInForce() {
-        MediaTypeRefusal<String> told = new MediaTypeRefusal<>() {
-            @Override
-            public String syntax(CharSequence text, int from, int to, Reason reason, int index) {
-                return text + " " + from + " " + to + " " + reason + " " + index;
-            }
-
-            @Override
-            public String length(CharSequence text, int from, int to, Constraint constraint, int limit) {
-                return text + " " + from + " " + to + " " + constraint + " " + limit;
-            }
-        };
+        MediaTypeRefusal<String> told = MediaTypeRefusal.of(
+                (text, from, to, reason, index) -> text + " " + from + " " + to + " " + reason + " " + index,
+                (text, from, to, constraint, limit) -> text + " " + from + " " + to + " " + constraint + " " + limit,
+                (text, from, to, constraint, slash, subtypeEnd) -> {
+                    throw new AssertionError(constraint);
+                });
         MediaTypeValue<String> read = (text, from, to, slash, subtypeEnd) -> "read";
         MediaTypeParser parser = MediaType.parser().minLength(4).maxLength(6).build();
         String text = "<text/html>";
@@ -194,25 +184,42 @@ class CallerFunctionsTest {
         assertEquals(longer + " 0 1025 MAX_LENGTH 1024", MediaTypeParser.ANY.parse(longer, read, told));
     }
 
+    /** Each kind goes to its own function, with the arguments a refusal's method receives. */
     @Test
-    void aSyntaxLambdaLeavesALengthToTheLibrary() {
-        MediaTypeConstraintException e = assertThrows(MediaTypeConstraintException.class, () -> MediaTypeParser.ANY
-                .parse("x".repeat(1_025), NOT_CALLED_VALUE, (text, from, to, reason, index) -> null));
-        assertEquals(Constraint.MAX_LENGTH, e.constraint());
+    void ofRoutesEachKindToItsOwnFunction() {
+        MediaTypeRefusal<String> refusal = MediaTypeRefusal.of(
+                (text, from, to, reason, index) -> "syntax " + from + " " + to + " " + reason + " " + index,
+                (text, from, to, constraint, limit) -> "length " + from + " " + to + " " + constraint + " " + limit,
+                (text, from, to, constraint, slash, subtypeEnd) -> "constraint " + from + " " + to + " " + constraint
+                        + " " + slash + " " + subtypeEnd);
+        MediaTypeValue<String> read = (text, from, to, slash, subtypeEnd) -> "read";
+        assertEquals("syntax 1 9 NO_SLASH -1", MediaTypeParser.ANY.parse("<texthtml>", 1, 9, read, refusal));
+        assertEquals("syntax 1 7 MEDIA_RANGE 6", MediaTypeParser.ANY.parse("<text/*>", 1, 7, read, refusal));
+        assertEquals("length 0 1025 MAX_LENGTH 1024", MediaTypeParser.ANY.parse("x".repeat(1_025), read, refusal));
+        assertEquals("length 0 3 MIN_LENGTH 4", MediaType.parser().minLength(4).build().parse("a/b", read, refusal));
+        assertEquals("constraint 1 10 TYPES 5 10", JSON_ONLY.parse("<text/html>", 1, 10, read, refusal));
+        assertEquals("read", JSON_ONLY.parse("application/json", read, refusal));
     }
 
-    /** One lambda serves a parser with no option set; a constraint, unanswered, is the library's exception. */
+    /** A refusal of lambdas answers a text past the limit, as its caller wrote it, and nothing is thrown. */
     @Test
-    void aSyntaxLambdaLeavesTheConstraintToTheLibrary() {
-        MediaTypeRefusal<String> lambda = (text, from, to, reason, index) -> "refused " + reason;
-        assertEquals("refused NO_SLASH", MediaTypeParser.ANY.parse("texthtml", (t, f, to, s, e) -> "admitted",
-                lambda));
-        assertEquals("admitted", MediaTypeParser.ANY.parse("text/html", (t, f, to, s, e) -> "admitted", lambda));
-        MediaTypeConstraintException e = assertThrows(MediaTypeConstraintException.class,
-                () -> JSON_ONLY.parse("Text/HTML", (t, f, to, s, end) -> "admitted", lambda));
-        assertEquals(outcome(() -> JSON_ONLY.parse("Text/HTML")), outcome(() -> {
-            throw e;
-        }));
+    void aRefusalOfLambdasNeverThrowsForALongText() {
+        MediaTypeRefusal<MediaType> nothing = MediaTypeRefusal.of((text, from, to, reason, index) -> null,
+                (text, from, to, constraint, limit) -> null, (text, from, to, constraint, slash, subtypeEnd) -> null);
+        for (String text : List.of("x".repeat(1_025), "text/html;a=" + "b".repeat(1 << 20), "\u0007".repeat(5_000))) {
+            assertNull(MediaTypeParser.ANY.parse(text, NOT_CALLED_VALUE, nothing));
+            assertNull(JSON_ONLY.reader(NOT_CALLED_VALUE, nothing).read(text));
+        }
+    }
+
+    @Test
+    void ofTakesNoNullFunction() {
+        assertEquals("syntax", assertThrows(NullPointerException.class, () -> MediaTypeRefusal.of(null,
+                (t, f, to, c, l) -> null, (t, f, to, c, s, e) -> null)).getMessage());
+        assertEquals("length", assertThrows(NullPointerException.class, () -> MediaTypeRefusal.of(
+                (t, f, to, r, i) -> null, null, (t, f, to, c, s, e) -> null)).getMessage());
+        assertEquals("constraint", assertThrows(NullPointerException.class, () -> MediaTypeRefusal.of(
+                (t, f, to, r, i) -> null, (t, f, to, c, l) -> null, null)).getMessage());
     }
 
     @Test
@@ -353,17 +360,16 @@ class CallerFunctionsTest {
         assertSame(mediaTypes, strings);
         MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class,
                 () -> MediaTypeParser.ANY.parse("<text/*>", 1, 7, (t, f, to, s, end) -> "a", strings));
-        assertEquals(Reason.MEDIA_RANGE + " 6 text/*", e.reason() + " " + e.index() + " " + e.text());
+        assertEquals(Reason.MEDIA_RANGE + " 6", e.reason() + " " + e.index());
     }
 
     private static Outcome outcome(Supplier<Object> parse) {
         try {
-            return new Outcome(parse.get(), null, null, 0, null, null, null, null);
+            return new Outcome(parse.get(), null, null, 0, null, null);
         } catch (MediaTypeSyntaxException e) {
-            return new Outcome(null, e.getClass(), e.reason(), e.index(), e.text(), e.detail(), e.getMessage(), null);
+            return new Outcome(null, e.getClass(), e.reason(), e.index(), e.detail(), e.getMessage());
         } catch (MediaTypeConstraintException e) {
-            return new Outcome(null, e.getClass(), e.constraint(), 0, null, null, e.getMessage(),
-                    e.mediaType().orElse(null));
+            return new Outcome(null, e.getClass(), e.constraint(), 0, null, e.getMessage());
         }
     }
 
@@ -372,6 +378,11 @@ class CallerFunctionsTest {
 
         @Override
         public T syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            return answer;
+        }
+
+        @Override
+        public T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
             return answer;
         }
 
@@ -408,6 +419,11 @@ class CallerFunctionsTest {
             calls.add("syntax " + reason + " " + index + " "
                     + MediaTypeSyntaxException.detail(text, from, to, reason, index));
             return SYNTAX;
+        }
+
+        @Override
+        public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+            throw new AssertionError("no text of the tables is refused for its length");
         }
 
         @Override

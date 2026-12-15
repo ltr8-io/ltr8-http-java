@@ -4,8 +4,8 @@ A Java library, `io.ltr8.http`, that reads the values an HTTP field carries, eac
 type of RFC 6838, with the parameters of RFC 9110 and the structured suffix of RFC 6839. Its runtime dependencies are
 of the ltr8 family alone: it may depend on another ltr8 library, and on nothing outside the family. It has one,
 ltr8-unicode-units 1.0.0 (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), from Maven Central: a text's
-length in code points, a refused character's `U+` name, and the quotation of a refused text are that library's, and
-this one holds no copy of them. Where the JDK answers one of those questions alike and faster, ltr8-unicode-units
+length in code points, and the quotation of an argument the caller gave in a message refusing it, are that library's,
+and this one holds no copy of them. Where the JDK answers one of those questions alike and faster, ltr8-unicode-units
 takes the JDK's answer itself; this library does not go round it.
 
 The JDK has no type for a media type, so the library defines its own, `MediaType`: immutable, equal by type, subtype
@@ -209,11 +209,14 @@ Each is easy to break silently; the test that holds it is named.
   `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld`, `theCallersOwnSetComparesParametersAsAMap`,
   `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`, `aNameThatHashesAsAHeldOneDoesIsNotIt` and
   `onlyAsciiFoldsIntoAHeldName`.
-- **A message holds nothing of the text but quotations by ltr8-unicode-units' `Quote.of`, each 40 code points at
-  most, and the `U+` name of one refused character** (`CodePoints.name`): the text, a label, a parameter's name and a
-  character at an index are each quoted so, and no other words of the text are written. `RefusedTextQuotingTest`:
-  `aMessageHoldsNothingOfTheTextButQuotationsOfFortyCodePointsAtMost`, and `everyPlaceAMessageQuotesIsByTheRule`,
-  which has a row for each place a message quotes: a new one is a new row.
+- **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
+  character of it or a value made from it, the media type a constraint refuses included, so that it is safe to log.
+  A message states the reason, the index and a name's length; only an argument the caller gave, a type or suffix
+  listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path:
+  a new path is a new row.
+- **No method of `MediaTypeRefusal` has a default**: one that threw would compile as a lambda and then throw at a text
+  past the default length limit. `MediaTypeRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
+  `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen

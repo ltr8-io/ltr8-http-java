@@ -114,20 +114,14 @@ class LengthLimitTest {
                 Watched text = new Watched(length, "a/b;", repeated);
                 assertFalse(MediaType.isValid(text));
                 assertEquals(Optional.empty(), MediaType.tryParse(text));
-                MediaTypeRefusal<Integer> limit = new MediaTypeRefusal<>() {
-
-                    @Override
-                    public Integer syntax(CharSequence of, int from, int to, MediaTypeSyntaxException.Reason reason,
-                            int index) {
-                        throw new AssertionError(reason);
-                    }
-
-                    @Override
-                    public Integer length(CharSequence of, int from, int to,
-                            MediaTypeConstraintException.Constraint constraint, int limit) {
-                        return limit;
-                    }
-                };
+                MediaTypeRefusal<Integer> limit = MediaTypeRefusal.of(
+                        (of, from, to, reason, index) -> {
+                            throw new AssertionError(reason);
+                        },
+                        (of, from, to, constraint, max) -> max,
+                        (of, from, to, constraint, slash, end) -> {
+                            throw new AssertionError(constraint);
+                        });
                 assertEquals(1_024, MediaTypeParser.ANY.parse(text, (t, from, to, slash, end) -> 0, limit));
                 assertEquals(0, text.read);
             }
@@ -163,17 +157,15 @@ class LengthLimitTest {
     }
 
     @Test
-    void aRefusalStatesTheLimitInForceAndQuotesTheRange() {
+    void aRefusalStatesTheLimitInForce() {
         MediaTypeParser parser = MediaType.parser().minLength(4).maxLength(6).build();
-        assertEquals("\"text/html\" is longer than maxLength, 6 code points", refusal(() -> parser.parse("text/html"))
+        assertEquals("the text is longer than maxLength, 6 code points", refusal(() -> parser.parse("text/html"))
                 .getMessage());
-        MediaTypeConstraintException e = refusal(() -> ranged(parser, "text/html", 3, 6));
-        assertEquals("\"t/h\" is shorter than minLength, 4 code points", e.getMessage());
-        assertEquals(Optional.empty(), e.mediaType());
+        assertEquals("the text is shorter than minLength, 4 code points",
+                refusal(() -> ranged(parser, "text/html", 3, 6)).getMessage());
         for (Supplier<MediaType> read : List.<Supplier<MediaType>>of(() -> MediaType.parse("a".repeat(1_025)),
                 () -> HeldMediaTypes.COMMON.parse("a".repeat(1_025)))) {
-            assertEquals("\"" + "a".repeat(40) + "...\" is longer than maxLength, 1024 code points",
-                    refusal(read).getMessage());
+            assertEquals("the text is longer than maxLength, 1024 code points", refusal(read).getMessage());
         }
     }
 

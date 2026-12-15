@@ -1,10 +1,12 @@
 package io.ltr8.http;
 
+import io.ltr8.http.MediaTypeConstraintException.Constraint;
 import io.ltr8.http.MediaTypeSyntaxException.Reason;
 
 /**
- * {@link MediaTypeRefusal#throwing()}: the one place a {@link MediaTypeSyntaxException} is built, so that its
- * constructor stays out of the public surface and a caller wanting it passes this refusal.
+ * {@link MediaTypeRefusal#throwing()}: the one place a {@link MediaTypeSyntaxException} or a
+ * {@link MediaTypeConstraintException} is built, so that their constructors stay out of the public surface and a
+ * caller wanting one passes this refusal.
  */
 final class ThrowingRefusal implements MediaTypeRefusal<Object> {
 
@@ -16,5 +18,15 @@ final class ThrowingRefusal implements MediaTypeRefusal<Object> {
     @Override
     public Object syntax(CharSequence text, int from, int to, Reason reason, int index) {
         throw new MediaTypeSyntaxException(text, from, to, reason, index);
+    }
+
+    @Override
+    public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        throw new MediaTypeConstraintException(constraint, limit);
+    }
+
+    @Override
+    public Object constraint(CharSequence text, int from, int to, Constraint constraint, int slash, int subtypeEnd) {
+        throw new MediaTypeConstraintException(constraint);
     }
 }

@@ -62,9 +62,9 @@ class MediaTypeParseAllocationTest {
     private static final StringBuilder XML_BUILDER = new StringBuilder(XML);
 
     /** A thrown refusal, the figures the README states. */
-    private static final long SYNTAX_REFUSAL = 3_056;
-    private static final long CONSTRAINT_REFUSAL = 3_544;
-    private static final long LENGTH_REFUSAL = 3_104;
+    private static final long SYNTAX_REFUSAL = 2_920;
+    private static final long CONSTRAINT_REFUSAL = 2_912;
+    private static final long LENGTH_REFUSAL = 2_888;
     /** What a call allocates beyond its value, or refusing without throwing, the figures the README states. */
     private static final long OPTIONAL = 16;
     private static final long FOLDED = 144;

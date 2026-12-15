@@ -31,7 +31,9 @@ and `charset`'s value folds (RFC 9110 §8.3.2). `suffix()` is RFC 6839's structu
 Refused with a `MediaTypeSyntaxException`: anything beyond US-ASCII, a repeated parameter, a parameter with no
 value, and a media range (`text/*`), which is `Accept`'s pattern over media types and not one. Its `reason()` is a
 code saying what is wrong, its `index()` where in the text, and both are the contract; `detail()` is a sentence for a
-person, whose words may change. `MediaType.isRestrictedName` judges a type, subtype or suffix on its own.
+person, whose words may change.
+A minor version may add a reason; a caller that matches every reason keeps a default arm.
+`MediaType.isRestrictedName` judges a type, subtype or suffix on its own.
 
 A text of more than 1,024 UTF-8 bytes is refused for its length, unless the caller sets another limit:
 [below](#the-limit-on-a-texts-length).
@@ -40,6 +42,7 @@ A configured parser also refuses a media type its options do not admit: one with
 listed, or a subtype that neither is nor ends `+` and a structured suffix listed. That refusal is a
 `MediaTypeConstraintException`, a different type, whose `constraint()` names the option and `mediaType()` is an
 `Optional` of the value refused, empty where the text was refused for its length and not read.
+A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 
 ## The limit on a text's length
 

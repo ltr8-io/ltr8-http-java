@@ -118,8 +118,8 @@ MediaType.parser().maxLength(8_192).build();                             // a te
 ```
 
 `MediaTypeParser.ANY` is the parser with no option set. A list is the set it holds: an unset `types` or `suffixes`
-admits every media type, and an empty one admits none, so `build()` refuses it. A parser is immutable and safe to
-share between threads.
+admits every media type, and an empty one admits none, so `build()` refuses it. A parser is immutable, and safe to share
+between threads where its two functions are, as the library's own are.
 
 ## The caller's functions
 

@@ -23,8 +23,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class HeldMediaTypesTest {
 
-    private static final MediaTypeParser JSON_ONLY = MediaType.parser().allowParameters(false).types("application")
-            .suffixes("json").build();
+    private static final MediaTypeParser<MediaType> JSON_ONLY = MediaType.parser().allowParameters(false)
+            .types("application").suffixes("json").reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing()).build();
+    private static final MediaTypeParser<MediaType> COMMON_ANY = MediaType.parser()
+            .reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing()).build();
 
     /** Spellings of {@code canonical} that {@code parse} reads to the one value. */
     private static List<String> spellings(String canonical) {
@@ -65,10 +67,8 @@ class HeldMediaTypesTest {
                 assertSame(held, read, text);
                 sameInEveryRespectButIdentity(parsed, read, text);
                 String buffer = "<" + text + ">";
-                assertSame(held, MediaTypeParser.ANY.parse(buffer, 1, buffer.length() - 1, HeldMediaTypes.COMMON,
-                        MediaTypeRefusal.throwing()), text);
-                assertSame(held, MediaTypeParser.ANY.parse(new StringBuilder(text), HeldMediaTypes.COMMON,
-                        MediaTypeRefusal.throwing()), text);
+                assertSame(held, COMMON_ANY.parse(buffer, 1, buffer.length() - 1), text);
+                assertSame(held, COMMON_ANY.parse(new StringBuilder(text)), text);
             }
         }
     }
@@ -212,14 +212,12 @@ class HeldMediaTypesTest {
     }
 
     @Test
-    void aConfiguredParserAndAReaderReadThroughIt() {
+    void aConfiguredParserReadsThroughIt() {
         MediaType problem = HeldMediaTypes.COMMON.parse("application/problem+json");
-        MediaTypeReader<MediaType> reader = JSON_ONLY.reader(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing());
-        assertSame(problem, reader.read("Application/Problem+JSON"));
-        assertSame(problem, JSON_ONLY.parse("{application/problem+json}", 1, 25, HeldMediaTypes.COMMON,
-                MediaTypeRefusal.throwing()));
-        assertEquals(MediaType.parse("application/hal+json"), reader.read("application/hal+json"));
-        assertThrows(MediaTypeConstraintException.class, () -> reader.read("application/xml"));
+        assertSame(problem, JSON_ONLY.parse("Application/Problem+JSON"));
+        assertSame(problem, JSON_ONLY.parse("{application/problem+json}", 1, 25));
+        assertEquals(MediaType.parse("application/hal+json"), JSON_ONLY.parse("application/hal+json"));
+        assertThrows(MediaTypeConstraintException.class, () -> JSON_ONLY.parse("application/xml"));
         assertThrows(MediaTypeSyntaxException.class, () -> HeldMediaTypes.COMMON.parse("application/*"));
     }
 

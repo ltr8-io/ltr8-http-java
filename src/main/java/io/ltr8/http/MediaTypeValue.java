@@ -1,8 +1,8 @@
 package io.ltr8.http;
 
 /**
- * Makes the value of a media type a parse admits, from the text and the ranges of its components: given to a parse
- * in place of {@link MediaType#of}, so that the caller decides what is built. {@code MediaType::of} is one.
+ * Makes the value of a media type a parse admits, from the text and the ranges of its components: given to a parser's
+ * builder in place of {@link MediaType#of}, so that the caller decides what is built. {@code MediaType::of} is one.
  *
  * <p>A parse calls it once for a text it admits, after the text is read and the parser's options are judged, and
  * never for a text it refuses. A function that captures nothing and returns an instance it holds, comparing the

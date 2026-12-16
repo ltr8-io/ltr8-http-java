@@ -4,6 +4,25 @@ What each version of `ltr8-http` changed. The versions are the project's, the sa
 
 ## Unreleased
 
+**What breaks** (ltr8-io/ltr8-http#38): a parser's builder binds the value function and the refusal, and a parser
+takes them nowhere else. `MediaTypeParser<T>` is generic in what it returns; `MediaType.parser()` is a
+`MediaTypeParser.Builder<MediaType>`, and `reading(value, refusal)` makes it a `Builder<U>`. A caller that passed the
+two functions to a parse, or bound them in a reader, builds a parser with them once and parses with it:
+
+```java
+T t = parser.parse(text, value, refusal);       // or: parser.reader(value, refusal).read(text)
+T t = MediaType.parser()/* options */.reading(value, refusal).build().parse(text);
+```
+
+- Removed: `MediaTypeParser.parse(CharSequence, MediaTypeValue, MediaTypeRefusal)` and
+  `parse(CharSequence, int, int, MediaTypeValue, MediaTypeRefusal)`.
+- Removed: `MediaTypeParser.reader(MediaTypeValue, MediaTypeRefusal)` and `MediaTypeReader`.
+- Added: `MediaTypeParser.Builder.reading(MediaTypeValue, MediaTypeRefusal)`, and
+  `MediaTypeParser.parse(CharSequence, int, int)`, which reads a range through the bound pair.
+- Changed: `parse` returns `T`, and `tryParse` an `Optional<T>`: it makes its value with the bound value function, and
+  answers a refusal empty without calling the bound refusal. `MediaTypeParser.ANY` is a `MediaTypeParser<MediaType>`,
+  and `MediaType.parse`, `tryParse` and `isValid` are unchanged.
+
 **What breaks** (ltr8-io/ltr8-http#31): a refusal holds nothing of the text, and every method of a refusal is
 required. Compile again; where a lambda was given as a `MediaTypeRefusal`, give
 `MediaTypeRefusal.of(syntax, length, constraint)`, which takes one function for each kind; a class that implements

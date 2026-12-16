@@ -23,20 +23,22 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The parse whose caller supplies the value function and the refusal function, per call and bound once: with
- * {@code MediaType::of} and {@link MediaTypeRefusal#throwing()} it is {@code parse} exactly, each function receives
- * what the library's exception carries, what a function returns is the parse's result, and the forms that state a
- * verdict consult no caller's function.
+ * The parser whose builder binds the value function and the refusal function: with {@code MediaType::of} and
+ * {@link MediaTypeRefusal#throwing()} it is the parser built without them exactly, each function receives what the
+ * library's exception carries, what a function returns is the parse's result, and the forms that state a verdict
+ * consult no caller's function, {@code tryParse} the value function alone.
  */
 class CallerFunctionsTest {
 
-    private static final MediaTypeParser JSON_ONLY = MediaType.parser().allowParameters(false).types("application")
-            .suffixes("json").build();
+    private static final MediaTypeParser.Builder<MediaType> JSON_ONLY_OPTIONS = MediaType.parser()
+            .allowParameters(false).types("application").suffixes("json");
+    private static final MediaTypeParser<MediaType> JSON_ONLY = JSON_ONLY_OPTIONS.build();
 
-    static Stream<MediaTypeParser> parsers() {
-        return Stream.of(MediaTypeParser.ANY, MediaType.parser().allowParameters(false).build(),
-                MediaType.parser().types("Text", "image").build(), MediaType.parser().suffixes("JSON").build(),
-                MediaType.parser().allowParameters(false).types("application").suffixes("json", "xml").build());
+    /** Builders and not parsers, so that each test binds its own functions to the same options. */
+    static Stream<MediaTypeParser.Builder<MediaType>> builders() {
+        return Stream.of(MediaType.parser(), MediaType.parser().allowParameters(false),
+                MediaType.parser().types("Text", "image"), MediaType.parser().suffixes("JSON"),
+                MediaType.parser().allowParameters(false).types("application").suffixes("json", "xml"));
     }
 
     /** Never called: a parse that calls it fails the test. */
@@ -104,48 +106,51 @@ class CallerFunctionsTest {
     }
 
     @ParameterizedTest
-    @MethodSource("parsers")
-    void withMediaTypeOfAndTheThrowingRefusalItIsParse(MediaTypeParser parser) {
-        MediaTypeReader<MediaType> reader = parser.reader(MediaType::of, MediaTypeRefusal.throwing());
+    @MethodSource("builders")
+    void withMediaTypeOfAndTheThrowingRefusalItIsTheDefault(MediaTypeParser.Builder<MediaType> builder) {
+        MediaTypeParser<MediaType> parser = builder.build();
+        MediaTypeParser<MediaType> bound = builder.reading(MediaType::of, MediaTypeRefusal.throwing()).build();
         for (String text : TEXTS) {
             String buffer = "{" + text + "}";
             int to = text.length() + 1;
             Outcome expected = outcome(() -> parser.parse(text));
-            assertEquals(expected, outcome(() -> parser.parse(text, MediaType::of, MediaTypeRefusal.throwing())),
-                    text);
-            assertEquals(expected, outcome(() -> reader.read(text)), text);
-            assertEquals(expected, outcome(() -> reader.read(new StringBuilder(text))), text);
+            assertEquals(expected, outcome(() -> bound.parse(text)), text);
+            assertEquals(expected, outcome(() -> bound.parse(new StringBuilder(text))), text);
             Outcome ranged = expected.type() != MediaTypeSyntaxException.class || expected.index() < 0 ? expected
                     : new Outcome(null, expected.type(), expected.code(), expected.index() + 1, expected.detail(),
                             "at index " + (expected.index() + 1) + ", the text " + expected.detail());
-            assertEquals(ranged, outcome(() -> parser.parse(buffer, 1, to, MediaType::of,
-                    MediaTypeRefusal.throwing())), text);
-            assertEquals(ranged, outcome(() -> reader.read(buffer, 1, to)), text);
+            assertEquals(ranged, outcome(() -> parser.parse(buffer, 1, to)), text);
+            assertEquals(ranged, outcome(() -> bound.parse(buffer, 1, to)), text);
         }
     }
 
+    /** Whole and ranged, a value goes to the parser's own value function and a refusal to its own refusal. */
     @ParameterizedTest
-    @MethodSource("parsers")
-    void eachFunctionReceivesWhatTheExceptionCarries(MediaTypeParser parser) {
+    @MethodSource("builders")
+    void eachFunctionReceivesWhatTheExceptionCarries(MediaTypeParser.Builder<MediaType> builder) {
+        MediaTypeParser<MediaType> parser = builder.build();
         for (String text : TEXTS) {
             String buffer = "{" + text + "}";
-            int to = text.length() + 1;
-            Recording recording = new Recording();
-            Object answered = parser.parse(buffer, 1, to, recording, recording);
-            try {
-                MediaType parsed = parser.parse(text);
-                assertEquals(List.of("value " + parsed), recording.calls, text);
-                assertSame(Recording.VALUE, answered, text);
-            } catch (MediaTypeSyntaxException e) {
-                assertEquals(List.of("syntax " + e.reason() + " " + (e.index() < 0 ? -1 : e.index() + 1) + " "
-                        + e.detail()), recording.calls, text);
-                assertSame(Recording.SYNTAX, answered, text);
-            } catch (MediaTypeConstraintException e) {
-                assertEquals(List.of("constraint " + e.constraint() + " " + MediaTypeParser.ANY.parse(text)),
-                        recording.calls, text);
-                assertSame(Recording.CONSTRAINT, answered, text);
+            for (int shift : new int[] {0, 1}) {
+                CharSequence given = shift == 0 ? text : buffer;
+                Recording recording = new Recording();
+                MediaTypeParser<Object> recorded = builder.reading(recording, recording).build();
+                Object answered = shift == 0 ? recorded.parse(text) : recorded.parse(buffer, 1, text.length() + 1);
+                try {
+                    MediaType parsed = parser.parse(text);
+                    assertEquals(List.of("value " + parsed), recording.calls, text);
+                    assertSame(Recording.VALUE, answered, text);
+                } catch (MediaTypeSyntaxException e) {
+                    assertEquals(List.of("syntax " + e.reason() + " " + (e.index() < 0 ? -1 : e.index() + shift)
+                            + " " + e.detail()), recording.calls, text);
+                    assertSame(Recording.SYNTAX, answered, text);
+                } catch (MediaTypeConstraintException e) {
+                    assertEquals(List.of("constraint " + e.constraint() + " " + MediaTypeParser.ANY.parse(text)),
+                            recording.calls, text);
+                    assertSame(Recording.CONSTRAINT, answered, text);
+                }
+                assertTrue(recording.texts.stream().allMatch(seen -> seen == given), "the caller's own sequence");
             }
-            assertTrue(recording.texts.stream().allMatch(seen -> seen == buffer), "the caller's own sequence");
         }
     }
 
@@ -159,9 +164,9 @@ class CallerFunctionsTest {
                     throw new AssertionError(constraint);
                 },
                 (text, from, to, constraint, slash, subtypeEnd) -> MediaType.of(text, from, to, slash, subtypeEnd));
-        assertEquals(MediaType.parse("text/html;q=1"), JSON_ONLY.parse("Text/HTML; Q=1", MediaType::of, accepting));
-        assertEquals(MediaType.parse("application/xml"), JSON_ONLY.reader(MediaType::of, accepting)
-                .read("application/xml"));
+        MediaTypeParser<MediaType> parser = JSON_ONLY_OPTIONS.reading(MediaType::of, accepting).build();
+        assertEquals(MediaType.parse("text/html;q=1"), parser.parse("Text/HTML; Q=1"));
+        assertEquals(MediaType.parse("application/xml"), parser.parse("<application/xml>", 1, 16));
     }
 
     /** The refusal is told which limit, what it is and the range given, and {@code value} is not called. */
@@ -174,14 +179,14 @@ class CallerFunctionsTest {
                     throw new AssertionError(constraint);
                 });
         MediaTypeValue<String> read = (text, from, to, slash, subtypeEnd) -> "read";
-        MediaTypeParser parser = MediaType.parser().minLength(4).maxLength(6).build();
+        MediaTypeParser<String> parser = MediaType.parser().minLength(4).maxLength(6).reading(read, told).build();
         String text = "<text/html>";
-        assertEquals(text + " 1 10 MAX_LENGTH 6", parser.parse(text, 1, 10, read, told));
-        assertEquals(text + " 1 4 MIN_LENGTH 4", parser.reader(read, told).read(text, 1, 4));
-        assertEquals(text + " 1 5 NO_SLASH -1", parser.parse(text, 1, 5, read, told));
-        assertEquals("read", parser.parse(text, 1, 7, read, told));
+        assertEquals(text + " 1 10 MAX_LENGTH 6", parser.parse(text, 1, 10));
+        assertEquals(text + " 1 4 MIN_LENGTH 4", parser.parse(text, 1, 4));
+        assertEquals(text + " 1 5 NO_SLASH -1", parser.parse(text, 1, 5));
+        assertEquals("read", parser.parse(text, 1, 7));
         String longer = "x".repeat(1_025);
-        assertEquals(longer + " 0 1025 MAX_LENGTH 1024", MediaTypeParser.ANY.parse(longer, read, told));
+        assertEquals(longer + " 0 1025 MAX_LENGTH 1024", MediaType.parser().reading(read, told).build().parse(longer));
     }
 
     /** Each kind goes to its own function, with the arguments a refusal's method receives. */
@@ -193,12 +198,15 @@ class CallerFunctionsTest {
                 (text, from, to, constraint, slash, subtypeEnd) -> "constraint " + from + " " + to + " " + constraint
                         + " " + slash + " " + subtypeEnd);
         MediaTypeValue<String> read = (text, from, to, slash, subtypeEnd) -> "read";
-        assertEquals("syntax 1 9 NO_SLASH -1", MediaTypeParser.ANY.parse("<texthtml>", 1, 9, read, refusal));
-        assertEquals("syntax 1 7 MEDIA_RANGE 6", MediaTypeParser.ANY.parse("<text/*>", 1, 7, read, refusal));
-        assertEquals("length 0 1025 MAX_LENGTH 1024", MediaTypeParser.ANY.parse("x".repeat(1_025), read, refusal));
-        assertEquals("length 0 3 MIN_LENGTH 4", MediaType.parser().minLength(4).build().parse("a/b", read, refusal));
-        assertEquals("constraint 1 10 TYPES 5 10", JSON_ONLY.parse("<text/html>", 1, 10, read, refusal));
-        assertEquals("read", JSON_ONLY.parse("application/json", read, refusal));
+        MediaTypeParser<String> any = MediaType.parser().reading(read, refusal).build();
+        MediaTypeParser<String> jsonOnly = JSON_ONLY_OPTIONS.reading(read, refusal).build();
+        assertEquals("syntax 1 9 NO_SLASH -1", any.parse("<texthtml>", 1, 9));
+        assertEquals("syntax 1 7 MEDIA_RANGE 6", any.parse("<text/*>", 1, 7));
+        assertEquals("length 0 1025 MAX_LENGTH 1024", any.parse("x".repeat(1_025)));
+        assertEquals("length 0 3 MIN_LENGTH 4", MediaType.parser().minLength(4).reading(read, refusal).build()
+                .parse("a/b"));
+        assertEquals("constraint 1 10 TYPES 5 10", jsonOnly.parse("<text/html>", 1, 10));
+        assertEquals("read", jsonOnly.parse("application/json"));
     }
 
     /** A refusal of lambdas answers a text past the limit, as its caller wrote it, and nothing is thrown. */
@@ -206,9 +214,11 @@ class CallerFunctionsTest {
     void aRefusalOfLambdasNeverThrowsForALongText() {
         MediaTypeRefusal<MediaType> nothing = MediaTypeRefusal.of((text, from, to, reason, index) -> null,
                 (text, from, to, constraint, limit) -> null, (text, from, to, constraint, slash, subtypeEnd) -> null);
+        MediaTypeParser<MediaType> any = MediaType.parser().reading(NOT_CALLED_VALUE, nothing).build();
+        MediaTypeParser<MediaType> jsonOnly = JSON_ONLY_OPTIONS.reading(NOT_CALLED_VALUE, nothing).build();
         for (String text : List.of("x".repeat(1_025), "text/html;a=" + "b".repeat(1 << 20), "\u0007".repeat(5_000))) {
-            assertNull(MediaTypeParser.ANY.parse(text, NOT_CALLED_VALUE, nothing));
-            assertNull(JSON_ONLY.reader(NOT_CALLED_VALUE, nothing).read(text));
+            assertNull(any.parse(text));
+            assertNull(jsonOnly.parse(text));
         }
     }
 
@@ -225,13 +235,13 @@ class CallerFunctionsTest {
     @Test
     void aRefusalsReturnIsTheResultAndIsNotJudged() {
         MediaType html = MediaType.parse("text/html");
-        MediaTypeRefusal<MediaType> replacing = new Sentinel<>(html);
-        assertSame(html, JSON_ONLY.parse("text/html", MediaType::of, replacing));
-        assertSame(html, JSON_ONLY.parse("not a media type", MediaType::of, replacing));
-        assertSame(html, MediaTypeParser.ANY.parse("text/*", MediaType::of, replacing));
-        MediaTypeRefusal<MediaType> nothing = new Sentinel<>(null);
-        assertNull(JSON_ONLY.parse("text/html", MediaType::of, nothing));
-        assertNull(JSON_ONLY.reader(MediaType::of, nothing).read("{text/html}", 1, 10));
+        MediaTypeParser<MediaType> replacing = JSON_ONLY_OPTIONS.reading(MediaType::of, new Sentinel<>(html)).build();
+        assertSame(html, replacing.parse("text/html"));
+        assertSame(html, replacing.parse("not a media type"));
+        assertSame(html, MediaType.parser().reading(MediaType::of, new Sentinel<>(html)).build().parse("text/*"));
+        MediaTypeParser<MediaType> nothing = JSON_ONLY_OPTIONS.reading(MediaType::of, new Sentinel<>(null)).build();
+        assertNull(nothing.parse("text/html"));
+        assertNull(nothing.parse("{text/html}", 1, 10));
         assertEquals(Optional.of(Constraint.TYPES), JSON_ONLY.violation(html), "what was returned was refused");
     }
 
@@ -242,51 +252,103 @@ class CallerFunctionsTest {
                 subtypeEnd == to && slash - from == 11 && to - slash == 5
                         && text.subSequence(from, to).toString().equalsIgnoreCase("application/json") ? json
                         : MediaType.of(text, from, to, slash, subtypeEnd);
-        assertSame(json, MediaTypeParser.ANY.parse("Application/JSON", interned, MediaTypeRefusal.throwing()));
-        assertSame(json, JSON_ONLY.reader(interned, MediaTypeRefusal.throwing()).read("<application/json>", 1, 17));
-        assertEquals(MediaType.parse("application/ld+json"), JSON_ONLY.parse("application/ld+json", interned,
-                MediaTypeRefusal.throwing()));
+        MediaTypeRefusal<MediaType> throwing = MediaTypeRefusal.throwing();
+        assertSame(json, MediaType.parser().reading(interned, throwing).build().parse("Application/JSON"));
+        MediaTypeParser<MediaType> jsonOnly = JSON_ONLY_OPTIONS.reading(interned, throwing).build();
+        assertSame(json, jsonOnly.parse("<application/json>", 1, 17));
+        assertEquals(MediaType.parse("application/ld+json"), jsonOnly.parse("application/ld+json"));
         MediaTypeValue<String> named = (text, from, to, slash, subtypeEnd) -> text.subSequence(from, slash)
                 .toString();
-        assertEquals("Text", MediaTypeParser.ANY.parse("Text/html", named, new Sentinel<>("refused")));
-        assertSame("refused", MediaTypeParser.ANY.parse("Text", named, new Sentinel<>("refused")));
+        MediaTypeParser<String> types = MediaType.parser().reading(named, new Sentinel<>("refused")).build();
+        assertEquals("Text", types.parse("Text/html"));
+        assertSame("refused", types.parse("Text"));
     }
 
     @Test
     void theValueFunctionIsNotCalledWhereAConstraintRefuses() {
         MediaType html = MediaType.parse("text/html");
-        assertSame(html, JSON_ONLY.parse("text/html", NOT_CALLED_VALUE, new Sentinel<>(html)));
-        assertSame(html, JSON_ONLY.parse("application/json;a=b", NOT_CALLED_VALUE, new Sentinel<>(html)));
-        assertSame(html, JSON_ONLY.reader(NOT_CALLED_VALUE, new Sentinel<>(html)).read("application/xml"));
+        MediaTypeParser<MediaType> sentinel = JSON_ONLY_OPTIONS.reading(NOT_CALLED_VALUE, new Sentinel<>(html)).build();
+        assertSame(html, sentinel.parse("text/html"));
+        assertSame(html, sentinel.parse("application/json;a=b"));
+        assertSame(html, sentinel.parse("<application/xml>", 1, 16));
         assertThrows(MediaTypeConstraintException.class,
-                () -> JSON_ONLY.parse("text/html", NOT_CALLED_VALUE, MediaTypeRefusal.throwing()));
+                () -> JSON_ONLY_OPTIONS.reading(NOT_CALLED_VALUE, MediaTypeRefusal.throwing()).build()
+                        .parse("text/html"));
     }
 
     @ParameterizedTest
-    @MethodSource("parsers")
-    void theValueFunctionIsNotCalledWhereTheTextIsRefused(MediaTypeParser parser) {
+    @MethodSource("builders")
+    void theValueFunctionIsNotCalledWhereTheTextIsRefused(MediaTypeParser.Builder<MediaType> builder) {
         MediaType html = MediaType.parse("text/html");
+        MediaTypeParser<MediaType> sentinel = builder.reading(NOT_CALLED_VALUE, new Sentinel<>(html)).build();
         for (SyntaxReasonTest.Refused refused : SyntaxReasonTest.REFUSED) {
-            assertSame(html, parser.parse(refused.text(), NOT_CALLED_VALUE, new Sentinel<>(html)), refused.text());
+            assertSame(html, sentinel.parse(refused.text()), refused.text());
         }
     }
 
-    /** Binding functions leaves the parser as it was: its verdicts never reach a caller's function. */
+    /**
+     * {@code isValid} and {@code violation} consult neither of a parser's functions, and {@code tryParse} its value
+     * function alone: the three answer as the parser of the same options without them.
+     */
     @ParameterizedTest
-    @MethodSource("parsers")
-    void theFormsThatStateAVerdictConsultNoCallersFunction(MediaTypeParser parser) {
-        List<Optional<MediaType>> before = TEXTS.stream().map(parser::tryParse).toList();
-        MediaTypeReader<MediaType> reader = parser.reader(NOT_CALLED_VALUE, NOT_CALLED_REFUSAL);
-        assertSame(parser, reader.parser());
-        for (int i = 0; i < TEXTS.size(); i++) {
-            String text = TEXTS.get(i);
-            Optional<MediaType> admitted = before.get(i);
-            assertEquals(admitted, reader.parser().tryParse(text), text);
-            assertEquals(admitted.isPresent(), reader.parser().isValid(text), text);
+    @MethodSource("builders")
+    void theFormsThatStateAVerdictConsultNoCallersFunction(MediaTypeParser.Builder<MediaType> builder) {
+        MediaTypeParser<MediaType> plain = builder.build();
+        MediaTypeParser<MediaType> neither = builder.reading(NOT_CALLED_VALUE, NOT_CALLED_REFUSAL).build();
+        MediaTypeParser<MediaType> valueAlone = builder.reading(MediaType::of, NOT_CALLED_REFUSAL).build();
+        for (String text : TEXTS) {
+            Optional<MediaType> admitted = plain.tryParse(text);
+            assertEquals(admitted, valueAlone.tryParse(text), text);
+            assertEquals(admitted.isPresent(), neither.isValid(text), text);
             if (MediaType.isValid(text)) {
-                assertEquals(admitted.isEmpty(), reader.parser().violation(MediaType.parse(text)).isPresent(), text);
+                assertEquals(admitted.isEmpty(), neither.violation(MediaType.parse(text)).isPresent(), text);
             }
         }
+    }
+
+    /** {@code tryParse} answers a refusal empty itself, and a value is the bound function's, null answered empty. */
+    @Test
+    void tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal() {
+        MediaTypeValue<String> named = (text, from, to, slash, subtypeEnd) -> text.subSequence(from, slash)
+                .toString();
+        MediaTypeRefusal<String> notCalled = MediaTypeRefusal.of(
+                (text, from, to, reason, index) -> {
+                    throw new AssertionError(reason);
+                },
+                (text, from, to, constraint, limit) -> {
+                    throw new AssertionError(constraint);
+                },
+                (text, from, to, constraint, slash, subtypeEnd) -> {
+                    throw new AssertionError(constraint);
+                });
+        MediaTypeParser<String> types = JSON_ONLY_OPTIONS.reading(named, notCalled).build();
+        assertEquals(Optional.of("Application"), types.tryParse("Application/ld+json"));
+        assertEquals(Optional.empty(), types.tryParse("application/json;a=b"));
+        assertEquals(Optional.empty(), types.tryParse("text/json"));
+        assertEquals(Optional.empty(), types.tryParse("text"));
+        assertEquals(Optional.empty(), types.tryParse("x".repeat(1_025)));
+        MediaTypeParser<String> nulls = MediaType.parser().reading((text, from, to, slash, end) -> (String) null,
+                notCalled).build();
+        assertEquals(Optional.empty(), nulls.tryParse("text/html"));
+    }
+
+    /**
+     * {@code reading} copies the options set so far into a builder of its own, and the builder it was called on keeps
+     * its functions, so that no reference to a builder builds a parser of another value than its type says.
+     */
+    @Test
+    void readingLeavesTheBuilderItIsCalledOnAsItWas() {
+        MediaTypeParser.Builder<MediaType> options = MediaType.parser().types("application").maxLength(20);
+        MediaTypeParser.Builder<String> reading = options.reading((text, from, to, slash, end) -> "read",
+                new Sentinel<>("refused"));
+        options.types("text");
+        MediaTypeParser<MediaType> parser = options.build();
+        MediaTypeParser<String> read = reading.build();
+        assertEquals(MediaType.parse("text/html"), parser.parse("text/html"));
+        assertEquals("read", read.parse("application/json"));
+        assertEquals("refused", read.parse("text/html"));
+        assertEquals(List.of("application") + " " + 20, read.types() + " " + read.maxLength());
+        assertThrows(MediaTypeConstraintException.class, () -> parser.parse("application/json"));
     }
 
     /** {@code MediaType.of} judges the components again, so a caller's arguments never make an invalid value. */
@@ -315,42 +377,36 @@ class CallerFunctionsTest {
     }
 
     @Test
-    void aReaderIsImmutableByConstruction() {
-        assertTrue(Modifier.isFinal(MediaTypeReader.class.getModifiers()));
-        for (Field field : MediaTypeReader.class.getDeclaredFields()) {
-            assertTrue(Modifier.isFinal(field.getModifiers()) && Modifier.isPrivate(field.getModifiers()),
-                    field::toString);
+    void aParserIsImmutableByConstruction() {
+        assertTrue(Modifier.isFinal(MediaTypeParser.class.getModifiers()));
+        for (Field field : MediaTypeParser.class.getDeclaredFields()) {
+            assertTrue(Modifier.isFinal(field.getModifiers()) && Modifier.isPrivate(field.getModifiers())
+                    || Modifier.isStatic(field.getModifiers()), field::toString);
         }
     }
 
     @Test
-    void aNullFunctionIsRefusedWhenItIsBoundAndNotAtTheFirstRead() {
+    void aNullFunctionIsRefusedWhenItIsBoundAndNotAtTheFirstParse() {
         MediaTypeRefusal<MediaType> throwing = MediaTypeRefusal.throwing();
         assertEquals("value", assertThrows(NullPointerException.class,
-                () -> JSON_ONLY.reader(null, throwing)).getMessage());
+                () -> JSON_ONLY_OPTIONS.reading(null, throwing)).getMessage());
         assertEquals("refusal", assertThrows(NullPointerException.class,
-                () -> JSON_ONLY.reader(MediaType::of, null)).getMessage());
-        MediaTypeReader<MediaType> reader = JSON_ONLY.reader(MediaType::of, throwing);
-        assertEquals("text", assertThrows(NullPointerException.class, () -> reader.read(null)).getMessage());
-        assertEquals("text", assertThrows(NullPointerException.class, () -> reader.read(null, 0, 0)).getMessage());
-        assertThrows(IndexOutOfBoundsException.class, () -> reader.read("text/html", 3, 2));
+                () -> JSON_ONLY_OPTIONS.reading(MediaType::of, null)).getMessage());
     }
 
     @Test
-    void aNullArgumentIsRefusedPerCallWhateverTheText() {
-        MediaTypeRefusal<MediaType> throwing = MediaTypeRefusal.throwing();
-        assertEquals("text", assertThrows(NullPointerException.class,
-                () -> MediaTypeParser.ANY.parse(null, MediaType::of, throwing)).getMessage());
-        assertEquals("text", assertThrows(NullPointerException.class,
-                () -> JSON_ONLY.parse(null, 0, 0, null, null)).getMessage());
-        assertEquals("value", assertThrows(NullPointerException.class,
-                () -> MediaTypeParser.ANY.parse("text/html", null, throwing)).getMessage());
-        assertEquals("refusal", assertThrows(NullPointerException.class,
-                () -> JSON_ONLY.parse("text/html", 0, 9, MediaType::of, null)).getMessage());
-        assertEquals("refusal", assertThrows(NullPointerException.class,
-                () -> MediaTypeParser.ANY.parse("texthtml", MediaType::of, null)).getMessage());
-        assertThrows(IndexOutOfBoundsException.class,
-                () -> MediaTypeParser.ANY.parse("text/html", -1, 9, MediaType::of, throwing));
+    void aNullTextIsRefusedWhateverTheParser() {
+        MediaTypeParser<String> read = JSON_ONLY_OPTIONS.reading((t, f, to, s, end) -> "read",
+                new Sentinel<>("refused")).build();
+        for (MediaTypeParser<?> parser : List.of(MediaTypeParser.ANY, JSON_ONLY, read)) {
+            assertEquals("text", assertThrows(NullPointerException.class, () -> parser.parse(null)).getMessage());
+            assertEquals("text", assertThrows(NullPointerException.class, () -> parser.parse(null, 0, 0))
+                    .getMessage());
+            assertEquals("text", assertThrows(NullPointerException.class, () -> parser.tryParse(null)).getMessage());
+            assertEquals("text", assertThrows(NullPointerException.class, () -> parser.isValid(null)).getMessage());
+            assertThrows(IndexOutOfBoundsException.class, () -> parser.parse("text/html", 3, 2));
+            assertThrows(IndexOutOfBoundsException.class, () -> parser.parse("text/html", -1, 9));
+        }
     }
 
     @Test
@@ -358,8 +414,8 @@ class CallerFunctionsTest {
         MediaTypeRefusal<MediaType> mediaTypes = MediaTypeRefusal.throwing();
         MediaTypeRefusal<String> strings = MediaTypeRefusal.throwing();
         assertSame(mediaTypes, strings);
-        MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class,
-                () -> MediaTypeParser.ANY.parse("<text/*>", 1, 7, (t, f, to, s, end) -> "a", strings));
+        MediaTypeParser<String> parser = MediaType.parser().reading((t, f, to, s, end) -> "a", strings).build();
+        MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class, () -> parser.parse("<text/*>", 1, 7));
         assertEquals(Reason.MEDIA_RANGE + " 6", e.reason() + " " + e.index());
     }
 

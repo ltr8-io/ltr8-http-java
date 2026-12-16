@@ -28,17 +28,18 @@ import org.junit.jupiter.api.function.Executable;
 class RefusalHoldsNothingOfTheTextTest {
 
     /**
-     * Each refused text with the parser that refuses it. The texts are of upper-case letters no message spells, so
-     * that any three characters of one in a message are a piece of it.
+     * Each refused text with the options of the parser that refuses it. The texts are of upper-case letters no message
+     * spells, so that any three characters of one in a message are a piece of it.
      */
-    private static final Map<String, MediaTypeParser> REFUSED = refused();
+    private static final MediaTypeParser.Builder<MediaType> ANY = MediaType.parser();
+    private static final Map<String, MediaTypeParser.Builder<MediaType>> REFUSED = refused();
 
     @Test
     void noRefusalHoldsAPieceOfTheTextOrACause() throws Exception {
         Set<Reason> reasons = EnumSet.noneOf(Reason.class);
         Set<Constraint> constraints = EnumSet.noneOf(Constraint.class);
         int refusals = 0;
-        for (Map.Entry<String, MediaTypeParser> each : REFUSED.entrySet()) {
+        for (Map.Entry<String, MediaTypeParser.Builder<MediaType>> each : REFUSED.entrySet()) {
             String text = each.getKey();
             for (RuntimeException refused : refusals(each.getValue(), text)) {
                 assertNull(refused.getCause(), refused::getMessage);
@@ -56,7 +57,7 @@ class RefusalHoldsNothingOfTheTextTest {
         }
         assertEquals(EnumSet.allOf(Reason.class), reasons);
         assertEquals(EnumSet.allOf(Constraint.class), constraints);
-        assertEquals(273, refusals);
+        assertEquals(287, refusals);
     }
 
     /** A caller's own misuse of {@link MediaType#of} is told by its ranges, and holds nothing of the text either. */
@@ -88,8 +89,7 @@ class RefusalHoldsNothingOfTheTextTest {
         assertEquals("the text has no '/', and a media type is a type and a subtype", message(() -> MediaType.parse(
                 "QZXWV")));
         assertEquals("at index 3, the text has a type beginning with a character other than a letter or digit "
-                + "(RFC 6838 §4.2)", message(() -> MediaTypeParser.ANY.parse("xyz@QZ/ZXW", 3, 10, MediaType::of,
-                        MediaTypeRefusal.throwing())));
+                + "(RFC 6838 §4.2)", message(() -> MediaTypeParser.ANY.parse("xyz@QZ/ZXW", 3, 10)));
         assertEquals("at index 0, the text has a type of 128 characters, and a type is 1 to 127 (RFC 6838 §4.2)",
                 message(() -> MediaType.parse("Q".repeat(128) + "/ZXW")));
         assertEquals("at index 13, the text has a parameter whose name an earlier one has, and parameters are a map",
@@ -136,26 +136,26 @@ class RefusalHoldsNothingOfTheTextTest {
 
     /**
      * {@code text} refused by every path: whole over a {@code String}, a {@code StringBuilder} and a
-     * {@code CharBuffer}, ranged in a longer buffer, by {@code parse}, a reader and the held media types' value
-     * function.
+     * {@code CharBuffer}, ranged in a longer buffer, by a parser of the options built without functions and with the
+     * held media types' value function, and by the held media types' own parse.
      */
-    private static List<RuntimeException> refusals(MediaTypeParser parser, String text) {
+    private static List<RuntimeException> refusals(MediaTypeParser.Builder<MediaType> options, String text) {
         String buffer = "xy" + text + "z";
         int to = 2 + text.length();
-        MediaTypeReader<MediaType> reader = parser.reader(MediaType::of, MediaTypeRefusal.throwing());
-        MediaTypeRefusal<MediaType> throwing = MediaTypeRefusal.throwing();
+        MediaTypeParser<MediaType> parser = options.build();
+        MediaTypeParser<MediaType> held = options.reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing()).build();
         List<Executable> parses = new ArrayList<>(List.of(
                 () -> parser.parse(text),
                 () -> parser.parse(new StringBuilder(text)),
                 () -> parser.parse(CharBuffer.wrap(text)),
-                () -> parser.parse(text, MediaType::of, throwing),
-                () -> parser.parse(buffer, 2, to, MediaType::of, throwing),
-                () -> parser.parse(new StringBuilder(buffer), 2, to, HeldMediaTypes.COMMON, throwing),
-                () -> reader.read(text),
-                () -> reader.read(buffer, 2, to),
-                () -> reader.read(CharBuffer.wrap(buffer), 2, to)));
-        if (parser == MediaTypeParser.ANY) {
-            parses.addAll(List.of(() -> MediaType.parse(text), () -> HeldMediaTypes.COMMON.parse(text),
+                () -> parser.parse(buffer, 2, to),
+                () -> parser.parse(CharBuffer.wrap(buffer), 2, to),
+                () -> held.parse(text),
+                () -> held.parse(new StringBuilder(buffer), 2, to),
+                () -> held.parse(CharBuffer.wrap(buffer), 2, to)));
+        if (options == ANY) {
+            parses.addAll(List.of(() -> MediaType.parse(text), () -> MediaTypeParser.ANY.parse(text),
+                    () -> MediaTypeParser.ANY.parse(buffer, 2, to), () -> HeldMediaTypes.COMMON.parse(text),
                     () -> HeldMediaTypes.COMMON.parse(buffer, 2, to)));
         }
         List<RuntimeException> refused = new ArrayList<>();
@@ -165,8 +165,8 @@ class RefusalHoldsNothingOfTheTextTest {
         return refused;
     }
 
-    private static Map<String, MediaTypeParser> refused() {
-        MediaTypeParser any = MediaTypeParser.ANY;
+    private static Map<String, MediaTypeParser.Builder<MediaType>> refused() {
+        MediaTypeParser.Builder<MediaType> any = ANY;
         return Map.ofEntries(
                 Map.entry("QZXWV", any),
                 Map.entry("QZX/*", any),
@@ -187,10 +187,10 @@ class RefusalHoldsNothingOfTheTextTest {
                 Map.entry("QZX/WVK;JQ=", any),
                 Map.entry("QZX/WVK;JQ=V;JQ=K", any),
                 Map.entry("QZX/" + "W".repeat(2_000), any),
-                Map.entry("QZX/WVKJ", MediaType.parser().minLength(100).build()),
-                Map.entry("QZX/WVKX", MediaType.parser().maxLength(5).build()),
-                Map.entry("QZX/WVK;JQ=V", MediaType.parser().allowParameters(false).build()),
-                Map.entry("QZX/WVK", MediaType.parser().types("text").build()),
-                Map.entry("QZX/WVK+XQZ", MediaType.parser().suffixes("json").build()));
+                Map.entry("QZX/WVKJ", MediaType.parser().minLength(100)),
+                Map.entry("QZX/WVKX", MediaType.parser().maxLength(5)),
+                Map.entry("QZX/WVK;JQ=V", MediaType.parser().allowParameters(false)),
+                Map.entry("QZX/WVK", MediaType.parser().types("text")),
+                Map.entry("QZX/WVK+XQZ", MediaType.parser().suffixes("json")));
     }
 }

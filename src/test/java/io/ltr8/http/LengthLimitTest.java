@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class LengthLimitTest {
 
     private static final String PAIR = "😀";
-    private static final MediaTypeParser WIDEST = MediaType.parser().maxLength(8_192).build();
+    private static final MediaTypeParser<MediaType> WIDEST = MediaType.parser().maxLength(8_192).build();
 
     private static String answer(int from, Supplier<MediaType> parse) {
         try {
@@ -37,8 +37,8 @@ class LengthLimitTest {
         }
     }
 
-    private static MediaType ranged(MediaTypeParser parser, CharSequence text, int from, int to) {
-        return parser.parse(text, from, to, MediaType::of, MediaTypeRefusal.throwing());
+    private static MediaType ranged(MediaTypeParser<MediaType> parser, CharSequence text, int from, int to) {
+        return parser.parse(text, from, to);
     }
 
     /** The rule with no shortcut: each code point one, a lone surrogate among them. */
@@ -61,7 +61,7 @@ class LengthLimitTest {
             int points = points(text);
             int max = Math.max(1, points + random.nextInt(-3, 4));
             int min = Math.clamp(points + random.nextInt(-3, 4), 0, max);
-            MediaTypeParser parser = MediaType.parser().minLength(min).maxLength(max).build();
+            MediaTypeParser<MediaType> parser = MediaType.parser().minLength(min).maxLength(max).build();
             String expected = points < min ? "MIN_LENGTH" : points > max ? "MAX_LENGTH"
                     : answer(0, () -> WIDEST.parse(text));
             String of = Quote.of(text) + ", " + points + " code points, min " + min + ", max " + max;
@@ -122,7 +122,8 @@ class LengthLimitTest {
                         (of, from, to, constraint, slash, end) -> {
                             throw new AssertionError(constraint);
                         });
-                assertEquals(1_024, MediaTypeParser.ANY.parse(text, (t, from, to, slash, end) -> 0, limit));
+                assertEquals(1_024, MediaType.parser().reading((t, from, to, slash, end) -> 0, limit).build()
+                        .parse(text));
                 assertEquals(0, text.read);
             }
         }
@@ -158,7 +159,7 @@ class LengthLimitTest {
 
     @Test
     void aRefusalStatesTheLimitInForce() {
-        MediaTypeParser parser = MediaType.parser().minLength(4).maxLength(6).build();
+        MediaTypeParser<MediaType> parser = MediaType.parser().minLength(4).maxLength(6).build();
         assertEquals("the text is longer than maxLength, 6 code points", refusal(() -> parser.parse("text/html"))
                 .getMessage());
         assertEquals("the text is shorter than minLength, 4 code points",
@@ -181,8 +182,8 @@ class LengthLimitTest {
         assertSame(HeldMediaTypes.COMMON.parse(held), HeldMediaTypes.COMMON.parse(spaced));
         assertEquals("MAX_LENGTH", answer(0, () -> HeldMediaTypes.COMMON.parse(spaced + ";")));
         assertEquals("MAX_LENGTH", answer(1, () -> HeldMediaTypes.COMMON.parse("<" + spaced + ";>", 1, 1_026)));
-        assertSame(HeldMediaTypes.COMMON.parse(held), WIDEST.reader(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing())
-                .read(spaced + ";"));
+        assertSame(HeldMediaTypes.COMMON.parse(held), MediaType.parser().maxLength(8_192)
+                .reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing()).build().parse(spaced + ";"));
     }
 
     @Test
@@ -193,12 +194,12 @@ class LengthLimitTest {
         }
         assertEquals("minLength, 1025, is greater than maxLength, 1024", refused(MediaType.parser().minLength(1_025)));
         assertEquals("minLength, 6, is greater than maxLength, 5", refused(MediaType.parser().maxLength(5).minLength(6)));
-        MediaTypeParser exact = MediaType.parser().minLength(9).maxLength(9).build();
+        MediaTypeParser<MediaType> exact = MediaType.parser().minLength(9).maxLength(9).build();
         assertEquals(List.of(false, true, false), List.of(exact.isValid("text/htm"), exact.isValid("text/html"),
                 exact.isValid("text/html;")));
     }
 
-    private static String refused(MediaTypeParser.Builder builder) {
+    private static String refused(MediaTypeParser.Builder<MediaType> builder) {
         return assertThrows(IllegalArgumentException.class, builder::build).getMessage();
     }
 
@@ -236,7 +237,7 @@ class LengthLimitTest {
     @Test
     void theReadmesExampleDoesWhatItSays() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
-        assertTrue(readme.contains("MediaTypeParser longer = MediaType.parser().maxLength(4_096).build();"));
+        assertTrue(readme.contains("MediaTypeParser<MediaType> longer = MediaType.parser().maxLength(4_096).build();"));
         assertTrue(readme.contains("longer.parse(\"multipart/signed;micalg=\\\"\" + \"a\".repeat(2_000) + \"\\\"\");"));
         String text = "multipart/signed;micalg=\"" + "a".repeat(2_000) + "\"";
         assertEquals("a".repeat(2_000), MediaType.parser().maxLength(4_096).build().parse(text).parameters()

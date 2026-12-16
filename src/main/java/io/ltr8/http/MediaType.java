@@ -32,8 +32,8 @@ import java.util.TreeMap;
  *
  * <p>{@link #parse}, {@link #tryParse} and {@link #isValid} are {@link MediaTypeParser#ANY}'s, and hold a text to 1,024
  * code points, a limit the RFCs do not give. {@link #parser()} builds a {@link MediaTypeParser}, which may hold it to
- * another, may also refuse a media type its options do not admit, and takes the caller's functions for what a parse
- * builds. A value is written whatever the length of its text.
+ * another, may also refuse a media type its options do not admit, and is built with the caller's functions for what a
+ * parse builds. A value is written whatever the length of its text.
  *
  * <p>Text is any {@link CharSequence}, read by index and copied only into the strings of the value built. It must
  * not change during a call, and nothing retains it after the call returns.
@@ -87,16 +87,18 @@ public final class MediaType {
 
     /**
      * A builder of a parser of media types that may hold a text to another length, or refuse parameters, or a type or
-     * suffix not listed.
+     * suffix not listed, and may make another value or answer a refusal otherwise
+     * ({@link MediaTypeParser.Builder#reading}). Unless it is told otherwise, its parser makes a value with
+     * {@link #of(CharSequence, int, int, int, int)} and refuses with {@link MediaTypeRefusal#throwing()}.
      */
-    public static MediaTypeParser.Builder parser() {
-        return new MediaTypeParser.Builder();
+    public static MediaTypeParser.Builder<MediaType> parser() {
+        return new MediaTypeParser.Builder<>(MediaType::of, MediaTypeRefusal.throwing());
     }
 
     /**
      * The media type {@code text} spells over {@code [from, to)}, whose type is {@code [from, slash)}, subtype
-     * {@code [slash + 1, subtypeEnd)} and parameters {@code [subtypeEnd, to)}: the {@link MediaTypeValue} that makes
-     * the value {@link MediaTypeParser#parse(CharSequence)} returns. Each component is judged again as it is read,
+     * {@code [slash + 1, subtypeEnd)} and parameters {@code [subtypeEnd, to)}: the {@link MediaTypeValue} of a parser
+     * built without {@link MediaTypeParser.Builder#reading}. Each component is judged again as it is read,
      * so that no arguments a parse would not give make a media type.
      *
      * @throws IllegalArgumentException if those are not the components of a media type

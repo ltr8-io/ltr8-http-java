@@ -20,9 +20,9 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * The hub's conformance suite ({@code .suite/cases/}), every case judged through each entry point of
- * {@link MediaType} and {@link MediaTypeParser}: whole and over a range, through the caller's functions and a bound
- * {@link MediaTypeReader}, with a refusal that throws and one that answers, and the value read held to the case field
- * by field and by its canonical text.
+ * {@link MediaType} and {@link MediaTypeParser}: whole and over a range, through a parser built without functions and
+ * with the caller's, with a refusal that throws and one that answers, and the value read held to the case field by
+ * field and by its canonical text.
  */
 class HubVectorsTest {
 
@@ -33,7 +33,7 @@ class HubVectorsTest {
             "restricted-name", Format.whether(Set.of()));
 
     /** Reads a canonical text again, whatever the length the case read it under. */
-    private static final MediaTypeParser WIDEST = MediaType.parser().maxLength(8_192).build();
+    private static final MediaTypeParser<MediaType> WIDEST = MediaType.parser().maxLength(8_192).build();
 
     // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
     private static final String BEFORE = "a/b;";
@@ -69,7 +69,7 @@ class HubVectorsTest {
     }
 
     private static List<String> mediaType(Case c) {
-        MediaTypeParser.Builder builder = MediaType.parser();
+        MediaTypeParser.Builder<MediaType> builder = MediaType.parser();
         if (c.option("min_length") != null) {
             builder.minLength(HubSuite.integer(c.option("min_length")));
         }
@@ -85,7 +85,7 @@ class HubVectorsTest {
         if (c.option("suffixes") != null) {
             builder.suffixes(strings(c.option("suffixes")));
         }
-        MediaTypeParser parser;
+        MediaTypeParser<MediaType> parser;
         try {
             parser = builder.build();
         } catch (IllegalArgumentException e) {
@@ -100,22 +100,19 @@ class HubVectorsTest {
         String buffer = BEFORE + text + AFTER;
         int from = BEFORE.length();
         int to = from + text.length();
-        MediaTypeReader<MediaType> reader = parser.reader(MediaType::of, MediaTypeRefusal.throwing());
-        MediaTypeReader<Object> answering = parser.reader(MediaType::of, ANSWERED);
+        MediaTypeParser<MediaType> bound = builder.reading(MediaType::of, MediaTypeRefusal.throwing()).build();
+        MediaTypeParser<Object> answering = builder.reading(MediaType::of, ANSWERED).build();
         List<Read> reads = new ArrayList<>(List.of(
                 new Read("parser.parse", true, () -> parser.parse(text), 0),
                 new Read("parser.parse(CharBuffer)", true, () -> parser.parse(CharBuffer.wrap(text)), 0),
-                new Read("parser.parse(from, to, value, refusal)", true,
-                        () -> parser.parse(buffer, from, to, MediaType::of, MediaTypeRefusal.throwing()), from),
-                new Read("reader.read", true, () -> reader.read(text), 0),
-                new Read("reader.read(from, to)", true, () -> reader.read(new StringBuilder(buffer), from, to), from),
-                new Read("parser.parse(value, answered refusal)", false,
-                        () -> parser.parse(text, MediaType::of, ANSWERED), 0),
-                new Read("parser.parse(from, to, value, answered refusal)", false,
-                        () -> parser.parse(buffer, from, to, MediaType::of, ANSWERED), from),
-                new Read("reader.read, answered refusal", false, () -> answering.read(text), 0),
-                new Read("reader.read(from, to), answered refusal", false,
-                        () -> answering.read(new StringBuilder(buffer), from, to), from)));
+                new Read("parser.parse(from, to)", true, () -> parser.parse(buffer, from, to), from),
+                new Read("reading(of, throwing()).parse", true, () -> bound.parse(text), 0),
+                new Read("reading(of, throwing()).parse(from, to)", true,
+                        () -> bound.parse(new StringBuilder(buffer), from, to), from),
+                new Read("reading(of, answered).parse", false, () -> answering.parse(text), 0),
+                new Read("reading(of, answered).parse(from, to)", false, () -> answering.parse(buffer, from, to), from),
+                new Read("reading(of, answered).parse(StringBuilder, from, to)", false,
+                        () -> answering.parse(new StringBuilder(buffer), from, to), from)));
         if (c.options() == null) {
             reads.add(new Read("MediaType.parse", true, () -> MediaType.parse(text), 0));
             reads.add(new Read("HeldMediaTypes.parse", true, () -> HeldMediaTypes.COMMON.parse(text), 0));

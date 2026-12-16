@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The public surface is exactly the one the project settled, so that nothing is added to it unnoticed. */
@@ -47,8 +48,7 @@ class PublicSurfaceTest {
                 "MediaTypeParser", "MediaTypeParser$Builder", "MediaTypeConstraintException",
                 "MediaTypeConstraintException$Constraint", "MediaTypeValue", "MediaTypeRefusal",
                 "MediaTypeRefusal$SyntaxFunction", "MediaTypeRefusal$LengthFunction",
-                "MediaTypeRefusal$ConstraintFunction", "MediaTypeReader",
-                "HeldMediaTypes"), exported);
+                "MediaTypeRefusal$ConstraintFunction", "HeldMediaTypes"), exported);
     }
 
     @Test
@@ -61,15 +61,26 @@ class PublicSurfaceTest {
 
     @Test
     void theParserHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("field ANY", "parse(CharSequence)", "tryParse(CharSequence)", "isValid(CharSequence)",
-                "parse(CharSequence,MediaTypeValue,MediaTypeRefusal)",
-                "parse(CharSequence,int,int,MediaTypeValue,MediaTypeRefusal)", "reader(MediaTypeValue,MediaTypeRefusal)",
-                "violation(MediaType)", "minLength()", "maxLength()", "allowParameters()", "types()",
-                "suffixes()"),
+        assertEquals(Set.of("field ANY", "parse(CharSequence)", "parse(CharSequence,int,int)",
+                "tryParse(CharSequence)", "isValid(CharSequence)", "violation(MediaType)", "minLength()",
+                "maxLength()", "allowParameters()", "types()", "suffixes()"),
                 publicMembers(MediaTypeParser.class));
         assertEquals(Set.of("minLength(int)", "maxLength(int)", "allowParameters(boolean)", "types(Collection)",
-                "types(String[])", "suffixes(Collection)", "suffixes(String[])", "build()"),
+                "types(String[])", "suffixes(Collection)", "suffixes(String[])",
+                "reading(MediaTypeValue,MediaTypeRefusal)", "build()"),
                 publicMembers(MediaTypeParser.Builder.class));
+    }
+
+    /** A parser's value and refusal are bound by its builder, and no read takes them per call or binds them later. */
+    @Test
+    void noParseTakesAFunctionAndNoReaderBindsThem() {
+        for (Method method : MediaTypeParser.class.getMethods()) {
+            for (Class<?> parameter : method.getParameterTypes()) {
+                assertFalse(parameter == MediaTypeValue.class || parameter == MediaTypeRefusal.class,
+                        method::toString);
+            }
+        }
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("io.ltr8.http.MediaTypeReader"));
     }
 
     @Test
@@ -94,8 +105,6 @@ class PublicSurfaceTest {
                 MediaTypeRefusal.ConstraintFunction.class)) {
             assertTrue(function.isAnnotationPresent(FunctionalInterface.class), function::toString);
         }
-        assertEquals(Set.of("read(CharSequence)", "read(CharSequence,int,int)", "parser()"),
-                publicMembers(MediaTypeReader.class));
     }
 
     @Test
@@ -109,8 +118,7 @@ class PublicSurfaceTest {
     @Test
     void nothingIsMadeOutsideThePackage() {
         for (Class<?> type : List.of(MediaType.class, MediaTypeParser.class, MediaTypeParser.Builder.class,
-                MediaTypeSyntaxException.class, MediaTypeConstraintException.class, MediaTypeReader.class,
-                HeldMediaTypes.class)) {
+                MediaTypeSyntaxException.class, MediaTypeConstraintException.class, HeldMediaTypes.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);
@@ -171,8 +179,7 @@ class PublicSurfaceTest {
     @Test
     void thePublicClassesAreFinal() {
         for (Class<?> type : List.of(MediaType.class, MediaTypeParser.class, MediaTypeParser.Builder.class,
-                MediaTypeSyntaxException.class, MediaTypeConstraintException.class, MediaTypeReader.class,
-                HeldMediaTypes.class)) {
+                MediaTypeSyntaxException.class, MediaTypeConstraintException.class, HeldMediaTypes.class)) {
             assertTrue(Modifier.isFinal(type.getModifiers()), type::toString);
         }
     }

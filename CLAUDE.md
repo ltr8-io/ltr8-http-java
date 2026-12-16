@@ -149,16 +149,22 @@ port releases it together, each by its own steps, under the rules of the hub's `
 nothing to change still releases the number. A patch is this port's own: it is released here alone, by the same steps,
 and moves no other port's number. Only Gradle's own plugins take part; the upload is `curl`.
 
-1. A pull request sets `version` in `build.gradle.kts` to the release, and its merge commit is tagged `v<version>`.
-2. `./gradlew centralBundle`, on that tag, makes `build/central/ltr8-http-<version>-central-bundle.zip`: the jars, the
+1. A pull request, the release change, sets `version` in `build.gradle.kts` to the release. It heads the changelog's
+   `## Unreleased` section with the version and the day, `## <version> - <day>`, and gives the README the coordinates
+   with that version, for Gradle and for Maven, in place of "Nothing is released yet". `SUITE_PIN` is already the hub
+   commit tagged `vMAJOR.MINOR.0`.
+2. CI is green for the release change's merge commit on `main`, matched by its SHA, and that commit, and no other, is
+   tagged `v<version>`, on the owner's word.
+3. `./gradlew centralBundle`, on that tag, makes `build/central/ltr8-http-<version>-central-bundle.zip`: the jars, the
    POM and the module metadata, each with its signature and checksums. It refuses a snapshot. The signer is the `gpg`
    on the path, with its default key or the one `signing.gnupg.keyName` names in `~/.gradle/gradle.properties`. A
    machine with no keyring passes the private key, ascii-armoured, in `ORG_GRADLE_PROJECT_signingKey` and its
    passphrase in `ORG_GRADLE_PROJECT_signingPassword`.
-3. `scripts/upload-central-bundle.sh <the zip>` uploads it, with a Central Portal user token in
+4. `scripts/upload-central-bundle.sh <the zip>` uploads it, with a Central Portal user token in
    `CENTRAL_TOKEN_USERNAME` and `CENTRAL_TOKEN_PASSWORD`. Maven Central validates the bundle and holds it.
-4. The owner publishes the held deployment in the Central Portal. Nothing else publishes it.
-5. A pull request sets `version` to the next snapshot, and the README's coordinates name the version released.
+5. The owner publishes the held deployment in the Central Portal. Nothing else publishes it. Where the day Maven
+   Central gives the version differs from the changelog's, a pull request corrects the changelog.
+6. A pull request sets `version` to the next snapshot and opens a new `## Unreleased` section in the changelog.
 
 ## Conventions
 

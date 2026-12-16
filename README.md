@@ -179,7 +179,7 @@ MediaTypeParser<MediaType> request = MediaType.parser().types("application").suf
                             + MediaTypeSyntaxException.detail(t, from, to, reason, index));
                 },
                 (t, from, to, constraint, bound) -> {
-                    throw new BadRequest("a media type is at most " + bound + " characters");
+                    throw new BadRequest("a media type is at most " + bound + " code points");
                 },
                 (t, from, to, constraint, slash, subtypeEnd) -> {
                     throw new BadRequest("not a JSON media type");
@@ -380,7 +380,7 @@ a text with no parameters and some 25 ns for one with a parameter whose subtype 
 ```
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
-./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-http:1.0.0-SNAPSHOT in ~/.m2
+./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-http, at the version build.gradle.kts names, in ~/.m2
 ```
 
 The build compiles for Java 21 on whichever JDK runs it, 21 or later, and the tests run on that JDK. To test on

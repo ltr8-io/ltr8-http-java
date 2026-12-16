@@ -49,7 +49,7 @@ class RefusalHoldsNothingOfTheTextTest {
                     assertHoldsNoPiece(text, said);
                 }
                 // No default: this compiles only while the base permits exactly these two kinds, as a caller's would.
-                switch (assertInstanceOf(MediaTypeException.class, refused, refused::getMessage)) {
+                switch (assertInstanceOf(MediaTypeParserException.class, refused, refused::getMessage)) {
                     case MediaTypeSyntaxException syntax -> reasons.add(syntax.reason());
                     case MediaTypeConstraintException constraint -> constraints.add(constraint.constraint());
                 }
@@ -79,14 +79,14 @@ class RefusalHoldsNothingOfTheTextTest {
     }
 
     /**
-     * The fields an exception keeps are the reason, the index, the detail, the constraint and the option's limit, none of
+     * The fields an exception keeps are the reason, the index, the detail, the constraint and the option's bound, none of
      * the text.
      */
     @Test
     void anExceptionKeepsNoFieldOfTheText() {
         assertEquals(Set.of("Reason reason", "int index", "String detail"), fields(MediaTypeSyntaxException.class));
-        assertEquals(Set.of("Constraint constraint", "int limit"), fields(MediaTypeConstraintException.class));
-        assertEquals(Set.of(), fields(MediaTypeException.class));
+        assertEquals(Set.of("Constraint constraint", "int bound"), fields(MediaTypeConstraintException.class));
+        assertEquals(Set.of(), fields(MediaTypeParserException.class));
     }
 
     @Test

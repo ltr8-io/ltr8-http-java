@@ -52,7 +52,7 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public MediaType length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        public MediaType length(CharSequence text, int from, int to, Constraint constraint, int bound) {
             throw new AssertionError("length refusal called");
         }
 
@@ -160,7 +160,7 @@ class CallerFunctionsTest {
                 (text, from, to, reason, index) -> {
                     throw new AssertionError(reason);
                 },
-                (text, from, to, constraint, limit) -> {
+                (text, from, to, constraint, bound) -> {
                     throw new AssertionError(constraint);
                 },
                 (text, from, to, constraint, slash, subtypeEnd) -> MediaType.of(text, from, to, slash, subtypeEnd));
@@ -169,12 +169,12 @@ class CallerFunctionsTest {
         assertEquals(MediaType.parse("application/xml"), parser.parse("<application/xml>", 1, 16));
     }
 
-    /** The refusal is told which limit, what it is and the range given, and {@code value} is not called. */
+    /** The refusal is told which bound, what it is and the range given, and {@code value} is not called. */
     @Test
-    void theRefusalReceivesTheLengthsConstraintAndTheLimitInForce() {
+    void theRefusalReceivesTheLengthsConstraintAndTheBoundInForce() {
         MediaTypeRefusal<String> told = MediaTypeRefusal.of(
                 (text, from, to, reason, index) -> text + " " + from + " " + to + " " + reason + " " + index,
-                (text, from, to, constraint, limit) -> text + " " + from + " " + to + " " + constraint + " " + limit,
+                (text, from, to, constraint, bound) -> text + " " + from + " " + to + " " + constraint + " " + bound,
                 (text, from, to, constraint, slash, subtypeEnd) -> {
                     throw new AssertionError(constraint);
                 });
@@ -194,7 +194,7 @@ class CallerFunctionsTest {
     void ofRoutesEachKindToItsOwnFunction() {
         MediaTypeRefusal<String> refusal = MediaTypeRefusal.of(
                 (text, from, to, reason, index) -> "syntax " + from + " " + to + " " + reason + " " + index,
-                (text, from, to, constraint, limit) -> "length " + from + " " + to + " " + constraint + " " + limit,
+                (text, from, to, constraint, bound) -> "length " + from + " " + to + " " + constraint + " " + bound,
                 (text, from, to, constraint, slash, subtypeEnd) -> "constraint " + from + " " + to + " " + constraint
                         + " " + slash + " " + subtypeEnd);
         MediaTypeValue<String> read = (text, from, to, slash, subtypeEnd) -> "read";
@@ -209,11 +209,11 @@ class CallerFunctionsTest {
         assertEquals("read", jsonOnly.parse("application/json"));
     }
 
-    /** A refusal of lambdas answers a text past the limit, as its caller wrote it, and nothing is thrown. */
+    /** A refusal of lambdas answers a text past the bound, as its caller wrote it, and nothing is thrown. */
     @Test
     void aRefusalOfLambdasNeverThrowsForALongText() {
         MediaTypeRefusal<MediaType> nothing = MediaTypeRefusal.of((text, from, to, reason, index) -> null,
-                (text, from, to, constraint, limit) -> null, (text, from, to, constraint, slash, subtypeEnd) -> null);
+                (text, from, to, constraint, bound) -> null, (text, from, to, constraint, slash, subtypeEnd) -> null);
         MediaTypeParser<MediaType> any = MediaType.parser().reading(NOT_CALLED_VALUE, nothing).build();
         MediaTypeParser<MediaType> jsonOnly = JSON_ONLY_OPTIONS.reading(NOT_CALLED_VALUE, nothing).build();
         for (String text : List.of("x".repeat(1_025), "text/html;a=" + "b".repeat(1 << 20), "\u0007".repeat(5_000))) {
@@ -278,7 +278,7 @@ class CallerFunctionsTest {
                     why.index = index;
                     return Boolean.FALSE;
                 },
-                (t, from, to, constraint, limit) -> {
+                (t, from, to, constraint, bound) -> {
                     why.code = constraint;
                     why.index = -1;
                     return Boolean.FALSE;
@@ -364,7 +364,7 @@ class CallerFunctionsTest {
                 (text, from, to, reason, index) -> {
                     throw new AssertionError(reason);
                 },
-                (text, from, to, constraint, limit) -> {
+                (text, from, to, constraint, bound) -> {
                     throw new AssertionError(constraint);
                 },
                 (text, from, to, constraint, slash, subtypeEnd) -> {
@@ -487,7 +487,7 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        public T length(CharSequence text, int from, int to, Constraint constraint, int bound) {
             return answer;
         }
 
@@ -527,7 +527,7 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
             throw new AssertionError("no text of the tables is refused for its length");
         }
 

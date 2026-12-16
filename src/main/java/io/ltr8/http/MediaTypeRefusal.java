@@ -11,7 +11,7 @@ import java.util.Objects;
  *
  * <p>Each method receives the sequence and the range the parse was given, so that a function capturing nothing
  * serves every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the
- * call. Every method is the caller's to answer, and none throws unless the caller's does: every parser has a limit on a
+ * call. Every method is the caller's to answer, and none throws unless the caller's does: every parser has a bound on a
  * text's length, whatever its options, so a refusal that answered only {@link #syntax} would be thrown at for a long
  * text. {@link #of} makes a refusal of three lambdas, one a kind; {@link #throwing()} is the refusal a parser has
  * unless it is built with another.
@@ -36,10 +36,10 @@ public interface MediaTypeRefusal<T> {
      * {@link Constraint#MIN_LENGTH} or {@link Constraint#MAX_LENGTH}. It is judged before anything else of the text,
      * which may be no media type.
      *
-     * @param limit the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
+     * @param bound the parser's {@code minLength} or {@code maxLength}, the one {@code constraint} names, in code points
      * @return the parse's result
      */
-    T length(CharSequence text, int from, int to, Constraint constraint, int limit);
+    T length(CharSequence text, int from, int to, Constraint constraint, int bound);
 
     /**
      * Answers a media type the parser's options refuse: the text over {@code [from, to)} of {@code text} is a media
@@ -69,8 +69,8 @@ public interface MediaTypeRefusal<T> {
             }
 
             @Override
-            public T length(CharSequence text, int from, int to, Constraint broken, int limit) {
-                return length.length(text, from, to, broken, limit);
+            public T length(CharSequence text, int from, int to, Constraint broken, int bound) {
+                return length.length(text, from, to, broken, bound);
             }
 
             @Override
@@ -104,7 +104,7 @@ public interface MediaTypeRefusal<T> {
     interface LengthFunction<T> {
 
         /** As {@link MediaTypeRefusal#length}. */
-        T length(CharSequence text, int from, int to, Constraint constraint, int limit);
+        T length(CharSequence text, int from, int to, Constraint constraint, int bound);
     }
 
     /** {@link MediaTypeRefusal#constraint}, as a function of its own for {@link #of}. */

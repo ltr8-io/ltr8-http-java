@@ -5,11 +5,13 @@ is this port's own.
 
 ## Unreleased
 
-- Added (ltr8-io/ltr8-http#42): `MediaTypeException`, a sealed base over `MediaTypeSyntaxException` and
+- Added (ltr8-io/ltr8-http#42): `MediaTypeParserException`, a sealed base over `MediaTypeSyntaxException` and
   `MediaTypeConstraintException`, which now extend it and through it `IllegalArgumentException`, so a caller catches
   the one base and switches over its kinds with no `default`. A new kind is a change a caller sees.
-- Added (ltr8-io/ltr8-http#42): `MediaTypeConstraintException.limit()`, the `minLength` or `maxLength` a text was
-  held to, as data where it was only in the message; -1 for a constraint judged on the media type.
+- Added (ltr8-io/ltr8-http#42): `MediaTypeConstraintException.bound()`, the `minLength` or `maxLength` a text was
+  held to, as data where it was only in the message; -1 for a constraint judged on the media type. The figure is a
+  bound, since a limit is a kind of refusal of its own (ltr8-io-standards `docs/limits.md`), and the parameter of
+  `MediaTypeRefusal.length` that receives it is named `bound` too.
 
 **What breaks** (ltr8-io/ltr8-http#38): a parser's builder binds the value function and the refusal, and a parser
 takes them nowhere else. `MediaTypeParser<T>` is generic in what it returns; `MediaType.parser()` is a
@@ -41,7 +43,7 @@ text it passed itself, with ltr8-unicode-units' `Quote.of`.
   parses the text with `MediaTypeParser.ANY`.
 - Changed: `MediaTypeRefusal.length` and `MediaTypeRefusal.constraint` have no default, which threw, and
   `MediaTypeRefusal` is no longer a functional interface, since a lambda of `syntax` alone threw
-  `MediaTypeConstraintException` for a text past the limit every parser has.
+  `MediaTypeConstraintException` for a text past the bound every parser has.
 - Added: `MediaTypeRefusal.of`, `MediaTypeRefusal.SyntaxFunction`, `MediaTypeRefusal.LengthFunction` and
   `MediaTypeRefusal.ConstraintFunction`.
 - Changed: no message quotes the text, a part of it or a character of it, or names a character by its `U+` name;

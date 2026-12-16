@@ -18,11 +18,11 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 /**
- * The limits on a text's length: what is counted, that they come before every other refusal, that no more of a text is
- * read than tells, the options that set them, and that the README states them. The suite holds texts at the limits and
+ * The bounds on a text's length: what is counted, that they come before every other refusal, that no more of a text is
+ * read than tells, the options that set them, and that the README states them. The suite holds texts at the bounds and
  * past them; what no case states is here.
  */
-class LengthLimitTest {
+class LengthBoundTest {
 
     private static final String PAIR = "😀";
     private static final MediaTypeParser<MediaType> WIDEST = MediaType.parser().maxLength(8_192).build();
@@ -102,19 +102,19 @@ class LengthLimitTest {
 
         @Override
         public CharSequence subSequence(int start, int end) {
-            throw new AssertionError("a text past the limit was copied");
+            throw new AssertionError("a text past the bound was copied");
         }
     }
 
-    /** A text of more UTF-16 units than twice the limit is of more code points than it, and is refused unread. */
+    /** A text of more UTF-16 units than twice the bound is of more code points than it, and is refused unread. */
     @Test
-    void noCharacterIsReadOfATextOfMoreThanTwiceTheLimitInUnits() {
+    void noCharacterIsReadOfATextOfMoreThanTwiceTheBoundInUnits() {
         for (int length : new int[] {2_049, 1 << 20, Integer.MAX_VALUE}) {
             for (String repeated : new String[] {"b", " ", "\uD800", PAIR}) {
                 Watched text = new Watched(length, "a/b;", repeated);
                 assertFalse(MediaType.isValid(text));
                 assertEquals(Optional.empty(), MediaType.tryParse(text));
-                MediaTypeRefusal<Integer> limit = MediaTypeRefusal.of(
+                MediaTypeRefusal<Integer> bound = MediaTypeRefusal.of(
                         (of, from, to, reason, index) -> {
                             throw new AssertionError(reason);
                         },
@@ -122,7 +122,7 @@ class LengthLimitTest {
                         (of, from, to, constraint, slash, end) -> {
                             throw new AssertionError(constraint);
                         });
-                assertEquals(1_024, MediaType.parser().reading((t, from, to, slash, end) -> 0, limit).build()
+                assertEquals(1_024, MediaType.parser().reading((t, from, to, slash, end) -> 0, bound).build()
                         .parse(text));
                 assertEquals(0, text.read);
             }
@@ -131,7 +131,7 @@ class LengthLimitTest {
 
     /** Each is read as often as one a character shorter is, but for that character: its units tell its length. */
     @Test
-    void aTextOfUpToItsLimitInUnitsIsNotCounted() {
+    void aTextOfUpToItsBoundInUnitsIsNotCounted() {
         long[] read = new long[2];
         for (int i = 0; i < 2; i++) {
             Watched text = new Watched(1_023 + i, "a/b;c=", "d");
@@ -142,7 +142,7 @@ class LengthLimitTest {
     }
 
     /**
-     * Between the limit and twice it in units, a count stops once the pairs the units left could hold can no longer
+     * Between the bound and twice it in units, a count stops once the pairs the units left could hold can no longer
      * change the answer. 150 units of ASCII are past 100 code points once 51 are read, since 50 pairs would be wanted
      * to bring them to 100 and the 99 left hold 49. 75 pairs are short of 80 code points once 71 pairs, 142 units, are
      * read, since 71 pairs bring 150 units to 79.
@@ -158,7 +158,7 @@ class LengthLimitTest {
     }
 
     @Test
-    void aRefusalStatesTheLimitInForce() {
+    void aRefusalStatesTheBoundInForce() {
         MediaTypeParser<MediaType> parser = MediaType.parser().minLength(4).maxLength(6).build();
         assertEquals("the text is longer than maxLength, 6 code points", refusal(() -> parser.parse("text/html"))
                 .getMessage());
@@ -204,7 +204,7 @@ class LengthLimitTest {
     }
 
     @Test
-    void aValueHasNoLimit() {
+    void aValueHasNoBound() {
         String text = "a/b;c=" + "d".repeat(2_000);
         MediaType mediaType = WIDEST.parse(text);
         assertEquals(text, mediaType.toString());
@@ -213,15 +213,15 @@ class LengthLimitTest {
     }
 
     @Test
-    void theReadmeStatesTheLimits() throws IOException {
+    void theReadmeStatesTheBounds() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
         List<String[]> rows = readme.lines()
                 .dropWhile(line -> !line.startsWith("| What is read | Default `maxLength` | At most |")).skip(2)
                 .takeWhile(line -> line.startsWith("|")).map(row -> row.split("\\|")).toList();
         assertEquals(1, rows.size());
-        int limit = number(rows.get(0)[2]);
-        assertTrue(MediaType.isValid("a/b;c=" + "d".repeat(limit - 6)));
-        assertEquals("MAX_LENGTH", answer(0, () -> MediaType.parse("a/b;c=" + "d".repeat(limit - 5))));
+        int bound = number(rows.get(0)[2]);
+        assertTrue(MediaType.isValid("a/b;c=" + "d".repeat(bound - 6)));
+        assertEquals("MAX_LENGTH", answer(0, () -> MediaType.parse("a/b;c=" + "d".repeat(bound - 5))));
         int most = number(rows.get(0)[3]);
         assertTrue(MediaType.parser().maxLength(most).build().isValid("a/b;c=" + "d".repeat(most - 6)));
         refused(MediaType.parser().maxLength(most + 1));

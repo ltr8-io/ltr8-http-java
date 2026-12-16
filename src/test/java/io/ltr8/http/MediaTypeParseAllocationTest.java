@@ -87,7 +87,7 @@ class MediaTypeParseAllocationTest {
 
         @Override
         public MediaType length(CharSequence text, int from, int to, MediaTypeConstraintException.Constraint constraint,
-                int limit) {
+                int bound) {
             return LD_JSON_HELD;
         }
 

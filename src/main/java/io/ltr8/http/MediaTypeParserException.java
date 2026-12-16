@@ -8,7 +8,7 @@ package io.ltr8.http;
  * <pre>{@code
  * try {
  *     return MediaType.parse(text);
- * } catch (MediaTypeException e) {
+ * } catch (MediaTypeParserException e) {
  *     throw switch (e) {
  *         case MediaTypeSyntaxException s -> new BadRequest("not a media type: " + s.reason());
  *         case MediaTypeConstraintException c -> new BadRequest("not admitted: " + c.constraint());
@@ -19,12 +19,12 @@ package io.ltr8.http;
  * A caller may catch {@link IllegalArgumentException} instead, which this extends. A new kind of refusal, a new
  * permitted subtype, is a change a caller sees: it breaks a switch with no {@code default}.
  */
-public sealed abstract class MediaTypeException extends IllegalArgumentException
+public sealed abstract class MediaTypeParserException extends IllegalArgumentException
         permits MediaTypeSyntaxException, MediaTypeConstraintException {
 
     private static final long serialVersionUID = 1L;
 
-    MediaTypeException(String message) {
+    MediaTypeParserException(String message) {
         super(message);
     }
 }

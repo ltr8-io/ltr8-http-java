@@ -183,11 +183,11 @@ Each is easy to break silently; the test that holds it is named.
   none, -1. `SyntaxReasonTest.eachRefusalHasItsReasonAndIndex` and `HubVectorsTest`.
 - **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one.
   ltr8-unicode-units' `CodePoints.isShorterThan` and `CodePoints.isLongerThan` answer it as two questions, neither
-  made from the other, and each reads no more of the text than tells: none of a text of up to its limit in UTF-16
-  units, none of one of more than twice it, and between them no further than the answer needs, so a limit of n reads
-  at most 2n units (`LengthLimitTest.everyTextIsHeldToItsCodePoints`, `aTextOfUpToItsLimitInUnitsIsNotCounted`,
-  `noCharacterIsReadOfATextOfMoreThanTwiceTheLimitInUnits` and `aTextIsCountedNoFurtherThanTheAnswerNeeds`). The
-  README's table states the default and the greatest limit: `theReadmeStatesTheLimits`.
+  made from the other, and each reads no more of the text than tells: none of a text of up to its bound in UTF-16
+  units, none of one of more than twice it, and between them no further than the answer needs, so a bound of n reads
+  at most 2n units (`LengthBoundTest.everyTextIsHeldToItsCodePoints`, `aTextOfUpToItsBoundInUnitsIsNotCounted`,
+  `noCharacterIsReadOfATextOfMoreThanTwiceTheBoundInUnits` and `aTextIsCountedNoFurtherThanTheAnswerNeeds`). The
+  README's table states the default and the greatest bound: `theReadmeStatesTheBounds`.
 - **A character of a text is read by `MediaType.charAt`**, never by the sequence's own method, which is an interface call
   in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
   the sources).
@@ -225,7 +225,7 @@ Each is easy to break silently; the test that holds it is named.
   listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path:
   a new path is a new row.
 - **No method of `MediaTypeRefusal` has a default**: one that threw would compile as a lambda and then throw at a text
-  past the default length limit. `MediaTypeRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
+  past the default length bound. `MediaTypeRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
   `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).

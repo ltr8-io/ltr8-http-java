@@ -160,7 +160,7 @@ class HubVectorsTest {
         }
 
         @Override
-        public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
             return new Refused(null, -1, constraint);
         }
 

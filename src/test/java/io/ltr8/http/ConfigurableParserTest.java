@@ -139,20 +139,20 @@ class ConfigurableParserTest {
     }
 
     @Test
-    void aLengthRefusalCarriesItsLimitAndAConstraintOnTheMediaTypeNone() {
-        assertEquals(Constraint.MAX_LENGTH + " 5", constraintAndLimit(() -> MediaType.parser().maxLength(5).build()
+    void aLengthRefusalCarriesItsBoundAndAConstraintOnTheMediaTypeNone() {
+        assertEquals(Constraint.MAX_LENGTH + " 5", constraintAndBound(() -> MediaType.parser().maxLength(5).build()
                 .parse("text/html")));
-        assertEquals(Constraint.MAX_LENGTH + " 1024", constraintAndLimit(() -> MediaType.parse("a/" + "b".repeat(1_023))));
-        assertEquals(Constraint.MIN_LENGTH + " 100", constraintAndLimit(() -> MediaType.parser().minLength(100).build()
+        assertEquals(Constraint.MAX_LENGTH + " 1024", constraintAndBound(() -> MediaType.parse("a/" + "b".repeat(1_023))));
+        assertEquals(Constraint.MIN_LENGTH + " 100", constraintAndBound(() -> MediaType.parser().minLength(100).build()
                 .parse("text/html")));
-        assertEquals(Constraint.ALLOW_PARAMETERS + " -1", constraintAndLimit(() -> ALL.parse("text/plain; A=b")));
-        assertEquals(Constraint.TYPES + " -1", constraintAndLimit(() -> ALL.parse("Text/Plain")));
-        assertEquals(Constraint.SUFFIXES + " -1", constraintAndLimit(() -> ALL.parse("Application/LD+YAML")));
+        assertEquals(Constraint.ALLOW_PARAMETERS + " -1", constraintAndBound(() -> ALL.parse("text/plain; A=b")));
+        assertEquals(Constraint.TYPES + " -1", constraintAndBound(() -> ALL.parse("Text/Plain")));
+        assertEquals(Constraint.SUFFIXES + " -1", constraintAndBound(() -> ALL.parse("Application/LD+YAML")));
     }
 
-    private static String constraintAndLimit(Executable parse) {
+    private static String constraintAndBound(Executable parse) {
         MediaTypeConstraintException e = assertThrows(MediaTypeConstraintException.class, parse);
-        return e.constraint() + " " + e.limit();
+        return e.constraint() + " " + e.bound();
     }
 
     @Test

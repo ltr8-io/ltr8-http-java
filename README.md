@@ -168,6 +168,36 @@ MediaType type = request.parse(text);
 MediaType read = request.parse(buffer, from, to);
 ```
 
+What a parser returns is the caller's type, so a parser can also validate and say why. A `MediaTypeParser<Boolean>`
+answers `Boolean.TRUE` where `isValid` answers true and `Boolean.FALSE` where it answers false, its refusal first
+keeping the reason and the index where the caller holds them, which `isValid` does not give. Its functions return
+instances held, so a valid text allocates nothing, whole or ranged: the table's row of a held value and a held
+sentinel ([below](#what-a-parse-allocates)). Every refusal writes the holder, so the parser is one thread's.
+
+```java
+final class Why { Enum<?> code; int index = -1; }   // a MediaTypeSyntaxException.Reason, or a Constraint
+Why why = new Why();
+MediaTypeParser<Boolean> valid = MediaType.parser()
+        .reading((t, from, to, slash, subtypeEnd) -> Boolean.TRUE, MediaTypeRefusal.of(
+                (t, from, to, reason, index) -> {
+                    why.code = reason;
+                    why.index = index;
+                    return Boolean.FALSE;
+                },
+                (t, from, to, constraint, limit) -> {
+                    why.code = constraint;
+                    return Boolean.FALSE;
+                },
+                (t, from, to, constraint, slash, subtypeEnd) -> {
+                    why.code = constraint;
+                    return Boolean.FALSE;
+                }))
+        .build();
+if (!valid.parse(buffer, from, to)) {
+    report(why.code, why.index);                                         // as MEDIA_RANGE at 6 for "<text/*>", 1, 7
+}
+```
+
 ## Held media types
 
 A library reading the same few media types over and over need not build each one again. `HeldMediaTypes` is a

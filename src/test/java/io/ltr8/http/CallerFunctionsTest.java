@@ -264,6 +264,51 @@ class CallerFunctionsTest {
         assertSame("refused", types.parse("Text"));
     }
 
+    /** The README's validating parser: it agrees with {@code isValid}, and its refusal is told why and where. */
+    @Test
+    void aBooleanParserValidatesAndItsRefusalKeepsTheReasonAndIndex() {
+        final class Why {
+            Enum<?> code;
+            int index = -1;
+        }
+        Why why = new Why();
+        MediaTypeRefusal<Boolean> keeping = MediaTypeRefusal.of(
+                (t, from, to, reason, index) -> {
+                    why.code = reason;
+                    why.index = index;
+                    return Boolean.FALSE;
+                },
+                (t, from, to, constraint, limit) -> {
+                    why.code = constraint;
+                    return Boolean.FALSE;
+                },
+                (t, from, to, constraint, slash, subtypeEnd) -> {
+                    why.code = constraint;
+                    return Boolean.FALSE;
+                });
+        MediaTypeValue<Boolean> valid = (t, from, to, slash, subtypeEnd) -> Boolean.TRUE;
+        MediaTypeParser<Boolean> any = MediaType.parser().reading(valid, keeping).build();
+        MediaTypeParser<Boolean> jsonOnly = JSON_ONLY_OPTIONS.reading(valid, keeping).build();
+
+        assertSame(Boolean.TRUE, any.parse("Text/HTML; Charset=\"UTF-8\""));
+        assertSame(Boolean.TRUE, any.parse("<application/json>", 1, 17));
+        assertSame(Boolean.TRUE, jsonOnly.parse("application/ld+json"));
+        assertNull(why.code, "no refusal was called");
+
+        assertSame(Boolean.FALSE, any.parse("<text/*>", 1, 7));
+        assertEquals(Reason.MEDIA_RANGE + " 6", why.code + " " + why.index);
+        assertSame(Boolean.FALSE, any.parse("text/html;charset"));
+        assertEquals(Reason.PARAMETER_NAME + " 17", why.code + " " + why.index);
+        assertSame(Boolean.FALSE, any.parse("x".repeat(1_025)));
+        assertSame(Constraint.MAX_LENGTH, why.code);
+        assertSame(Boolean.FALSE, jsonOnly.parse("<text/html>", 1, 10));
+        assertSame(Constraint.TYPES, why.code);
+
+        for (String text : List.of("text/html", "text/*", "texthtml", "text/html;charset", "x".repeat(1_025))) {
+            assertEquals(MediaTypeParser.ANY.isValid(text), any.parse(text), text);
+        }
+    }
+
     @Test
     void theValueFunctionIsNotCalledWhereAConstraintRefuses() {
         MediaType html = MediaType.parse("text/html");

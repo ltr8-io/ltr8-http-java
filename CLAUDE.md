@@ -12,9 +12,10 @@ The JDK has no type for a media type, so the library defines its own, `MediaType
 and parameter map, its `toString()` the canonical text. `MediaType.parse`, `tryParse` and `isValid` read one;
 `MediaType.parser()` builds a `MediaTypeParser`, which also judges a media type against its options (no parameters,
 the top-level types listed, the RFC 6839 suffixes listed) and refuses one it does not admit with a
-`MediaTypeConstraintException`. A parser takes the caller's functions, a `MediaTypeValue` that makes the result and a
-`MediaTypeRefusal` that answers a refusal, per call or bound once in a `MediaTypeReader`. `HeldMediaTypes` is a value
-function that returns the instance it holds where the text spells a media type equal to it.
+`MediaTypeConstraintException`. Its builder binds the caller's functions, a `MediaTypeValue` that makes the result and a
+`MediaTypeRefusal` that answers a refusal (`reading`), and the parser is generic in the value they make: a parser
+takes them nowhere else. `HeldMediaTypes` is a value function that returns the instance it holds where the text spells
+a media type equal to it.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -200,9 +201,13 @@ Each is easy to break silently; the test that holds it is named.
   admits none, so `build()` refuses it. `ConfigurableParserTest.anEmptyListAdmitsNoMediaTypeAndBuildsNoParser`
   and `anyIsAParserWithNoOptionSet`.
 - **Nothing is built for a refused media type**: the text and the options are judged in place before the value
-  function is called, and `tryParse`, `isValid` and `violation` call no caller's function.
-  `CallerFunctionsTest.theValueFunctionIsNotCalledWhereTheTextIsRefused`,
-  `theValueFunctionIsNotCalledWhereAConstraintRefuses` and `theFormsThatStateAVerdictConsultNoCallersFunction`.
+  function is called. `tryParse` calls the bound value function and never the bound refusal, which might throw, and
+  `isValid` and `violation` call neither. `CallerFunctionsTest.theValueFunctionIsNotCalledWhereTheTextIsRefused`,
+  `theValueFunctionIsNotCalledWhereAConstraintRefuses`, `theFormsThatStateAVerdictConsultNoCallersFunction` and
+  `tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal`.
+- **`reading` copies the builder, and leaves the one it is called on as it was**: a builder changed in place to
+  `Builder<U>` would leave a `Builder<T>` reference that builds a parser of `U`, unchecked.
+  `CallerFunctionsTest.readingLeavesTheBuilderItIsCalledOnAsItWas`.
 - **The forms that do not throw agree with `parse`.** `SyntaxReasonTest.theFormsThatDoNotThrowAgreeWithParse`, and
   `ConfigurableParserTest.theFormsThatDoNotThrowAgreeWithParse` and `violationJudgesAValueAsParseJudgesItsText`.
 - **`MediaType.of` judges its components again**, so no arguments a parse would not give make a media type.

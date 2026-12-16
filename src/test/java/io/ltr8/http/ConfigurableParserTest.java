@@ -22,17 +22,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ConfigurableParserTest {
 
-    private static final MediaTypeParser NO_PARAMETERS = MediaType.parser().allowParameters(false).build();
-    private static final MediaTypeParser TEXT_OR_IMAGE = MediaType.parser().types("Text", "image").build();
-    private static final MediaTypeParser JSON = MediaType.parser().suffixes("JSON").build();
-    private static final MediaTypeParser ALL = MediaType.parser().allowParameters(false).types("application")
+    private static final MediaTypeParser<MediaType> NO_PARAMETERS = MediaType.parser().allowParameters(false).build();
+    private static final MediaTypeParser<MediaType> TEXT_OR_IMAGE = MediaType.parser().types("Text", "image").build();
+    private static final MediaTypeParser<MediaType> JSON = MediaType.parser().suffixes("JSON").build();
+    private static final MediaTypeParser<MediaType> ALL = MediaType.parser().allowParameters(false).types("application")
             .suffixes("json", "xml").build();
 
     static final List<String> MEDIA_TYPES = List.of("text/html", "text/html;charset=utf-8", "image/svg+xml",
             "application/json", "application/ld+json", "Application/LD+JSON", "application/jsonx", "application/xjson",
             "application/a+json+xml", "application/json+xml;q=1", "text/json");
 
-    private static Constraint verdict(MediaTypeParser parser, String text) {
+    private static Constraint verdict(MediaTypeParser<MediaType> parser, String text) {
         try {
             parser.parse(text);
             return null;
@@ -41,7 +41,7 @@ class ConfigurableParserTest {
         }
     }
 
-    private static void judges(MediaTypeParser parser, Constraint... verdicts) {
+    private static void judges(MediaTypeParser<MediaType> parser, Constraint... verdicts) {
         List<String> expected = new ArrayList<>();
         List<String> actual = new ArrayList<>();
         for (int i = 0; i < MEDIA_TYPES.size(); i++) {
@@ -65,7 +65,7 @@ class ConfigurableParserTest {
 
     @Test
     void violationJudgesAValueAsParseJudgesItsText() {
-        for (MediaTypeParser parser : List.of(MediaTypeParser.ANY, NO_PARAMETERS, TEXT_OR_IMAGE, JSON, ALL)) {
+        for (MediaTypeParser<MediaType> parser : List.of(MediaTypeParser.ANY, NO_PARAMETERS, TEXT_OR_IMAGE, JSON, ALL)) {
             for (String text : MEDIA_TYPES) {
                 assertEquals(Optional.ofNullable(verdict(parser, text)), parser.violation(MediaType.parse(text)), text);
             }
@@ -117,7 +117,7 @@ class ConfigurableParserTest {
 
     @Test
     void aSyntaxErrorIsThrownBeforeAnyOptionIsJudged() {
-        MediaTypeParser none = MediaType.parser().allowParameters(false).types("none").suffixes("none").build();
+        MediaTypeParser<MediaType> none = MediaType.parser().allowParameters(false).types("none").suffixes("none").build();
         for (SyntaxReasonTest.Refused refused : SyntaxReasonTest.REFUSED) {
             MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class,
                     () -> none.parse(refused.text()), refused.text());
@@ -139,7 +139,7 @@ class ConfigurableParserTest {
 
     @Test
     void anOptionGivenTwiceIsTheSecond() {
-        MediaTypeParser parser = MediaType.parser().allowParameters(false).allowParameters(true).types("text")
+        MediaTypeParser<MediaType> parser = MediaType.parser().allowParameters(false).allowParameters(true).types("text")
                 .types("image").suffixes("xml").suffixes("json").maxLength(5).maxLength(9).minLength(8).minLength(7).build();
         assertTrue(parser.allowParameters());
         assertEquals(List.of(7, 9), List.of(parser.minLength(), parser.maxLength()));
@@ -172,9 +172,9 @@ class ConfigurableParserTest {
     @Test
     void theOptionsAreCopiedWhenGiven() {
         List<String> types = new ArrayList<>(List.of("text"));
-        MediaTypeParser.Builder builder = MediaType.parser().types(types);
+        MediaTypeParser.Builder<MediaType> builder = MediaType.parser().types(types);
         types.add("image");
-        MediaTypeParser parser = builder.build();
+        MediaTypeParser<MediaType> parser = builder.build();
         assertEquals(List.of("text"), parser.types());
         assertFalse(parser.isValid("image/png"));
     }

@@ -12,8 +12,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Reads a media type as {@link MediaType#parse} does and judges it against the options: from
- * {@link MediaType#parser()}. Immutable, and safe to share between threads.
+ * Reads a media type as {@link MediaType#parse} does, judges it against the options, and answers with the value
+ * function and the refusal it was built with: from {@link MediaType#parser()}. Immutable, and safe to share between
+ * threads where those two functions are.
  *
  * <p>The length of a text, in code points, is judged before anything else of it, by {@code minLength} and
  * {@code maxLength}, which is 1,024 unless it is set. A text of a length they refuse may be no media type. A range is
@@ -24,27 +25,27 @@ import java.util.Optional;
  * subtype must be, or end {@code +} and, one of {@code suffixes} where that list is not empty. A name is compared
  * without ASCII case, as RFC 6838 §4.2 compares one.
  *
- * <p>The caller decides what a parse builds: {@link #parse(CharSequence, MediaTypeValue, MediaTypeRefusal)} takes
- * the function that makes the value and the one that answers a refusal, and {@link #reader} binds the two once.
- * {@link #parse(CharSequence)} is that form with {@code MediaType::of} and {@link MediaTypeRefusal#throwing()}.
- * {@code tryParse}, {@code isValid} and {@link #violation} consult no caller's function: they state what the options
- * admit.
+ * <p>The caller decides what a parse builds, once, on the builder: {@link Builder#reading} takes the function that
+ * makes the value and the one that answers a refusal, and a parser built without it makes the value with
+ * {@code MediaType::of} and refuses with {@link MediaTypeRefusal#throwing()}. {@link #parse} answers through the two;
+ * {@link #tryParse} makes its value with the value function and answers a refusal itself; {@link #isValid} and
+ * {@link #violation} consult neither: they state what the options admit.
  *
  * <p>The text and the options are judged before anything is built, in place, so that a refusal builds nothing the
  * refusal function does not. Text is read by index, whole or as a range {@code [from, to)}. It must not change
  * during a call, and nothing retains it after the call returns.
+ *
+ * @param <T> the value a parse returns
  */
-public final class MediaTypeParser {
+public final class MediaTypeParser<T> {
 
-    /** The parser of every media type: no option set. */
-    public static final MediaTypeParser ANY = MediaType.parser().build();
+    /** The parser of every media type: no option set, and the value and refusal {@link MediaType#parse} has. */
+    public static final MediaTypeParser<MediaType> ANY = MediaType.parser().build();
 
-    private static final MediaTypeValue<MediaType> NEW = MediaType::of;
-    private static final MediaTypeValue<Optional<MediaType>> PRESENT = (text, from, to, slash, subtypeEnd) ->
-            Optional.of(MediaType.of(text, from, to, slash, subtypeEnd));
-    private static final MediaTypeRefusal<Optional<MediaType>> EMPTY = new Answer<>(Optional.empty());
     private static final MediaTypeValue<Boolean> ADMITTED = (text, from, to, slash, subtypeEnd) -> Boolean.TRUE;
     private static final MediaTypeRefusal<Boolean> REFUSED = new Answer<>(Boolean.FALSE);
+    @SuppressWarnings("rawtypes")
+    private static final MediaTypeRefusal EMPTY = new Answer<>(Optional.empty());
 
     static final int DEFAULT_MAX_LENGTH = 1_024;
     static final int GREATEST_MAX_LENGTH = 8 * DEFAULT_MAX_LENGTH;
@@ -56,8 +57,12 @@ public final class MediaTypeParser {
     private final List<String> suffixes;
     private final String[] foldedTypes;
     private final String[] foldedSuffixes;
+    private final MediaTypeValue<T> value;
+    private final MediaTypeRefusal<T> refusal;
+    /** {@code value} under {@code tryParse}, made once here so that a call captures nothing. */
+    private final MediaTypeValue<Optional<T>> present;
 
-    private MediaTypeParser(Builder builder) {
+    private MediaTypeParser(Builder<T> builder) {
         this.minLength = builder.minLength;
         this.maxLength = builder.maxLength;
         this.allowParameters = builder.allowParameters;
@@ -65,62 +70,52 @@ public final class MediaTypeParser {
         this.suffixes = builder.suffixes == null ? List.of() : builder.suffixes;
         this.foldedTypes = types.stream().map(name -> name.toLowerCase(Locale.ROOT)).toArray(String[]::new);
         this.foldedSuffixes = suffixes.stream().map(name -> name.toLowerCase(Locale.ROOT)).toArray(String[]::new);
+        MediaTypeValue<T> value = builder.value;
+        this.value = value;
+        this.refusal = builder.refusal;
+        this.present = (text, from, to, slash, subtypeEnd) -> Optional.ofNullable(value.of(text, from, to, slash,
+                subtypeEnd));
     }
 
     /**
-     * The media type {@code text} spells, if the options admit it.
+     * What the value function makes of the media type {@code text} spells, if the options admit it, and otherwise what
+     * the refusal answers. The options are judged before the value function is called, so a refused media type is
+     * never made, and whatever either function returns or throws is the parse's. With the builder's defaults it is
+     * the media type, and a refusal throws.
      *
-     * @throws MediaTypeSyntaxException if the text is not a media type
-     * @throws MediaTypeConstraintException if it is one and an option refuses it, or if its length is one an option
-     *         refuses, whether or not it is a media type
+     * @throws MediaTypeSyntaxException with the default refusal, if the text is not a media type
+     * @throws MediaTypeConstraintException with the default refusal, if it is one and an option refuses it, or if its
+     *         length is one an option refuses, whether or not it is a media type
      * @throws NullPointerException if {@code text} is null
      */
-    public MediaType parse(CharSequence text) {
-        return read(text, 0, Objects.requireNonNull(text, "text").length(), NEW, MediaTypeRefusal.throwing());
+    public T parse(CharSequence text) {
+        return read(text, 0, Objects.requireNonNull(text, "text").length(), value, refusal);
     }
 
     /**
-     * What {@code value} makes of the media type {@code text} spells, if the options admit it, and otherwise what
-     * {@code refusal} answers: {@link #parse(CharSequence)} with the caller deciding what is built. The options are
-     * judged before {@code value} is called, so a refused media type is never made, and whatever either function
-     * returns or throws is the parse's.
-     *
-     * @throws NullPointerException if an argument is null
-     */
-    public <T> T parse(CharSequence text, MediaTypeValue<T> value, MediaTypeRefusal<T> refusal) {
-        return parse(text, 0, Objects.requireNonNull(text, "text").length(), value, refusal);
-    }
-
-    /**
-     * {@link #parse(CharSequence, MediaTypeValue, MediaTypeRefusal)} of the text {@code text} holds over
-     * {@code [from, to)}.
+     * {@link #parse(CharSequence)} of the text {@code text} holds over {@code [from, to)}.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if an argument is null
+     * @throws NullPointerException if {@code text} is null
      */
-    public <T> T parse(CharSequence text, int from, int to, MediaTypeValue<T> value, MediaTypeRefusal<T> refusal) {
-        Objects.requireNonNull(text, "text");
-        Objects.requireNonNull(value, "value");
-        Objects.requireNonNull(refusal, "refusal");
+    public T parse(CharSequence text, int from, int to) {
         return read(text, from, to, value, refusal);
     }
 
     /**
-     * This parser with {@code value} and {@code refusal} bound to it, for a caller that reads many texts with the
-     * same two functions.
+     * What the value function makes of the media type {@code text} spells, or empty where it is not one or an option
+     * refuses it. The parser's refusal is never called: a refusal is answered empty. A value function that returns
+     * null is answered empty too.
      *
-     * @throws NullPointerException if an argument is null
+     * @throws NullPointerException if {@code text} is null
      */
-    public <T> MediaTypeReader<T> reader(MediaTypeValue<T> value, MediaTypeRefusal<T> refusal) {
-        return new MediaTypeReader<>(this, value, refusal);
+    @SuppressWarnings("unchecked")
+    public Optional<T> tryParse(CharSequence text) {
+        return read(text, 0, Objects.requireNonNull(text, "text").length(), present,
+                (MediaTypeRefusal<Optional<T>>) EMPTY);
     }
 
-    /** The media type {@code text} spells, or empty where it is not one or an option refuses it. */
-    public Optional<MediaType> tryParse(CharSequence text) {
-        return read(text, 0, Objects.requireNonNull(text, "text").length(), PRESENT, EMPTY);
-    }
-
-    /** Whether {@link #parse(CharSequence)} would return a media type. */
+    /** Whether the text is a media type the options admit; neither the value function nor the refusal is called. */
     public boolean isValid(CharSequence text) {
         return read(text, 0, Objects.requireNonNull(text, "text").length(), ADMITTED, REFUSED);
     }
@@ -165,7 +160,7 @@ public final class MediaTypeParser {
      * The one scanner and the one judgement behind every form. {@code tryParse} and {@code isValid} pass functions
      * of the library's own that build no refusal, so that they catch nothing.
      */
-    <T> T read(CharSequence text, int from, int to, MediaTypeValue<T> value, MediaTypeRefusal<T> refusal) {
+    private <R> R read(CharSequence text, int from, int to, MediaTypeValue<R> value, MediaTypeRefusal<R> refusal) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
         if (CodePoints.isShorterThan(text, from, to, minLength)) {
             return refusal.length(text, from, to, Constraint.MIN_LENGTH, minLength);
@@ -279,11 +274,13 @@ public final class MediaTypeParser {
     }
 
     /**
-     * The options of a {@link MediaTypeParser}, each at its default until given; one given twice is the second. A
-     * list is the set it holds, so an empty one admits no media type and is refused, where an unset one admits every
-     * media type.
+     * The options of a {@link MediaTypeParser}, and the value function and refusal it answers with, each at its default
+     * until given; one given twice is the second. A list is the set it holds, so an empty one admits no media type and
+     * is refused, where an unset one admits every media type.
+     *
+     * @param <T> the value a parse of the parser built returns
      */
-    public static final class Builder {
+    public static final class Builder<T> {
 
         private int minLength;
         private int maxLength = DEFAULT_MAX_LENGTH;
@@ -291,27 +288,49 @@ public final class MediaTypeParser {
         /** Each null where unset. */
         private List<String> types;
         private List<String> suffixes;
+        private final MediaTypeValue<T> value;
+        private final MediaTypeRefusal<T> refusal;
 
-        Builder() {
+        Builder(MediaTypeValue<T> value, MediaTypeRefusal<T> refusal) {
+            this.value = value;
+            this.refusal = refusal;
+        }
+
+        /**
+         * A builder of these options whose parser makes a value with {@code value} and answers a refusal with
+         * {@code refusal}, in place of {@code MediaType::of} and {@link MediaTypeRefusal#throwing()}. This builder is
+         * left as it was, so that no reference to it holds a parser of another value than its type says.
+         *
+         * @throws NullPointerException if an argument is null
+         */
+        public <U> Builder<U> reading(MediaTypeValue<U> value, MediaTypeRefusal<U> refusal) {
+            Builder<U> reading = new Builder<>(Objects.requireNonNull(value, "value"),
+                    Objects.requireNonNull(refusal, "refusal"));
+            reading.minLength = minLength;
+            reading.maxLength = maxLength;
+            reading.allowParameters = allowParameters;
+            reading.types = types;
+            reading.suffixes = suffixes;
+            return reading;
         }
 
         /**
          * The greatest length of a text, in code points, its parameters and whitespace included: 1,024 unless it is
          * given, and 1 to 8,192.
          */
-        public Builder maxLength(int maxLength) {
+        public Builder<T> maxLength(int maxLength) {
             this.maxLength = maxLength;
             return this;
         }
 
         /** The least length of a text, in code points: 0 unless it is given, which is none. */
-        public Builder minLength(int minLength) {
+        public Builder<T> minLength(int minLength) {
             this.minLength = minLength;
             return this;
         }
 
         /** Whether a media type may carry parameters; true, the default, admits them. */
-        public Builder allowParameters(boolean allow) {
+        public Builder<T> allowParameters(boolean allow) {
             allowParameters = allow;
             return this;
         }
@@ -320,13 +339,13 @@ public final class MediaTypeParser {
          * The top-level types admitted, each an RFC 6838 {@code restricted-name}, compared without case; unset, every
          * type is.
          */
-        public Builder types(Collection<String> types) {
+        public Builder<T> types(Collection<String> types) {
             this.types = List.copyOf(types);
             return this;
         }
 
         /** The top-level types admitted, as {@link #types(Collection)} takes them. */
-        public Builder types(String... types) {
+        public Builder<T> types(String... types) {
             return types(Arrays.asList(types));
         }
 
@@ -336,13 +355,13 @@ public final class MediaTypeParser {
          * ends {@code +} and the suffix, and the subtype that is the suffix itself: {@code json} admits
          * {@code application/ld+json} and {@code application/json}.
          */
-        public Builder suffixes(Collection<String> suffixes) {
+        public Builder<T> suffixes(Collection<String> suffixes) {
             this.suffixes = List.copyOf(suffixes);
             return this;
         }
 
         /** The suffixes admitted, as {@link #suffixes(Collection)} takes them. */
-        public Builder suffixes(String... suffixes) {
+        public Builder<T> suffixes(String... suffixes) {
             return suffixes(Arrays.asList(suffixes));
         }
 
@@ -354,7 +373,7 @@ public final class MediaTypeParser {
          *         by default; or where {@code types} or {@code suffixes} is empty, {@code suffixes} holds a {@code +},
          *         or {@code types} or {@code suffixes} a name that is not an RFC 6838 {@code restricted-name}
          */
-        public MediaTypeParser build() {
+        public MediaTypeParser<T> build() {
             if (minLength < 0) {
                 throw new IllegalArgumentException("minLength is negative: " + minLength);
             }
@@ -384,7 +403,7 @@ public final class MediaTypeParser {
                             + "RFC 6838 name");
                 }
             }
-            return new MediaTypeParser(this);
+            return new MediaTypeParser<>(this);
         }
 
         private static void refuseEmpty(String option, List<String> names) {

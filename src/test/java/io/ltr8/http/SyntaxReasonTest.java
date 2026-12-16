@@ -112,8 +112,7 @@ class SyntaxReasonTest {
             String padded = before + r.text() + after;
             int from = before.length();
             MediaTypeSyntaxException ranged = assertThrows(MediaTypeSyntaxException.class,
-                    () -> MediaTypeParser.ANY.parse(padded, from, from + r.text().length(), MediaType::of,
-                            MediaTypeRefusal.throwing()), r.text());
+                    () -> MediaTypeParser.ANY.parse(padded, from, from + r.text().length()), r.text());
             assertEquals(whole.reason(), ranged.reason(), r.text());
             assertEquals(whole.index() < 0 ? -1 : whole.index() + from, ranged.index(), r.text());
             assertEquals(whole.detail(), ranged.detail(), r.text());

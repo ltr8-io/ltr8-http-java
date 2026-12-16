@@ -13,7 +13,8 @@ import java.util.Objects;
  * serves every call and nothing is allocated for a refusal it handles. The sequence must not be retained past the
  * call. Every method is the caller's to answer, and none throws unless the caller's does: every parser has a limit on a
  * text's length, whatever its options, so a refusal that answered only {@link #syntax} would be thrown at for a long
- * text. {@link #of} makes a refusal of three lambdas, one a kind; {@link #throwing()} is the refusal {@code parse} uses.
+ * text. {@link #of} makes a refusal of three lambdas, one a kind; {@link #throwing()} is the refusal a parser has
+ * unless it is built with another.
  *
  * @param <T> the value the parse returns
  */
@@ -80,10 +81,10 @@ public interface MediaTypeRefusal<T> {
     }
 
     /**
-     * The refusal {@link MediaTypeParser#parse(CharSequence)} uses: it throws a {@link MediaTypeSyntaxException} for
-     * text that is not a media type, and a {@link MediaTypeConstraintException} for a text of a length the options refuse
-     * or a media type they refuse, each with the reason, index, constraint and message {@code parse} gives, and
-     * returns nothing, so it serves a parse of any value.
+     * The refusal of a parser built without {@link MediaTypeParser.Builder#reading}: it throws a
+     * {@link MediaTypeSyntaxException} for text that is not a media type, and a {@link MediaTypeConstraintException} for a
+     * text of a length the options refuse or a media type they refuse, each with the reason, index, constraint and
+     * message {@code parse} gives, and returns nothing, so it serves a parser of any value.
      */
     @SuppressWarnings("unchecked")
     static <T> MediaTypeRefusal<T> throwing() {

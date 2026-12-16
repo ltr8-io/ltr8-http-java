@@ -40,8 +40,9 @@ class MediaTypeParseAllocationTest {
     private static final String HTML_QUOTED = "text/html;charset=\"utf-8\"";
     private static final String JSON = "application/json";
     private static final String REFUSED = "text/html;charset";
-    private static final MediaTypeParser JSON_ONLY = MediaType.parser().allowParameters(false).types("application")
-            .suffixes("json").build();
+    private static final MediaTypeParser.Builder<MediaType> JSON_ONLY_OPTIONS = MediaType.parser()
+            .allowParameters(false).types("application").suffixes("json");
+    private static final MediaTypeParser<MediaType> JSON_ONLY = JSON_ONLY_OPTIONS.build();
     private static final String LD_JSON = "application/ld+json";
     private static final String HAL_JSON = "application/hal+json";
     private static final String HAL_JSON_IN_BUFFER = "type=" + HAL_JSON + ";";
@@ -96,9 +97,10 @@ class MediaTypeParseAllocationTest {
             return LD_JSON_HELD;
         }
     };
-    private static final MediaTypeReader<MediaType> THROWING_READER = JSON_ONLY.reader(MediaType::of,
-            MediaTypeRefusal.throwing());
-    private static final MediaTypeReader<MediaType> HELD_READER = JSON_ONLY.reader(HELD, SENTINEL);
+    private static final MediaTypeParser<MediaType> THROWING_JSON = JSON_ONLY_OPTIONS.reading(MediaType::of,
+            MediaTypeRefusal.throwing()).build();
+    private static final MediaTypeParser<MediaType> HELD_JSON = JSON_ONLY_OPTIONS.reading(HELD, SENTINEL).build();
+    private static final MediaTypeParser<MediaType> HELD_ANY = MediaType.parser().reading(HELD, SENTINEL).build();
 
     @BeforeAll
     static void measurable() {
@@ -198,72 +200,49 @@ class MediaTypeParseAllocationTest {
     }
 
     /**
-     * The forms given the caller's functions, per call and bound once: with {@code MediaType::of}, the media type
-     * and nothing else; with functions that return an instance they hold, nothing on success and nothing on either
-     * refusal; with {@link MediaTypeRefusal#throwing()}, what {@code parse} costs.
+     * A parser built with the caller's functions, whole, ranged and over a {@code StringBuilder}: with
+     * {@code MediaType::of}, the media type and nothing else; with functions that return an instance they hold,
+     * nothing on success and nothing on either refusal, {@code tryParse} its {@code Optional} alone; with
+     * {@link MediaTypeRefusal#throwing()}, what {@code parse} costs. The functions are bound once, so no call captures
+     * them.
      */
     @Test
     void callerFunctions() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Media type, the caller's functions");
         Runnable ldJson = () -> sink = ldJson();
-        MediaTypeRefusal<MediaType> throwing = MediaTypeRefusal.throwing();
-        String configured = "no parameters, types(application), suffixes(json)";
+        String ofThrowing = "the configured parser, reading(MediaType::of, throwing())";
+        String held = "the configured parser, reading(a held value, a held sentinel)";
+        String any = "reading(a held value, a held sentinel)";
 
-        ledger.noneBeyond("MediaTypeParser.ANY.parse, MediaType::of",
-                () -> sink = MediaTypeParser.ANY.parse(HTML, MediaType::of, throwing), () -> sink = html());
-        ledger.noneBeyond(configured + " .parse, MediaType::of",
-                () -> sink = JSON_ONLY.parse(LD_JSON, MediaType::of, throwing), ldJson);
-        ledger.noneBeyond(configured + " .parse ranged, MediaType::of",
-                () -> sink = JSON_ONLY.parse(LD_JSON_IN_BUFFER, FROM, TO, MediaType::of, throwing), ldJson);
-        ledger.noneBeyond(configured + " .parse StringBuilder, MediaType::of",
-                () -> sink = JSON_ONLY.parse(LD_JSON_BUILDER, MediaType::of, throwing), ldJson);
-        ledger.noneBeyond("bound reader .read, MediaType::of", () -> sink = THROWING_READER.read(LD_JSON), ldJson);
-        ledger.noneBeyond("bound reader .read ranged, MediaType::of",
-                () -> sink = THROWING_READER.read(LD_JSON_IN_BUFFER, FROM, TO), ldJson);
-        ledger.noneBeyond("bound reader .read StringBuilder, MediaType::of",
-                () -> sink = THROWING_READER.read(LD_JSON_BUILDER), ldJson);
+        ledger.noneBeyond(ofThrowing + " .parse", () -> sink = THROWING_JSON.parse(LD_JSON), ldJson);
+        ledger.noneBeyond(ofThrowing + " .parse ranged", () -> sink = THROWING_JSON.parse(LD_JSON_IN_BUFFER, FROM, TO),
+                ldJson);
+        ledger.noneBeyond(ofThrowing + " .parse StringBuilder", () -> sink = THROWING_JSON.parse(LD_JSON_BUILDER),
+                ldJson);
 
-        ledger.none(configured + " .parse, a held value", () -> sink = JSON_ONLY.parse(LD_JSON, HELD, SENTINEL));
-        ledger.none(configured + " .parse ranged, a held value",
-                () -> sink = JSON_ONLY.parse(LD_JSON_IN_BUFFER, FROM, TO, HELD, SENTINEL));
-        ledger.none(configured + " .parse StringBuilder, a held value",
-                () -> sink = JSON_ONLY.parse(LD_JSON_BUILDER, HELD, SENTINEL));
-        ledger.none("bound reader .read, a held value", () -> sink = HELD_READER.read(LD_JSON));
-        ledger.none("bound reader .read ranged, a held value",
-                () -> sink = HELD_READER.read(LD_JSON_IN_BUFFER, FROM, TO));
-        ledger.none("bound reader .read StringBuilder, a held value", () -> sink = HELD_READER.read(LD_JSON_BUILDER));
+        ledger.none(held + " .parse", () -> sink = HELD_JSON.parse(LD_JSON));
+        ledger.none(held + " .parse ranged", () -> sink = HELD_JSON.parse(LD_JSON_IN_BUFFER, FROM, TO));
+        ledger.none(held + " .parse StringBuilder", () -> sink = HELD_JSON.parse(LD_JSON_BUILDER));
+        ledger.exactly(held + " .tryParse", () -> sink = HELD_JSON.tryParse(LD_JSON), OPTIONAL);
 
-        ledger.none("MediaTypeParser.ANY.parse refused, a held sentinel",
-                () -> sink = MediaTypeParser.ANY.parse(REFUSED, HELD, SENTINEL));
-        ledger.none("MediaTypeParser.ANY.parse refused for its length, a held sentinel",
-                () -> sink = MediaTypeParser.ANY.parse(LONG, HELD, SENTINEL));
-        ledger.none(configured + " .parse refused, a held sentinel",
-                () -> sink = JSON_ONLY.parse(REFUSED, HELD, SENTINEL));
-        ledger.none("bound reader .read refused, a held sentinel", () -> sink = HELD_READER.read(REFUSED));
-        ledger.none("bound reader .read ranged refused, a held sentinel",
-                () -> sink = HELD_READER.read(REFUSED_IN_BUFFER, FROM, REFUSED_TO));
-        ledger.none("bound reader .read StringBuilder refused, a held sentinel",
-                () -> sink = HELD_READER.read(REFUSED_BUILDER));
+        ledger.none(any + " .parse refused", () -> sink = HELD_ANY.parse(REFUSED));
+        ledger.none(any + " .parse refused for its length", () -> sink = HELD_ANY.parse(LONG));
+        ledger.none(held + " .parse refused", () -> sink = HELD_JSON.parse(REFUSED));
+        ledger.none(held + " .parse ranged refused", () -> sink = HELD_JSON.parse(REFUSED_IN_BUFFER, FROM, REFUSED_TO));
+        ledger.none(held + " .parse StringBuilder refused", () -> sink = HELD_JSON.parse(REFUSED_BUILDER));
+        ledger.none(held + " .tryParse refused", () -> sink = HELD_JSON.tryParse(REFUSED));
 
-        ledger.none(configured + " .parse constraint refused, a held sentinel",
-                () -> sink = JSON_ONLY.parse(XML, HELD, SENTINEL));
-        ledger.none("bound reader .read constraint refused, a held sentinel", () -> sink = HELD_READER.read(XML));
-        ledger.none("bound reader .read ranged constraint refused, a held sentinel",
-                () -> sink = HELD_READER.read(XML_IN_BUFFER, FROM, XML_TO));
-        ledger.none("bound reader .read StringBuilder constraint refused, a held sentinel",
-                () -> sink = HELD_READER.read(XML_BUILDER));
-        ledger.exactly("MediaTypeParser.ANY.parse refused \"" + REPEATED + "\", a held sentinel",
-                () -> sink = MediaTypeParser.ANY.parse(REPEATED, HELD, SENTINEL), NAMES_READ_REPEATED);
+        ledger.none(held + " .parse constraint refused", () -> sink = HELD_JSON.parse(XML));
+        ledger.none(held + " .parse ranged constraint refused", () -> sink = HELD_JSON.parse(XML_IN_BUFFER, FROM, XML_TO));
+        ledger.none(held + " .parse StringBuilder constraint refused", () -> sink = HELD_JSON.parse(XML_BUILDER));
+        ledger.none(held + " .tryParse constraint refused", () -> sink = HELD_JSON.tryParse(XML));
+        ledger.exactly(any + " .parse refused \"" + REPEATED + "\"", () -> sink = HELD_ANY.parse(REPEATED),
+                NAMES_READ_REPEATED);
 
-        ledger.throwsExactly("MediaTypeParser.ANY.parse refused, throwing()", MediaTypeSyntaxException.class,
-                () -> sink = MediaTypeParser.ANY.parse(REFUSED, MediaType::of, throwing), SYNTAX_REFUSAL);
-        ledger.throwsExactly(configured + " .parse constraint refused, throwing()",
-                MediaTypeConstraintException.class, () -> sink = JSON_ONLY.parse(XML, MediaType::of, throwing),
-                CONSTRAINT_REFUSAL);
-        ledger.throwsExactly("bound reader .read refused, throwing()", MediaTypeSyntaxException.class,
-                () -> sink = THROWING_READER.read(REFUSED), SYNTAX_REFUSAL);
-        ledger.throwsExactly("bound reader .read constraint refused, throwing()", MediaTypeConstraintException.class,
-                () -> sink = THROWING_READER.read(XML), CONSTRAINT_REFUSAL);
+        ledger.throwsExactly(ofThrowing + " .parse refused", MediaTypeSyntaxException.class,
+                () -> sink = THROWING_JSON.parse(REFUSED), SYNTAX_REFUSAL);
+        ledger.throwsExactly(ofThrowing + " .parse constraint refused", MediaTypeConstraintException.class,
+                () -> sink = THROWING_JSON.parse(XML), CONSTRAINT_REFUSAL);
     }
 
     private static final String JSON_IN_BUFFER = "type=" + JSON + ";";
@@ -273,10 +252,10 @@ class MediaTypeParseAllocationTest {
     private static final String LATIN1 = "text/html;charset=iso-8859-1";
     private static final HeldMediaTypes BOUNDARY = HeldMediaTypes.holding(MediaType.parse(
             "multipart/form-data;boundary=AbC"));
-    private static final MediaTypeReader<MediaType> COMMON_READER = MediaTypeParser.ANY.reader(HeldMediaTypes.COMMON,
-            MediaTypeRefusal.throwing());
-    private static final MediaTypeReader<MediaType> COMMON_JSON_READER = JSON_ONLY.reader(HeldMediaTypes.COMMON,
-            MediaTypeRefusal.throwing());
+    private static final MediaTypeParser<MediaType> COMMON_ANY = MediaType.parser().reading(HeldMediaTypes.COMMON,
+            MediaTypeRefusal.throwing()).build();
+    private static final MediaTypeParser<MediaType> COMMON_JSON = JSON_ONLY_OPTIONS.reading(HeldMediaTypes.COMMON,
+            MediaTypeRefusal.throwing()).build();
 
     /** {@code text/html;charset=iso-8859-1}, from the substrings the parse takes and the name it holds. */
     private static MediaType latin1() {
@@ -292,7 +271,6 @@ class MediaTypeParseAllocationTest {
     @Test
     void heldMediaTypes() {
         AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Media type, held");
-        MediaTypeRefusal<MediaType> throwing = MediaTypeRefusal.throwing();
         HeldMediaTypes common = HeldMediaTypes.COMMON;
 
         ledger.none("COMMON.parse \"" + JSON + "\"", () -> sink = common.parse(JSON));
@@ -300,14 +278,12 @@ class MediaTypeParseAllocationTest {
         ledger.none("COMMON.parse \"" + HTML_SPELLED + "\"", () -> sink = common.parse(HTML_SPELLED));
         ledger.none("COMMON.parse ranged", () -> sink = common.parse(JSON_IN_BUFFER, FROM, JSON_TO));
         ledger.none("COMMON.parse StringBuilder", () -> sink = common.parse(JSON_BUILDER));
-        ledger.none("MediaTypeParser.ANY.parse, COMMON",
-                () -> sink = MediaTypeParser.ANY.parse(HTML_SPELLED, common, throwing));
-        ledger.none("MediaTypeParser.ANY.parse ranged, COMMON",
-                () -> sink = MediaTypeParser.ANY.parse(JSON_IN_BUFFER, FROM, JSON_TO, common, throwing));
-        ledger.none("ANY reader bound to COMMON .read", () -> sink = COMMON_READER.read(JSON));
-        ledger.none("ANY reader bound to COMMON .read StringBuilder", () -> sink = COMMON_READER.read(JSON_BUILDER));
-        ledger.none("no parameters, types(application), suffixes(json) reader bound to COMMON .read \"" + PROBLEM
-                + "\"", () -> sink = COMMON_JSON_READER.read(PROBLEM));
+        ledger.none("reading(COMMON, throwing()) .parse", () -> sink = COMMON_ANY.parse(HTML_SPELLED));
+        ledger.none("reading(COMMON, throwing()) .parse ranged",
+                () -> sink = COMMON_ANY.parse(JSON_IN_BUFFER, FROM, JSON_TO));
+        ledger.none("reading(COMMON, throwing()) .parse StringBuilder", () -> sink = COMMON_ANY.parse(JSON_BUILDER));
+        ledger.none("no parameters, types(application), suffixes(json), reading(COMMON, throwing()) .parse \""
+                + PROBLEM + "\"", () -> sink = COMMON_JSON.parse(PROBLEM));
         ledger.none("holding(multipart/form-data;boundary=AbC).parse",
                 () -> sink = BOUNDARY.parse("multipart/form-data; Boundary=\"AbC\""));
 
@@ -318,8 +294,8 @@ class MediaTypeParseAllocationTest {
                 () -> sink = common.parse(HAL_JSON_IN_BUFFER, FROM, HAL_JSON_IN_BUFFER.length() - 1), halJson);
         ledger.noneBeyond("COMMON.parse \"" + LATIN1 + "\", held by none", () -> sink = common.parse(LATIN1),
                 () -> sink = latin1());
-        ledger.noneBeyond("ANY reader bound to COMMON .read \"" + HAL_JSON + "\", held by none",
-                () -> sink = COMMON_READER.read(HAL_JSON), halJson);
+        ledger.noneBeyond("reading(COMMON, throwing()) .parse \"" + HAL_JSON + "\", held by none",
+                () -> sink = COMMON_ANY.parse(HAL_JSON), halJson);
         ledger.throwsExactly("COMMON.parse refused \"" + REFUSED + "\"", MediaTypeSyntaxException.class,
                 () -> sink = common.parse(REFUSED), SYNTAX_REFUSAL);
     }

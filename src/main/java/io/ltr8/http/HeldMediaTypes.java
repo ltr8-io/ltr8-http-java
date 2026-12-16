@@ -121,7 +121,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
         // A text that matches is ASCII, a code point a unit. A longer one is the parser's to judge by its code points.
         if (to - from > MediaTypeParser.DEFAULT_MAX_LENGTH) {
-            return MediaTypeParser.ANY.parse(text, from, to, MediaType::of, MediaTypeRefusal.throwing());
+            return MediaTypeParser.ANY.parse(text, from, to);
         }
         // The slash and the subtype's end are the parser's, so that a miss, which would miss again in of, goes to it
         // with MediaType::of.
@@ -144,7 +144,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
                 return held;
             }
         }
-        return MediaTypeParser.ANY.parse(text, from, to, MediaType::of, MediaTypeRefusal.throwing());
+        return MediaTypeParser.ANY.parse(text, from, to);
     }
 
     /**

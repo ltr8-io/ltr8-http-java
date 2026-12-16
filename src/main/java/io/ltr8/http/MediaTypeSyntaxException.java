@@ -4,7 +4,7 @@ import io.ltr8.unicode.units.CodePoints;
 
 /**
  * Thrown when text is not a {@link MediaType}, by {@link MediaType#parse}, and by
- * {@link MediaTypeRefusal#throwing()} in any parse given it. {@link #reason()} and {@link #index()} say what was
+ * {@link MediaTypeRefusal#throwing()} in any parser built with it. {@link #reason()} and {@link #index()} say what was
  * wrong and where, and are the same in every port of this library; {@link #detail()} and the message are for reading,
  * and may change. The exception holds nothing of the text, no character of it and nothing made from it, so that it is
  * safe to log: its message states the reason, the index and, where the reason is a length, that length. A caller who

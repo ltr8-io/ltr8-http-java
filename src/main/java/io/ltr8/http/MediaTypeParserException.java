@@ -18,11 +18,11 @@ package io.ltr8.http;
  *
  * A caller may catch {@link IllegalArgumentException} instead, which this extends. A new kind of refusal, a new
  * permitted subtype, is a change a caller sees: it breaks a switch with no {@code default}.
+ *
+ * <p>Refusals are not meant to be serialized; no serialized form is kept between versions.
  */
 public sealed abstract class MediaTypeParserException extends IllegalArgumentException
         permits MediaTypeSyntaxException, MediaTypeConstraintException {
-
-    private static final long serialVersionUID = 1L;
 
     MediaTypeParserException(String message) {
         super(message);

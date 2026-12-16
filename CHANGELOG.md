@@ -12,6 +12,8 @@ is this port's own.
   held to, as data where it was only in the message; -1 for a constraint judged on the media type. The figure is a
   bound, since a limit is a kind of refusal of its own (ltr8-io-standards `docs/limits.md`), and the parameter of
   `MediaTypeRefusal.length` that receives it is named `bound` too.
+- Changed (ltr8-io/ltr8-io-standards#77): no refusal declares a `serialVersionUID`. Refusals are not meant to be
+  serialized; no serialized form is kept between versions.
 
 **What breaks** (ltr8-io/ltr8-http#38): a parser's builder binds the value function and the refusal, and a parser
 takes them nowhere else. `MediaTypeParser<T>` is generic in what it returns; `MediaType.parser()` is a

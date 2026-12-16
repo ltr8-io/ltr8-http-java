@@ -19,8 +19,6 @@ import io.ltr8.unicode.units.CodePoints;
  */
 public final class MediaTypeSyntaxException extends MediaTypeParserException {
 
-    private static final long serialVersionUID = 1L;
-
     /**
      * What was wrong with the text, with the index each reports. A minor version may add a reason; a caller that
      * matches every reason keeps a default arm. A new kind of refusal, a subtype {@link MediaTypeParserException} permits,

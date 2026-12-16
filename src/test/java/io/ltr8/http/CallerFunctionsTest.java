@@ -280,10 +280,12 @@ class CallerFunctionsTest {
                 },
                 (t, from, to, constraint, limit) -> {
                     why.code = constraint;
+                    why.index = -1;
                     return Boolean.FALSE;
                 },
                 (t, from, to, constraint, slash, subtypeEnd) -> {
                     why.code = constraint;
+                    why.index = -1;
                     return Boolean.FALSE;
                 });
         MediaTypeValue<Boolean> valid = (t, from, to, slash, subtypeEnd) -> Boolean.TRUE;
@@ -300,9 +302,11 @@ class CallerFunctionsTest {
         assertSame(Boolean.FALSE, any.parse("text/html;charset"));
         assertEquals(Reason.PARAMETER_NAME + " 17", why.code + " " + why.index);
         assertSame(Boolean.FALSE, any.parse("x".repeat(1_025)));
-        assertSame(Constraint.MAX_LENGTH, why.code);
+        assertEquals(Constraint.MAX_LENGTH + " -1", why.code + " " + why.index);
+        assertSame(Boolean.FALSE, any.parse("<text/*>", 1, 7));
+        assertEquals(Reason.MEDIA_RANGE + " 6", why.code + " " + why.index);
         assertSame(Boolean.FALSE, jsonOnly.parse("<text/html>", 1, 10));
-        assertSame(Constraint.TYPES, why.code);
+        assertEquals(Constraint.TYPES + " -1", why.code + " " + why.index);
 
         for (String text : List.of("text/html", "text/*", "texthtml", "text/html;charset", "x".repeat(1_025))) {
             assertEquals(MediaTypeParser.ANY.isValid(text), any.parse(text), text);

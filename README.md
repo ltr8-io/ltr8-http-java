@@ -42,7 +42,8 @@ in its message, its accessors or a cause, of which it has none. Its message stat
 name's length is the reason, that length, as
 `at index 0, the text has a type of 128 characters, and a type is 1 to 127 (RFC 6838 §4.2)`. A caller who wants to
 show the text quotes it itself, with ltr8-unicode-units' `Quote.of`. An argument the caller gave, a type or suffix
-listed to a parser's builder, is the caller's own and is quoted in the message that refuses it.
+listed to a parser's builder, is the caller's own and is quoted in the message that refuses it. Refusals are not
+meant to be serialized; no serialized form is kept between versions.
 
 A text of more than 1,024 code points is refused for its length, unless the caller sets another bound:
 [below](#the-bound-on-a-texts-length).

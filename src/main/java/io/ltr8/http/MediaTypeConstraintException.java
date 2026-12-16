@@ -10,8 +10,6 @@ package io.ltr8.http;
  */
 public final class MediaTypeConstraintException extends MediaTypeParserException {
 
-    private static final long serialVersionUID = 1L;
-
     /**
      * The option that refused the text or the media type, in the order a parser judges them. A minor version may add
      * a constraint; a caller that matches every constraint keeps a default arm. A new kind of refusal, a subtype

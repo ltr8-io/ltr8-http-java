@@ -172,7 +172,8 @@ What a parser returns is the caller's type, so a parser can also validate and sa
 answers `Boolean.TRUE` where `isValid` answers true and `Boolean.FALSE` where it answers false, its refusal first
 keeping the reason and the index where the caller holds them, which `isValid` does not give. Its functions return
 instances held, so a valid text allocates nothing, whole or ranged: the table's row of a held value and a held
-sentinel ([below](#what-a-parse-allocates)). Every refusal writes the holder, so the parser is one thread's.
+sentinel ([below](#what-a-parse-allocates)). Every refusal writes both of the holder's fields, a constraint's
+index as -1 since it has none, so nothing is left from an earlier refusal, and the parser is one thread's.
 
 ```java
 final class Why { Enum<?> code; int index = -1; }   // a MediaTypeSyntaxException.Reason, or a Constraint
@@ -186,10 +187,12 @@ MediaTypeParser<Boolean> valid = MediaType.parser()
                 },
                 (t, from, to, constraint, limit) -> {
                     why.code = constraint;
+                    why.index = -1;
                     return Boolean.FALSE;
                 },
                 (t, from, to, constraint, slash, subtypeEnd) -> {
                     why.code = constraint;
+                    why.index = -1;
                     return Boolean.FALSE;
                 }))
         .build();

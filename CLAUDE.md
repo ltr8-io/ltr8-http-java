@@ -80,8 +80,9 @@ The skipped are the cases of octets that are no UTF-8, which no `CharSequence` h
 
 `MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
 depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves
-with what was inlined. It prints each figure the README states; a change that moves one changes the README with it,
-the size of a value too, which the test does not hold.
+with what was inlined. It prints each figure the README states and holds it as a ceiling, failing a call only for
+allocating more: a figure guards against a regression, and a JDK that allocates less has made none. A change that
+moves a figure changes the README with it, the size of a value too, which the test does not hold.
 
 The module is `io.ltr8.http`, exports the one package of that name and requires `io.ltr8.unicode.units`, not
 transitively.
@@ -233,7 +234,7 @@ Each is easy to break silently; the test that holds it is named.
   reasons and the five constraints, so that nothing is added unnoticed. The test does not read the hub's
   `docs/surface.md`: a change to a public name is a change to that page too.
 - **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
-  a refusal only what the README names**, each figure held exactly, so the size of a value itself is not held. They
+  a refusal only what the README names**, each figure held as a ceiling, so the size of a value itself is not held. They
   are of one object layout, which `parseAllocation` sets, since JDK 27's default differs, and a thrown refusal's of a
   stack made up to a fixed depth, since the runner's is not. A message is built without `String.format`, whose
   `Formatter` allocates differently on each JDK.

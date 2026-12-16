@@ -5,6 +5,12 @@ is this port's own.
 
 ## Unreleased
 
+- Added (ltr8-io/ltr8-http#42): `MediaTypeException`, a sealed base over `MediaTypeSyntaxException` and
+  `MediaTypeConstraintException`, which now extend it and through it `IllegalArgumentException`, so a caller catches
+  the one base and switches over its kinds with no `default`. A new kind is a change a caller sees.
+- Added (ltr8-io/ltr8-http#42): `MediaTypeConstraintException.limit()`, the `minLength` or `maxLength` a text was
+  held to, as data where it was only in the message; -1 for a constraint judged on the media type.
+
 **What breaks** (ltr8-io/ltr8-http#38): a parser's builder binds the value function and the refusal, and a parser
 takes them nowhere else. `MediaTypeParser<T>` is generic in what it returns; `MediaType.parser()` is a
 `MediaTypeParser.Builder<MediaType>`, and `reading(value, refusal)` makes it a `Builder<U>`. A caller that passed the

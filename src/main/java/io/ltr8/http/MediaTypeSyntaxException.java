@@ -17,13 +17,14 @@ import io.ltr8.unicode.units.CodePoints;
  * <p>An index counts UTF-16 units from the start of the sequence given, so where a range of it was read the index is
  * into the caller's own buffer.
  */
-public final class MediaTypeSyntaxException extends IllegalArgumentException {
+public final class MediaTypeSyntaxException extends MediaTypeException {
 
     private static final long serialVersionUID = 1L;
 
     /**
-     * What was wrong with the text, with the index each reports. A minor version may add a reason;
-     * a caller that matches every reason keeps a default arm.
+     * What was wrong with the text, with the index each reports. A minor version may add a reason; a caller that
+     * matches every reason keeps a default arm. A new kind of refusal, a subtype {@link MediaTypeException} permits,
+     * is a change a caller sees: it breaks a switch over the kinds with no {@code default}.
      */
     public enum Reason {
 

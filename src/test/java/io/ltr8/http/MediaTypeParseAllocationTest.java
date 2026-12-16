@@ -64,8 +64,8 @@ class MediaTypeParseAllocationTest {
 
     /** A thrown refusal, the figures the README states. */
     private static final long SYNTAX_REFUSAL = 2_920;
-    private static final long CONSTRAINT_REFUSAL = 2_912;
-    private static final long LENGTH_REFUSAL = 2_888;
+    private static final long CONSTRAINT_REFUSAL = 2_920;
+    private static final long LENGTH_REFUSAL = 2_896;
     /** What a call allocates beyond its value, or refusing without throwing, the figures the README states. */
     private static final long OPTIONAL = 16;
     private static final long FOLDED = 144;
@@ -87,7 +87,7 @@ class MediaTypeParseAllocationTest {
 
         @Override
         public MediaType length(CharSequence text, int from, int to, MediaTypeConstraintException.Constraint constraint,
-                int limit) {
+                int bound) {
             return LD_JSON_HELD;
         }
 

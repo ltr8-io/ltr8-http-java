@@ -263,7 +263,7 @@ public final class MediaTypeParser<T> {
         }
 
         @Override
-        public T length(CharSequence text, int from, int to, Constraint constraint, int limit) {
+        public T length(CharSequence text, int from, int to, Constraint constraint, int bound) {
             return answer;
         }
 

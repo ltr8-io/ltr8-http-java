@@ -46,7 +46,7 @@ class PublicSurfaceTest {
         }
         assertEquals(Set.of("MediaType", "MediaTypeSyntaxException", "MediaTypeSyntaxException$Reason",
                 "MediaTypeParser", "MediaTypeParser$Builder", "MediaTypeConstraintException",
-                "MediaTypeConstraintException$Constraint", "MediaTypeValue", "MediaTypeRefusal",
+                "MediaTypeConstraintException$Constraint", "MediaTypeParserException", "MediaTypeValue", "MediaTypeRefusal",
                 "MediaTypeRefusal$SyntaxFunction", "MediaTypeRefusal$LengthFunction",
                 "MediaTypeRefusal$ConstraintFunction", "HeldMediaTypes"), exported);
     }
@@ -118,7 +118,8 @@ class PublicSurfaceTest {
     @Test
     void nothingIsMadeOutsideThePackage() {
         for (Class<?> type : List.of(MediaType.class, MediaTypeParser.class, MediaTypeParser.Builder.class,
-                MediaTypeSyntaxException.class, MediaTypeConstraintException.class, HeldMediaTypes.class)) {
+                MediaTypeSyntaxException.class, MediaTypeConstraintException.class, MediaTypeParserException.class,
+                HeldMediaTypes.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);
@@ -147,13 +148,23 @@ class PublicSurfaceTest {
         assertEquals(Set.of("reason()", "index()", "detail()",
                 "detail(CharSequence,int,int,Reason,int)"),
                 publicMembers(MediaTypeSyntaxException.class));
-        assertEquals(IllegalArgumentException.class, MediaTypeSyntaxException.class.getSuperclass());
+        assertEquals(MediaTypeParserException.class, MediaTypeSyntaxException.class.getSuperclass());
     }
 
     @Test
     void theConstraintExceptionHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("constraint()"), publicMembers(MediaTypeConstraintException.class));
-        assertEquals(IllegalArgumentException.class, MediaTypeConstraintException.class.getSuperclass());
+        assertEquals(Set.of("constraint()", "bound()"), publicMembers(MediaTypeConstraintException.class));
+        assertEquals(MediaTypeParserException.class, MediaTypeConstraintException.class.getSuperclass());
+    }
+
+    @Test
+    void theBaseIsSealedOverTheTwoKindsAndHasNoMemberOfItsOwn() {
+        assertTrue(MediaTypeParserException.class.isSealed());
+        assertTrue(Modifier.isAbstract(MediaTypeParserException.class.getModifiers()));
+        assertEquals(IllegalArgumentException.class, MediaTypeParserException.class.getSuperclass());
+        assertEquals(Set.of(MediaTypeSyntaxException.class, MediaTypeConstraintException.class),
+                Set.of(MediaTypeParserException.class.getPermittedSubclasses()));
+        assertEquals(Set.of(), publicMembers(MediaTypeParserException.class));
     }
 
     @Test

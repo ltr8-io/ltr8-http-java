@@ -21,8 +21,8 @@ final class ThrowingRefusal implements MediaTypeRefusal<Object> {
     }
 
     @Override
-    public Object length(CharSequence text, int from, int to, Constraint constraint, int limit) {
-        throw new MediaTypeConstraintException(constraint, limit);
+    public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        throw new MediaTypeConstraintException(constraint, bound);
     }
 
     @Override

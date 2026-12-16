@@ -31,7 +31,7 @@ import java.util.TreeMap;
  * whitespace.
  *
  * <p>{@link #parse}, {@link #tryParse} and {@link #isValid} are {@link MediaTypeParser#ANY}'s, and hold a text to 1,024
- * code points, a limit the RFCs do not give. {@link #parser()} builds a {@link MediaTypeParser}, which may hold it to
+ * code points, a bound the RFCs do not give. {@link #parser()} builds a {@link MediaTypeParser}, which may hold it to
  * another, may also refuse a media type its options do not admit, and is built with the caller's functions for what a
  * parse builds. A value is written whatever the length of its text.
  *
@@ -65,7 +65,7 @@ public final class MediaType {
     }
 
     /**
-     * The media type {@code text} spells, in 1,024 code points or fewer: {@link #parser()} sets another limit.
+     * The media type {@code text} spells, in 1,024 code points or fewer: {@link #parser()} sets another bound.
      *
      * @throws MediaTypeConstraintException if the text is longer than that, whether or not it is a media type
      * @throws MediaTypeSyntaxException if it is not a media type

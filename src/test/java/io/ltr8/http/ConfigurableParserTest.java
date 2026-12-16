@@ -3,6 +3,7 @@ package io.ltr8.http;
 import io.ltr8.http.MediaTypeConstraintException.Constraint;
 import io.ltr8.unicode.units.Quote;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -135,6 +136,23 @@ class ConfigurableParserTest {
                 assertThrows(MediaTypeConstraintException.class, () -> ALL.parse("text/plain; A=b")).getMessage());
         assertEquals("the media type has a type that is not admitted",
                 assertThrows(MediaTypeConstraintException.class, () -> ALL.parse("Text/Plain")).getMessage());
+    }
+
+    @Test
+    void aLengthRefusalCarriesItsBoundAndAConstraintOnTheMediaTypeNone() {
+        assertEquals(Constraint.MAX_LENGTH + " 5", constraintAndBound(() -> MediaType.parser().maxLength(5).build()
+                .parse("text/html")));
+        assertEquals(Constraint.MAX_LENGTH + " 1024", constraintAndBound(() -> MediaType.parse("a/" + "b".repeat(1_023))));
+        assertEquals(Constraint.MIN_LENGTH + " 100", constraintAndBound(() -> MediaType.parser().minLength(100).build()
+                .parse("text/html")));
+        assertEquals(Constraint.ALLOW_PARAMETERS + " -1", constraintAndBound(() -> ALL.parse("text/plain; A=b")));
+        assertEquals(Constraint.TYPES + " -1", constraintAndBound(() -> ALL.parse("Text/Plain")));
+        assertEquals(Constraint.SUFFIXES + " -1", constraintAndBound(() -> ALL.parse("Application/LD+YAML")));
+    }
+
+    private static String constraintAndBound(Executable parse) {
+        MediaTypeConstraintException e = assertThrows(MediaTypeConstraintException.class, parse);
+        return e.constraint() + " " + e.bound();
     }
 
     @Test

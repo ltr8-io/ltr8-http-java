@@ -2,6 +2,7 @@ package io.ltr8.http;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -47,10 +48,10 @@ class RefusalHoldsNothingOfTheTextTest {
                 for (String said : said(refused)) {
                     assertHoldsNoPiece(text, said);
                 }
-                if (refused instanceof MediaTypeSyntaxException syntax) {
-                    reasons.add(syntax.reason());
-                } else if (refused instanceof MediaTypeConstraintException constraint) {
-                    constraints.add(constraint.constraint());
+                // No default: this compiles only while the base permits exactly these two kinds, as a caller's would.
+                switch (assertInstanceOf(MediaTypeParserException.class, refused, refused::getMessage)) {
+                    case MediaTypeSyntaxException syntax -> reasons.add(syntax.reason());
+                    case MediaTypeConstraintException constraint -> constraints.add(constraint.constraint());
                 }
                 refusals++;
             }
@@ -77,11 +78,15 @@ class RefusalHoldsNothingOfTheTextTest {
                         .getMessage());
     }
 
-    /** The fields an exception keeps are the reason, the index, the detail and the constraint, none of the text. */
+    /**
+     * The fields an exception keeps are the reason, the index, the detail, the constraint and the option's bound, none of
+     * the text.
+     */
     @Test
     void anExceptionKeepsNoFieldOfTheText() {
         assertEquals(Set.of("Reason reason", "int index", "String detail"), fields(MediaTypeSyntaxException.class));
-        assertEquals(Set.of("Constraint constraint"), fields(MediaTypeConstraintException.class));
+        assertEquals(Set.of("Constraint constraint", "int bound"), fields(MediaTypeConstraintException.class));
+        assertEquals(Set.of(), fields(MediaTypeParserException.class));
     }
 
     @Test

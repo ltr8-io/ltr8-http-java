@@ -11,7 +11,7 @@ It is the Java port of the ltr8-http project, one library in several languages, 
 https://ltr8.io.
 
 It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parameters, such as
-`text/html;charset=utf-8`. Nothing is released yet.
+`text/html;charset=utf-8`.
 
 ## Requirements
 
@@ -20,7 +20,20 @@ It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parame
   (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's and a name's code points and
   quotes an argument the caller gave, and none outside the ltr8 libraries.
 
-The coordinates are `io.ltr8:ltr8-http`, and the module is `io.ltr8.http`, exporting the package `io.ltr8.http`.
+The module is `io.ltr8.http`, exporting the package `io.ltr8.http`.
+The coordinates are `io.ltr8:ltr8-http:1.0.0`, on Maven Central:
+
+```kotlin
+implementation("io.ltr8:ltr8-http:1.0.0")
+```
+
+```xml
+<dependency>
+    <groupId>io.ltr8</groupId>
+    <artifactId>ltr8-http</artifactId>
+    <version>1.0.0</version>
+</dependency>
+```
 
 ## What it reads, and what it refuses
 

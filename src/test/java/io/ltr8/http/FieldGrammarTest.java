@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import io.ltr8.http.FieldSyntaxException.Reason;
+import io.ltr8.vectors.HubSuite;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
 import java.nio.CharBuffer;
@@ -278,6 +280,44 @@ class FieldGrammarTest {
         FieldSyntaxException e = assertThrows(FieldSyntaxException.class,
                 () -> FieldGrammar.tokenOrQuotedString("ab" + PAIR));
         assertEquals(Reason.QUOTED_CHARACTER + " 2", e.reason() + " " + e.index());
+    }
+
+    /**
+     * The writer's refusal names the first character no quoted string can hold, at every place it can stand: alone,
+     * first, last, after a token, after what is escaped and after whitespace, before another such character and
+     * before a character the writer takes. The hub's cases hold a writer's reason alone, so its index is held here.
+     */
+    @Test
+    void aValueRefusedForWritingIsRefusedAtItsFirstUnwritableCharacter() {
+        List<String> before = List.of("", "a", "ab", "a b", "a\"", "\\", "\t", "x\ty");
+        List<String> after = List.of("", "y", "\u0001", "\u00e9", PAIR, "\"");
+        List<String> refused = new ArrayList<>();
+        for (int c = 0; c <= 0x100; c++) {
+            if (c != '\t' && (c < 0x20 || c > 0x7E)) {
+                refused.add(String.valueOf((char) c));
+            }
+        }
+        for (char c : new char[] {0x7FF, 0x800, 0xD7FF, 0xD800, 0xDBFF, 0xDC00, 0xDFFF, 0xE000, 0xFEFF, 0xFFFF}) {
+            refused.add(String.valueOf(c));
+        }
+        refused.add(PAIR);
+        refused.add("\uDFFF\uD800");
+        for (String c : refused) {
+            for (String b : before) {
+                for (String a : after) {
+                    String value = b + c + a;
+                    for (CharSequence given : List.<CharSequence>of(value, new StringBuilder(value),
+                            CharBuffer.wrap(value))) {
+                        FieldSyntaxException e = assertThrows(FieldSyntaxException.class,
+                                () -> FieldGrammar.tokenOrQuotedString(given));
+                        if (e.reason() != Reason.QUOTED_CHARACTER || e.index() != b.length()) {
+                            fail(e.reason() + " at " + e.index() + " of " + HubSuite.show(value) + ", expected "
+                                    + Reason.QUOTED_CHARACTER + " at " + b.length());
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test

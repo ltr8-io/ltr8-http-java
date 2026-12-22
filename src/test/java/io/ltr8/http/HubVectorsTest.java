@@ -19,18 +19,16 @@ import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * The hub's conformance suite ({@code .suite/cases/}), every case judged through each entry point of
+ * The hub's conformance suite ({@code .suite/cases/}), every case of a media type judged through each entry point of
  * {@link MediaType} and {@link MediaTypeParser}: whole and over a range, through a parser built without functions and
  * with the caller's, with a refusal that throws and one that answers, and the value read held to the case field by
- * field and by its canonical text.
+ * field and by its canonical text. A case of the field grammar is judged by {@link FieldGrammarVectors}.
  */
 class HubVectorsTest {
 
     private static final Set<String> OPTIONS = Set.of("min_length", "max_length", "allow_parameters", "types",
             "suffixes");
-    private static final Map<String, Format> FORMATS = Map.of(
-            "media-type", new Format(OPTIONS, reasons(), OPTIONS, Set.of("max_length")),
-            "restricted-name", Format.whether(Set.of()));
+    private static final Map<String, Format> FORMATS = formats();
 
     /** Reads a canonical text again, whatever the length the case read it under. */
     private static final MediaTypeParser<MediaType> WIDEST = MediaType.parser().maxLength(8_192).build();
@@ -38,6 +36,14 @@ class HubVectorsTest {
     // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
     private static final String BEFORE = "a/b;";
     private static final String AFTER = ";x";
+
+    /** The media type's two formats and the field grammar's eleven: a format the suite holds beyond them fails. */
+    private static Map<String, Format> formats() {
+        Map<String, Format> formats = new LinkedHashMap<>(FieldGrammarVectors.FORMATS);
+        formats.put("media-type", new Format(OPTIONS, reasons(), OPTIONS, Set.of("max_length")));
+        formats.put("restricted-name", Format.whether(Set.of()));
+        return Map.copyOf(formats);
+    }
 
     private static Map<String, Boolean> reasons() {
         Map<String, Boolean> indexed = new LinkedHashMap<>();
@@ -51,7 +57,7 @@ class HubVectorsTest {
     private static final Set<String> LACKS = Set.of("octets");
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and those skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(2849, Map.of("octets", 310));
+    private static final Counts COUNTS = new Counts(8644, Map.of("octets", 471));
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
@@ -59,7 +65,11 @@ class HubVectorsTest {
     }
 
     private static List<String> judge(Case c) {
-        return c.format().equals("restricted-name") ? name(c) : mediaType(c);
+        return switch (c.format()) {
+            case "restricted-name" -> name(c);
+            case "media-type" -> mediaType(c);
+            default -> FieldGrammarVectors.judge(c);
+        };
     }
 
     private static List<String> name(Case c) {

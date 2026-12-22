@@ -223,7 +223,7 @@ public final class MediaType {
 
     /** Where the subtype beginning at {@code i} ends: the first {@code ;}, space or tab, or {@code to}. */
     static int subtypeEnd(CharSequence text, int i, int to) {
-        while (i < to && charAt(text, i) != ';' && charAt(text, i) != ' ' && charAt(text, i) != '\t') {
+        while (i < to && charAt(text, i) != ';' && !FieldGrammar.isOwsChar(charAt(text, i))) {
             i++;
         }
         return i;
@@ -233,7 +233,7 @@ public final class MediaType {
     static boolean hasParameters(CharSequence text, int i, int to) {
         for (; i < to; i++) {
             char c = charAt(text, i);
-            if (c != ';' && c != ' ' && c != '\t') {
+            if (c != ';' && !FieldGrammar.isOwsChar(c)) {
                 return true;
             }
         }
@@ -351,11 +351,9 @@ public final class MediaType {
         return isAlphaNum(c) || "!#$&-^_.+".indexOf(c) >= 0;
     }
 
+    /** Where the {@code OWS} beginning at {@code i} ends: {@link FieldGrammar#owsEnd}, unchecked. */
     static int skipWhitespace(CharSequence text, int i, int to) {
-        while (i < to && (charAt(text, i) == ' ' || charAt(text, i) == '\t')) {
-            i++;
-        }
-        return i;
+        return FieldGrammar.scanOws(text, i, to);
     }
 
     private static boolean isAlphaNum(char c) {

@@ -18,7 +18,15 @@ import java.util.Optional;
  *       character after the {@code \}.</li>
  *   <li>A field value is visible ASCII characters, with spaces and tabs between them and none at either end
  *       (section 5.5). It may be empty.</li>
+ *   <li>The whitespace of a field, section 5.6.3's {@code OWS}, {@code RWS} and {@code BWS}, is spaces and tabs and
+ *       nothing else.</li>
  * </ul>
+ *
+ * <p><b>Not RFC 9651's.</b> A structured field (RFC 9651) has a Token and a String of its own, and neither is this
+ * grammar's. Its Token must begin with a letter or {@code *}, where a {@code token} may begin with any {@code tchar},
+ * and may hold {@code :} and {@code /}, which a {@code token} may not. Its String admits no tab, where a
+ * {@code quoted-string} does, and its {@code \} escapes {@code "} and {@code \} alone, where a {@code quoted-pair}
+ * escapes a tab, a space or any visible character. So no question here reads a structured field.
  *
  * <p><b>Nothing beyond US-ASCII.</b> RFC 9110's grammar admits {@code obs-text}, the octets 0x80 to 0xFF, in a field
  * value, in a quoted string and after a {@code \}. This library reads text, a {@code CharSequence}, and cannot tell a
@@ -57,7 +65,9 @@ public final class FieldGrammar {
     }
 
     /**
-     * Whether {@code text} is RFC 9110 section 5.6.2's {@code token}: one or more {@code tchar}.
+     * Whether {@code text} is RFC 9110 section 5.6.2's {@code token}: one or more {@code tchar}. It is not RFC 9651's
+     * Token, which must begin with a letter or {@code *} and may hold {@code :} and {@code /}, so it does not judge a
+     * structured field's.
      *
      * @throws NullPointerException if {@code text} is null
      */
@@ -103,6 +113,40 @@ public final class FieldGrammar {
     }
 
     /**
+     * Whether {@code c}, a character or a code point, is the whitespace of a field: a space or a tab, and nothing
+     * else, the characters of RFC 9110 section 5.6.3's {@code OWS}, {@code RWS} and {@code BWS}. It is not
+     * {@link Character#isWhitespace}, which takes a line feed and more.
+     */
+    public static boolean isOwsChar(int c) {
+        return c == ' ' || c == '\t';
+    }
+
+    /**
+     * Where the run of spaces and tabs that begins at {@code from} ends, no later than {@code to}: the step past
+     * {@code OWS}. {@code from} where the character there is neither, {@code to} where every one is.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public static int owsEnd(CharSequence text, int from, int to) {
+        Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
+        return scanOws(text, from, to);
+    }
+
+    /**
+     * Where the run of spaces and tabs that ends at {@code end} begins, no earlier than {@code from}: {@code end} where
+     * the character before it is neither. A reader of a list trims an element's end this way, the {@code OWS} before
+     * a {@code ,}.
+     *
+     * @throws IndexOutOfBoundsException if {@code [from, end)} is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public static int owsStart(CharSequence text, int from, int end) {
+        Objects.checkFromToIndex(from, end, Objects.requireNonNull(text, "text").length());
+        return scanOwsBack(text, from, end);
+    }
+
+    /**
      * Whether {@code text} is a field name, RFC 9110 section 5.1's {@code token}. Field names compare without ASCII
      * case, which this does not judge.
      *
@@ -124,7 +168,9 @@ public final class FieldGrammar {
 
     /**
      * The value the {@code quoted-string} {@code text} quotes: the characters between its quotes, each
-     * {@code quoted-pair} read as the character after its {@code \}. {@code "a\"b"} quotes {@code a"b}.
+     * {@code quoted-pair} read as the character after its {@code \}. {@code "a\"b"} quotes {@code a"b}. It is not
+     * RFC 9651's String, which admits no tab and escapes only {@code "} and {@code \}, so it does not read a
+     * structured field's.
      *
      * @throws FieldSyntaxException if the text is not a quoted string, with the first fault from the left
      * @throws NullPointerException if {@code text} is null
@@ -296,6 +342,22 @@ public final class FieldGrammar {
         return end;
     }
 
+    /** Where the run of spaces and tabs beginning at {@code i} ends; the range is the caller's to have judged. */
+    static int scanOws(CharSequence text, int i, int to) {
+        while (i < to && isOwsChar(MediaType.charAt(text, i))) {
+            i++;
+        }
+        return i;
+    }
+
+    /** Where the run of spaces and tabs ending at {@code end} begins, no earlier than {@code from}. */
+    static int scanOwsBack(CharSequence text, int from, int end) {
+        while (end > from && isOwsChar(MediaType.charAt(text, end - 1))) {
+            end--;
+        }
+        return end;
+    }
+
     /** RFC 9110 section 5.6.4's {@code qdtext}: a character a quoted string holds unescaped. */
     static boolean isQdtext(char c) {
         return c == '\t' || c == ' ' || c == 0x21 || (c >= 0x23 && c <= 0x5B) || (c >= 0x5D && c <= 0x7E)
@@ -400,13 +462,13 @@ public final class FieldGrammar {
      * whitespace that begins it, then each character, then whitespace that ends it.
      */
     private static long fieldValue(CharSequence text, int from, int to) {
-        if (from < to && isWhitespace(MediaType.charAt(text, from))) {
+        if (from < to && isOwsChar(MediaType.charAt(text, from))) {
             return refused(Reason.LEADING_WHITESPACE, from);
         }
         int end = from;
         for (int i = from; i < to; i++) {
             char c = MediaType.charAt(text, i);
-            if (isWhitespace(c)) {
+            if (isOwsChar(c)) {
                 continue;
             }
             if (!(c >= 0x21 && c <= 0x7E || isObsText(c))) {
@@ -416,10 +478,6 @@ public final class FieldGrammar {
             end = i + 1;
         }
         return end < to ? refused(Reason.TRAILING_WHITESPACE, end) : PASSED;
-    }
-
-    private static boolean isWhitespace(char c) {
-        return c == ' ' || c == '\t';
     }
 
     private static long refused(Reason reason, int index) {

@@ -331,6 +331,9 @@ class MediaTypeParseAllocationTest {
         ledger.none("FieldGrammar.isTchar", () -> sink = FieldGrammar.isTchar('~'));
         ledger.none("FieldGrammar.tokenEnd", () -> sink = FieldGrammar.tokenEnd(HTML, 10, HTML.length()));
         ledger.none("FieldGrammar.tokenStart", () -> sink = FieldGrammar.tokenStart(HTML, 0, 17));
+        ledger.none("FieldGrammar.isOwsChar", () -> sink = FieldGrammar.isOwsChar('\t'));
+        ledger.none("FieldGrammar.owsEnd", () -> sink = FieldGrammar.owsEnd(HTML_SPELLED, 10, HTML_SPELLED.length()));
+        ledger.none("FieldGrammar.owsStart", () -> sink = FieldGrammar.owsStart(HTML_SPELLED, 0, 11));
         ledger.none("FieldGrammar.isQuotedString", () -> sink = FieldGrammar.isQuotedString(QUOTED));
         ledger.none("FieldGrammar.isQuotedString ranged",
                 () -> sink = FieldGrammar.isQuotedString(QUOTED_IN_BUFFER, 8, 8 + QUOTED.length()));

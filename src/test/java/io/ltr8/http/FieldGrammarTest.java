@@ -159,6 +159,43 @@ class FieldGrammarTest {
         assertEquals(0, FieldGrammar.tokenEnd("", 0, 0));
     }
 
+    /** A field's whitespace is a space and a tab, and no other character {@link Character#isWhitespace} takes. */
+    @Test
+    void aFieldsWhitespaceIsASpaceAndATab() {
+        StringBuilder found = new StringBuilder();
+        for (int c = -1; c <= Character.MAX_CODE_POINT; c++) {
+            if (FieldGrammar.isOwsChar(c)) {
+                found.appendCodePoint(c);
+            }
+        }
+        assertEquals("\t ", found.toString());
+        for (char c : new char[] {'\n', '\r', '\u000b', '\f', '\u00a0', '\u2028', '\u3000'}) {
+            assertFalse(FieldGrammar.isOwsChar(c), () -> "U+" + Integer.toHexString(c));
+        }
+    }
+
+    @Test
+    void aRunOfWhitespaceIsSteppedPastEachWay() {
+        String text = "a, \t b \t,";
+        assertEquals(5, FieldGrammar.owsEnd(text, 2, text.length()));
+        assertEquals(2, FieldGrammar.owsEnd(text, 2, 2));
+        assertEquals(4, FieldGrammar.owsEnd(text, 2, 4));
+        assertEquals(1, FieldGrammar.owsEnd(text, 1, text.length()));
+        assertEquals(6, FieldGrammar.owsStart(text, 0, 8));
+        assertEquals(7, FieldGrammar.owsStart(text, 7, 8));
+        assertEquals(2, FieldGrammar.owsStart(text, 0, 5));
+        assertEquals(9, FieldGrammar.owsStart(text, 0, 9));
+        assertEquals(0, FieldGrammar.owsStart(" \t", 0, 2));
+        assertEquals(2, FieldGrammar.owsEnd(new StringBuilder(" \t"), 0, 2));
+        assertEquals(2, FieldGrammar.owsEnd(CharBuffer.wrap("x \n"), 1, 3));
+        // The media type steps past the whitespace about its separators by the same scan.
+        for (String about : List.of("", " ", "\t", " \t ", "\n", " \r")) {
+            String spaced = "a" + about + ";";
+            assertEquals(FieldGrammar.owsEnd(spaced, 1, spaced.length()),
+                    MediaType.skipWhitespace(spaced, 1, spaced.length()), about);
+        }
+    }
+
     @Test
     void eachQuotedRefusalHasItsReasonAndIndex() {
         assertEquals(EnumSet.range(Reason.NO_OPENING_QUOTE, Reason.AFTER_CLOSING_QUOTE), QUOTED_REFUSED.stream()
@@ -297,7 +334,8 @@ class FieldGrammarTest {
                 () -> FieldGrammar.isFieldName("ab", 0, 3), () -> FieldGrammar.parseQuotedString("\"\"", 0, 3),
                 () -> FieldGrammar.tryParseQuotedString("\"\"", 0, 3), () -> FieldGrammar.isQuotedString("ab", 3, 3),
                 () -> FieldGrammar.parseFieldValue("ab", 0, 3), () -> FieldGrammar.tryParseFieldValue("ab", 0, 3),
-                () -> FieldGrammar.isFieldValue("ab", -1, 2));
+                () -> FieldGrammar.isFieldValue("ab", -1, 2), () -> FieldGrammar.owsEnd("ab", 0, 3),
+                () -> FieldGrammar.owsStart("ab", 2, 1));
         for (Executable call : misuse) {
             assertThrows(IndexOutOfBoundsException.class, call);
         }
@@ -306,7 +344,8 @@ class FieldGrammarTest {
                 () -> FieldGrammar.isFieldName(null), () -> FieldGrammar.parseQuotedString(null),
                 () -> FieldGrammar.tryParseQuotedString(null), () -> FieldGrammar.isQuotedString(null),
                 () -> FieldGrammar.tokenOrQuotedString(null), () -> FieldGrammar.parseFieldValue(null),
-                () -> FieldGrammar.tryParseFieldValue(null), () -> FieldGrammar.isFieldValue(null));
+                () -> FieldGrammar.tryParseFieldValue(null), () -> FieldGrammar.isFieldValue(null),
+                () -> FieldGrammar.owsEnd(null, 0, 0), () -> FieldGrammar.owsStart(null, 0, 0));
         for (Executable call : nulls) {
             assertThrows(NullPointerException.class, call);
         }

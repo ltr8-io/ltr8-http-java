@@ -126,7 +126,8 @@ class PublicSurfaceTest {
                 "isQuotedString(CharSequence,int,int)", "tokenOrQuotedString(CharSequence)",
                 "parseFieldValue(CharSequence)", "parseFieldValue(CharSequence,int,int)",
                 "tryParseFieldValue(CharSequence)", "tryParseFieldValue(CharSequence,int,int)",
-                "isFieldValue(CharSequence)", "isFieldValue(CharSequence,int,int)"),
+                "isFieldValue(CharSequence)", "isFieldValue(CharSequence,int,int)", "isOwsChar(int)",
+                "owsEnd(CharSequence,int,int)", "owsStart(CharSequence,int,int)"),
                 publicMembers(FieldGrammar.class));
         for (Method method : FieldGrammar.class.getMethods()) {
             assertTrue(method.getDeclaringClass() != FieldGrammar.class || Modifier.isStatic(method.getModifiers()),

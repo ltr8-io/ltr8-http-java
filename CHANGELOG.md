@@ -6,10 +6,11 @@ is this port's own.
 ## Unreleased
 
 - `FieldGrammar`: RFC 9110 section 5's grammar of a field, as questions. `isTchar`, `isToken`, `tokenEnd` and
-  `tokenStart` of a token; `isFieldName`; `parseQuotedString`, `tryParseQuotedString` and `isQuotedString` of a
-  quoted string, and `tokenOrQuotedString`, which writes a value as a token or quoted; `parseFieldValue`,
-  `tryParseFieldValue` and `isFieldValue` of a field value, which is new. Each takes a whole text or a range of one.
-  Nothing beyond US-ASCII is read, `obs-text` among it, as in a media type.
+  `tokenStart` of a token; `isOwsChar`, `owsEnd` and `owsStart` of a field's whitespace, a space and a tab;
+  `isFieldName`; `parseQuotedString`, `tryParseQuotedString` and `isQuotedString` of a quoted string, and
+  `tokenOrQuotedString`, which writes a value as a token or quoted; `parseFieldValue`, `tryParseFieldValue` and
+  `isFieldValue` of a field value, which is new. Each takes a whole text or a range of one. Nothing beyond US-ASCII
+  is read, `obs-text` among it, as in a media type. A token and a quoted string are not RFC 9651's Token and String.
 - `FieldSyntaxException`: the field grammar's refusal, an `IllegalArgumentException` with a `reason()` of ten and
   an `index()`, holding nothing of the text. It is not a `MediaTypeParserException`.
 - A media type reads and writes its parameters by `FieldGrammar`'s rules, through the same code. No answer changes.

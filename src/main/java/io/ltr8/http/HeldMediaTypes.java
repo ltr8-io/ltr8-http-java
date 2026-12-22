@@ -130,7 +130,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
         int subtypeEnd = from;
         for (; subtypeEnd < to; subtypeEnd++) {
             char c = MediaType.charAt(text, subtypeEnd);
-            if (c == ';' || c == ' ' || c == '\t') {
+            if (c == ';' || FieldGrammar.isOwsChar(c)) {
                 break;
             }
             if (c == '/' && slash < 0) {

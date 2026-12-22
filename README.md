@@ -251,6 +251,10 @@ sequence given.
   **token** one or more of them: `isTchar(c)`, `isToken(text)`, and `tokenEnd(text, from, to)` and
   `tokenStart(text, from, end)`, where a run of them ends and begins. **A field name** is a token
   (section 5.1): `isFieldName(text)`.
+- **A field's whitespace**, section 5.6.3's `OWS`, `RWS` and `BWS`, is a space and a tab and nothing else,
+  and not what `Character.isWhitespace` takes: `isOwsChar(c)`, and `owsEnd(text, from, to)` and
+  `owsStart(text, from, end)`, where a run of them ends and begins, the step past the whitespace about a
+  list's `,` or a parameter's `;`.
 - **A quoted string** is `"`, characters and `quoted-pair`s, and `"` (section 5.6.4): a character in it
   is a tab, a space or visible ASCII but `"` and `\`, and a `quoted-pair` is `\` and a tab, a space or
   visible ASCII, standing for the character after the `\`. `parseQuotedString`, `tryParseQuotedString`
@@ -260,6 +264,10 @@ sequence given.
 - **A field value** is visible ASCII, with spaces and tabs between and none at either end (section 5.5);
   it may be empty. `parseFieldValue`, `tryParseFieldValue` and `isFieldValue` read one, the first two to
   the text as a `String`.
+
+RFC 9651's structured fields have a Token and a String of their own, and neither is this grammar's: its
+Token begins with a letter or `*` and may hold `:` and `/`, and its String admits no tab and escapes only
+`"` and `\`. No question here reads a structured field.
 
 Nothing beyond US-ASCII is read, in a quoted string or a field value, as the media type reads none.
 RFC 9110 admits `obs-text`, the octets 0x80 to 0xFF, in both. A `CharSequence` is text, and a reader of
@@ -295,6 +303,7 @@ FieldGrammar.parseQuotedString("\"a \\\"b\\\"\"");                       // a "b
 FieldGrammar.tokenOrQuotedString("utf-8");                               // utf-8
 FieldGrammar.tokenOrQuotedString("a b");                                 // "a b"
 FieldGrammar.isFieldValue("max-age=0, no-cache");                        // true
+FieldGrammar.owsEnd("a, \tb", 2, 5);                                     // 4, where b begins
 FieldGrammar.parseFieldValue("a\r\nb");                                  // FieldSyntaxException: CR_LF_OR_NUL at 1
 FieldGrammar.parseFieldValue(line, colon + 2, line.length() - 2);        // a range of a larger text
 ```
@@ -408,7 +417,7 @@ A text refused for its length, past 1,024 code points, allocates nothing but whe
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `isTchar`, `isToken`, `isFieldName`, `tokenEnd`, `tokenStart`, `isQuotedString`, `isFieldValue` | `boolean`, `int` | 0 | | 0 |
+| `isTchar`, `isToken`, `isFieldName`, `tokenEnd`, `tokenStart`, `isOwsChar`, `owsEnd`, `owsStart`, `isQuotedString`, `isFieldValue` | `boolean`, `int` | 0 | | 0 |
 | `parseQuotedString` of `"utf-8"` | `String` (48) | 0 | 2,904, `"utf-8` | |
 | `parseQuotedString` of `"a\"b"` | `String` (48) | 24: the array it is built in | | |
 | `tryParseQuotedString` | `Optional<String>` | 16: the `Optional` | | 0 |

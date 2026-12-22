@@ -498,6 +498,39 @@ class FieldGrammarTest {
         assertEquals(0, FieldGrammar.owsStart(new Computed(largest, 0, "", ' '), 0, largest));
     }
 
+    /**
+     * A {@code \} that is the last character of a quoted string ending at the largest index an {@code int} holds, or
+     * just under it, takes nothing past the end: every question that reads a quoted string answers it as unclosed, or
+     * refuses its {@code \}, and none steps an index past {@code Integer.MAX_VALUE}. The text is computed.
+     */
+    @Test
+    void aBackslashLastAtTheLargestIndexTakesNothingPastTheEnd() {
+        for (int length : new int[] {Integer.MAX_VALUE, Integer.MAX_VALUE - 1}) {
+            int from = length - 3;
+            Computed quoted = new Computed(length, from, "\"a\\", 'a');
+            assertEquals(from, FieldGrammar.listElementStart(quoted, from, length));
+            assertEquals(length, FieldGrammar.listElementEnd(quoted, from, length));
+            assertFalse(FieldGrammar.isQuotedString(quoted, from, length));
+            assertEquals(Optional.empty(), FieldGrammar.tryParseQuotedString(quoted, from, length));
+            FieldSyntaxException e = assertThrows(FieldSyntaxException.class,
+                    () -> FieldGrammar.parseQuotedString(quoted, from, length));
+            assertEquals(Reason.QUOTED_PAIR + " " + (length - 1), e.reason() + " " + e.index());
+            int start = length - 9;
+            Computed range = new Computed(length, start, "a/b;c=\"d\\", 'a');
+            MediaTypeSyntaxException type = assertThrows(MediaTypeSyntaxException.class,
+                    () -> MediaTypeParser.ANY.parse(range, start, length));
+            assertEquals(MediaTypeSyntaxException.Reason.QUOTED_PAIR + " " + (length - 1),
+                    type.reason() + " " + type.index());
+            for (Executable read : List.<Executable>of(() -> AcceptParser.ANY.parse(range, start, length),
+                    () -> AcceptParser.ANY.parseRange(range, start, length))) {
+                AcceptSyntaxException accept = assertThrows(AcceptSyntaxException.class, read);
+                assertEquals(AcceptSyntaxException.Reason.QUOTED_PAIR + " " + (length - 1),
+                        accept.reason() + " " + accept.index());
+            }
+            assertEquals(Optional.empty(), AcceptParser.ANY.tryParseRange(range, start, length));
+        }
+    }
+
     /** The writer's capacity is its value's length and two quotes, and never an {@code int} that has overflowed. */
     @Test
     void theWritersCapacityNeverOverflows() {

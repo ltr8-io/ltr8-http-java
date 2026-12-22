@@ -517,7 +517,8 @@ public final class FieldGrammar {
             if (c == '"') {
                 return i + 1;
             }
-            i += c == '\\' ? 2 : 1;
+            // A backslash last before to takes nothing: stepping past to could pass the largest index an int holds.
+            i += c == '\\' && i + 1 < to ? 2 : 1;
         }
         return -1;
     }

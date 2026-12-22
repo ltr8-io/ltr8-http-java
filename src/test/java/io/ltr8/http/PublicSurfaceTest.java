@@ -128,14 +128,14 @@ class PublicSurfaceTest {
     }
 
     @Test
-    void theModuleExportsTheOnePackageAndRequiresTheBaseAndUnicodeUnitsAlone() throws Exception {
+    void theModuleExportsItsPackagesAndRequiresTheBaseAndUnicodeUnitsAlone() throws Exception {
         Path root = Path.of(MediaType.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         ModuleDescriptor module;
         try (InputStream in = Files.newInputStream(root.resolve("module-info.class"))) {
             module = ModuleDescriptor.read(in);
         }
-        assertEquals("io.ltr8.http " + Set.of("io.ltr8.http"), module.name() + " "
-                + module.exports().stream().map(ModuleDescriptor.Exports::source).collect(Collectors.toSet()));
+        assertEquals("io.ltr8.http " + List.of("io.ltr8.http", "io.ltr8.http.structured"), module.name() + " "
+                + module.exports().stream().map(ModuleDescriptor.Exports::source).sorted().toList());
         assertEquals(Set.of("java.base", "io.ltr8.unicode.units"), module.requires().stream()
                 .map(ModuleDescriptor.Requires::name).collect(Collectors.toSet()));
         // No type of ltr8-unicode-units is in this surface, so a caller is not handed the module.

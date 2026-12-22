@@ -36,6 +36,11 @@ jobs:
       - name: Fetch the conformance suite
         run: scripts/fetch-suite.sh
 
+      # The HTTP working group's tests of RFC 9651, which the tests read from .structured-field-tests/ and fail
+      # without, at the commit STRUCTURED_FIELD_TESTS_PIN names.
+      - name: Fetch the working group's structured field tests
+        run: scripts/fetch-structured-field-tests.sh
+
       # Compiles for 21 whichever JDK runs it, generates the Javadoc under doclint, and runs the tests on this JDK.
       - name: Build and test
         run: ./gradlew build

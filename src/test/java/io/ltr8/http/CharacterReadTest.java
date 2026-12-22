@@ -12,13 +12,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Main code reads a character through {@link MediaType#charAt} alone. The sources are read, since no answer shows it:
+ * Main code reads a character through {@link MediaType#charAt} alone, and the structured fields' package through its own
+ * {@code Rfc9651.charAt}, since it cannot reach the other. The sources are read, since no answer shows it:
  * a {@code charAt} on the sequence itself is right, and several times slower where a program passes other sequences than
  * a {@code String}.
  */
 class CharacterReadTest {
 
-    private static final Pattern DIRECT = Pattern.compile("(?<!MediaType)\\.charAt\\(|::charAt"
+    private static final Pattern DIRECT = Pattern.compile("(?<!MediaType)(?<!Rfc9651)\\.charAt\\(|::charAt"
             + "|\\.(chars|codePoints)\\(\\)|Character\\.codePoint(At|Before)\\(");
 
     @Test
@@ -34,6 +35,7 @@ class CharacterReadTest {
             }
         }
         assertEquals(List.of(
-                "MediaType.java: return text instanceof String string ? string.charAt(i) : text.charAt(i);"), found);
+                "MediaType.java: return text instanceof String string ? string.charAt(i) : text.charAt(i);",
+                "Rfc9651.java: return text instanceof String string ? string.charAt(i) : text.charAt(i);"), found);
     }
 }

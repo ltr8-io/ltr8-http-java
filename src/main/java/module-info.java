@@ -5,4 +5,5 @@ module io.ltr8.http {
     requires io.ltr8.unicode.units;
 
     exports io.ltr8.http;
+    exports io.ltr8.http.structured;
 }

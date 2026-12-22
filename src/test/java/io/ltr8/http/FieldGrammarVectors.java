@@ -59,9 +59,24 @@ final class FieldGrammarVectors {
         return reasons;
     }
 
+    /**
+     * How many questions a case of each format asks: one of a code point; of a whole text and a {@code StringBuilder}
+     * and of a range in three sequences, each form; and of the writer, three sequences. A case that asks fewer, or
+     * more, fails, so that a format read and not asked is seen.
+     */
+    static final Map<String, Integer> QUESTIONS = Map.ofEntries(Map.entry("tchar", 1), Map.entry("ows-char", 1),
+            Map.entry("token", 5), Map.entry("field-name", 5), Map.entry("token-end", 5),
+            Map.entry("token-start", 5), Map.entry("ows-end", 5), Map.entry("ows-start", 5),
+            Map.entry("quoted-string", 13), Map.entry("field-value", 13), Map.entry("token-or-quoted-string", 3));
+
+    /** What a case differs in, and how many questions it asked of the library. */
+    private static final class Report extends ArrayList<String> {
+        int asked;
+    }
+
     /** The differences between the case and what the library answers, empty where it holds. */
     static List<String> judge(Case c) {
-        List<String> differences = new ArrayList<>();
+        Report differences = new Report();
         switch (c.format()) {
             case "tchar" -> character(c, FieldGrammar::isTchar, "isTchar", differences);
             case "ows-char" -> character(c, FieldGrammar::isOwsChar, "isOwsChar", differences);
@@ -76,6 +91,11 @@ final class FieldGrammarVectors {
             case "field-value" -> read(c, FIELD_VALUE, differences);
             case "token-or-quoted-string" -> write(c, differences);
             default -> differences.add("the format " + c.format() + " is no question of the field grammar");
+        }
+        Integer required = QUESTIONS.get(c.format());
+        if (required != null && differences.asked != required) {
+            differences.add("the case asked " + differences.asked + " questions of the library, where its format asks "
+                    + required);
         }
         return differences;
     }
@@ -98,20 +118,21 @@ final class FieldGrammarVectors {
         }
     }
 
-    private static void character(Case c, Function<Integer, Boolean> question, String name, List<String> differences) {
+    private static void character(Case c, Function<Integer, Boolean> question, String name, Report differences) {
         String text = c.input();
         if (text.isEmpty() || text.codePointCount(0, text.length()) != 1) {
             differences.add("the input is not one code point");
             return;
         }
         boolean answered = question.apply(text.codePointAt(0));
+        differences.asked++;
         if (answered != (Boolean) c.accepted()) {
             differences.add(name + " answered " + answered);
         }
     }
 
     private static void whether(Case c, String name, String about, Function<CharSequence, Boolean> whole,
-                                Ranged<Boolean> ranged, List<String> differences) {
+                                Ranged<Boolean> ranged, Report differences) {
         boolean expected = (Boolean) c.accepted();
         same(name, whole.apply(c.input()), expected, differences);
         same(name + "(StringBuilder)", whole.apply(new StringBuilder(c.input())), expected, differences);
@@ -124,7 +145,7 @@ final class FieldGrammarVectors {
      * A run's index, whole and ranged. {@code about} is of the run's own characters, so that a run read past the range
      * ends or begins beyond it.
      */
-    private static void index(Case c, String name, String about, Ranged<Integer> question, List<String> differences) {
+    private static void index(Case c, String name, String about, Ranged<Integer> question, Report differences) {
         String text = c.input();
         int expected = HubSuite.integer(c.accepted());
         at(name, text, question.ask(text, 0, text.length()), 0, expected, differences);
@@ -136,7 +157,8 @@ final class FieldGrammarVectors {
         }
     }
 
-    private static void at(String name, String text, int answered, int offset, int expected, List<String> differences) {
+    private static void at(String name, String text, int answered, int offset, int expected, Report differences) {
+        differences.asked++;
         Integer index = codePoints(text, answered - offset);
         if (!Objects.equals(index, expected)) {
             differences.add(name + " answered " + (index == null ? "the UTF-16 index " + answered : index)
@@ -170,7 +192,7 @@ final class FieldGrammarVectors {
             FieldGrammar::parseFieldValue, FieldGrammar::tryParseFieldValue, FieldGrammar::tryParseFieldValue,
             FieldGrammar::isFieldValue, FieldGrammar::isFieldValue);
 
-    private static void read(Case c, Reads r, List<String> differences) {
+    private static void read(Case c, Reads r, Report differences) {
         String text = c.input();
         String expected = (String) c.accepted();
         parsed("parse" + r.name(), text, () -> r.parse().apply(text), 0, c, differences);
@@ -189,7 +211,8 @@ final class FieldGrammarVectors {
     }
 
     private static void parsed(String name, String text, Supplier<String> call, int offset, Case c,
-                               List<String> differences) {
+                               Report differences) {
+        differences.asked++;
         String read;
         try {
             read = call.get();
@@ -211,10 +234,11 @@ final class FieldGrammarVectors {
         }
     }
 
-    private static void write(Case c, List<String> differences) {
+    private static void write(Case c, Report differences) {
         String value = (String) c.value();
         for (CharSequence given : List.<CharSequence>of(value, new StringBuilder(value), CharBuffer.wrap(value))) {
             String name = "tokenOrQuotedString(" + given.getClass().getSimpleName() + ")";
+            differences.asked++;
             String written;
             try {
                 written = FieldGrammar.tokenOrQuotedString(given);
@@ -246,13 +270,15 @@ final class FieldGrammarVectors {
                 : "the value " + HubSuite.describe(c.accepted());
     }
 
-    private static void quiet(String name, Optional<String> read, String expected, List<String> differences) {
+    private static void quiet(String name, Optional<String> read, String expected, Report differences) {
+        differences.asked++;
         if (!read.equals(Optional.ofNullable(expected))) {
             differences.add(HubSuite.differs(name + " answered", Optional.ofNullable(expected), read));
         }
     }
 
-    private static void same(String name, boolean answered, boolean expected, List<String> differences) {
+    private static void same(String name, boolean answered, boolean expected, Report differences) {
+        differences.asked++;
         if (answered != expected) {
             differences.add(name + " answered " + answered);
         }

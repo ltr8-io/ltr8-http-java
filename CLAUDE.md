@@ -82,9 +82,10 @@ The skipped are the cases of octets that are no UTF-8, which no `CharSequence` h
 `docs/differences.md` declares. `HubVectorsTest` judges the media type's two formats itself and the field grammar's
 eleven through `FieldGrammarVectors`, and a format the reader does not know fails it. Each case is asked of every entry
 point that answers it: the whole text, and a range of it inside text that a read past the range would take, over a
-`String`, a `StringBuilder` and a `CharBuffer`; and `parse`, `tryParse` and `is` alike. An index the library answers
-counts UTF-16 units, and the reader converts it to the code points the suite counts. The writer's refusal is held to its
-reason alone, as the suite states it; `FieldGrammarTest` holds its index.
+`String`, a `StringBuilder` and a `CharBuffer`; and `parse`, `tryParse` and `is` alike. A case that asks other than
+its format's number of questions, `FieldGrammarVectors.QUESTIONS`, fails, so a format read and not asked is seen. An
+index the library answers counts UTF-16 units, and the reader converts it to the code points the suite counts. The
+writer's refusal is held to its reason alone, as the suite states it; `FieldGrammarTest` holds its index.
 
 `MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
 depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves

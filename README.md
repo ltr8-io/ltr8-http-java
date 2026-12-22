@@ -428,10 +428,15 @@ and of two as specific, the first in the field decides. A media type no range ma
 corrects it, 0.3.
 
 **Present and empty, or absent.** The empty text, or one of empty elements alone such as `,`, is an `Accept` of no
-range: §12.5.1's grammar admits it, and a field present with no range accepts no media type, so every weight is 0. A
-request with no `Accept` field has no preference (§12.4.1), which is no `Accept` value: a caller with no field treats
-every media type as acceptable at weight 1, and reads no text. `Accept.parse("*/*")` gives every media type that
-weight.
+range, and `ranges()` is empty: §12.5.1's grammar, `#( media-range [ weight ] )`, admits it. Every media type's weight
+is then 0, by RFC 9110 §12.4.3: "If no wildcard is present, values that are not explicitly mentioned in the field are
+considered unacceptable." So **a caller that serves only where `weight(...) > 0` answers every client that sends an
+empty `Accept` with 406 (Not Acceptable).** §12.4.1 lets a server do that or disregard the field, when nothing it has
+is acceptable: "the origin server can either honor the header field by sending a 406 (Not Acceptable) response or
+disregard the header field by treating the response as if it is not subject to content negotiation for that request
+header field." Which to do is the caller's; `accept.ranges().isEmpty()` tells it that it has this case. A request with
+no `Accept` field has no preference (§12.4.1), which is no `Accept` value: a caller with no field treats every media
+type as acceptable at weight 1, and reads no text. `Accept.parse("*/*")` gives every media type that weight.
 
 `weight` answers one question; choosing what to send among what a server has is the caller's, which ranks its own
 representations by the weights it is given. The library has no method that chooses.
@@ -445,10 +450,25 @@ with an `AcceptConstraintException`, whose `constraint()` is `MAX_LENGTH`, or `M
 `MediaTypeParserException` and not under it, which extends `IllegalArgumentException`; neither read throws the other's
 kinds. A refusal holds nothing of the text: its message states the reason and the index.
 
+**One media range alone.** `MediaRange.parse(text)`, `tryParse` and `isValid` read one element of an `Accept` list,
+the range and its weight, by the same code `Accept.parse` reads each element with, so a caller that splits a list
+itself gets, for each element, the answer `Accept.parse` gives of it. A range alone holds no comma outside a quoted
+string and no whitespace at either end, and the empty text is no range. It is held to 1,024 code points;
+`AcceptParser`'s `parseRange`, `tryParseRange` and `isValidRange` read one to the parser's `minLength` and
+`maxLength`, and `parseRange(text, from, to)` reads one over a range of a larger text, its index counted from the
+text's start. Its refusals are `Accept`'s, with the same reasons.
+
+```java
+MediaRange range = MediaRange.parse("text/*;q=0.5");                    // AcceptSyntaxException if not
+range.weight();                                                          // 500
+range.matches(MediaType.parse("text/plain"));                            // true
+```
+
 ```java
 AcceptParser longer = Accept.parser().maxLength(8_192).build();
 Accept many = longer.parse(text);                                        // up to 8,192 code points
 Accept part = longer.parse(buffer, from, to);                            // a range of a larger text
+MediaRange one = longer.parseRange(buffer, from, to);                    // one element, to the same bound
 ```
 
 The bound on the length bounds the number of ranges and of empty elements, and the read is one pass, so no option

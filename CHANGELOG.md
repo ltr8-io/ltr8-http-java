@@ -20,7 +20,9 @@ is this port's own.
   the weight it gives a media type by §12.5.1, 0 where no range matches. The text is the field's combined value: a
   caller with several lines joins them with `", "`.
 - `MediaRange`: `*/*`, `type/*` or `type/subtype` with parameters, and its weight, RFC 9110 §12.4.2's `qvalue` held in
-  thousandths as an `int` from 0 to 1,000. `matches(mediaType)` says whether it covers a media type.
+  thousandths as an `int` from 0 to 1,000. `matches(mediaType)` says whether it covers a media type. `MediaRange.parse`,
+  `tryParse` and `isValid` read one alone, as one element of a list is read, and an `AcceptParser`'s `parseRange`,
+  `tryParseRange` and `isValidRange` read one to its bound, whole or over a range.
 - An `Accept` value is at most 1,024 code points unless `maxLength` is set, and 8,192 at most.
 - The refusals of `Accept`: `AcceptParserException`, a sealed base beside `MediaTypeParserException` and an
   `IllegalArgumentException`, which permits `AcceptSyntaxException`, with a reason and an index, and

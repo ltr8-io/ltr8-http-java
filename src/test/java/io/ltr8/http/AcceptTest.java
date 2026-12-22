@@ -450,5 +450,103 @@ class AcceptTest {
         assertEquals("*", accept.ranges().get(3).type());
         assertTrue(accept.toString().startsWith("text/html, application/xhtml+xml, "));
         assertTrue(readme.contains("AcceptParser longer = Accept.parser().maxLength(8_192).build();"));
+        assertTrue(readme.contains("MediaRange range = MediaRange.parse(\"text/*;q=0.5\");"));
+        assertEquals(500, MediaRange.parse("text/*;q=0.5").weight());
+        assertTrue(MediaRange.parse("text/*;q=0.5").matches(MediaType.parse("text/plain")));
+        assertTrue(readme.contains("**a caller that serves only where `weight(...) > 0` answers every client that sends"));
+    }
+
+    /** The elements of the list over the whole of {@code text}, each as {@code {from, to}}, as the list rule hands them. */
+    private static List<int[]> elements(String text) {
+        List<int[]> elements = new ArrayList<>();
+        FieldList.read(text, 0, text.length(), (t, from, to) -> {
+            elements.add(new int[] {from, to});
+            return FieldList.PASSED;
+        });
+        return elements;
+    }
+
+    /**
+     * A range read alone answers as the list read answers of that element: the same range, or the same reason, with the
+     * index into the text given, so over the element's own text it is shifted by where the element begins.
+     */
+    @Test
+    void aRangeReadAloneAnswersAsItsElementInTheList() {
+        Set<Reason> seen = EnumSet.noneOf(Reason.class);
+        for (String text : ACCEPTED.keySet()) {
+            List<MediaRange> read = new ArrayList<>();
+            for (int[] element : elements(text)) {
+                read.add(AcceptParser.ANY.parseRange(text, element[0], element[1]));
+                assertEquals(read.get(read.size() - 1), MediaRange.parse(text.substring(element[0], element[1])), text);
+            }
+            assertEquals(Accept.parse(text).ranges(), read, text);
+        }
+        for (Refused refused : REFUSED) {
+            String text = refused.text();
+            int i = 0;
+            List<int[]> elements = elements(text);
+            for (; i < elements.size(); i++) {
+                int from = elements.get(i)[0];
+                int to = elements.get(i)[1];
+                String alone = text.substring(from, to);
+                if (MediaRange.isValid(alone)) {
+                    assertEquals(Optional.of(MediaRange.parse(alone)), MediaRange.tryParse(alone), text);
+                    continue;
+                }
+                AcceptSyntaxException ranged = assertThrows(AcceptSyntaxException.class,
+                        () -> AcceptParser.ANY.parseRange(text, from, to), text);
+                assertEquals(refused.reason() + " " + refused.index(), ranged.reason() + " " + ranged.index(), text);
+                AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () -> MediaRange.parse(alone), text);
+                assertEquals(refused.reason() + " " + (refused.index() - from), e.reason() + " " + e.index(), text);
+                assertEquals(Optional.empty(), MediaRange.tryParse(alone), text);
+                assertFalse(AcceptParser.ANY.isValidRange(alone), text);
+                seen.add(e.reason());
+                break;
+            }
+            assertTrue(i < elements.size(), text + " has no element refused alone");
+        }
+        assertEquals(EnumSet.allOf(Reason.class), seen);
+    }
+
+    @Test
+    void aRangeReadAloneIsOneElementWithItsWeight() {
+        MediaRange range = MediaRange.parse("Text/HTML; level=1; Q=0.5");
+        assertEquals("text/html;level=1;q=0.5 500", range + " " + range.weight());
+        assertEquals("*/* 1000", MediaRange.parse("*/*") + " " + MediaRange.parse("*/*").weight());
+        assertEquals(MediaRange.parse("a/b;x=\"1,2\""), Accept.parse("a/b;x=\"1,2\"").ranges().get(0));
+        assertTrue(MediaRange.isValid("text/html; "));
+        Map<String, String> refusals = new LinkedHashMap<>();
+        refusals.put("", "NO_SLASH 0");
+        refusals.put(",", "NO_SLASH 0");
+        refusals.put(" a/b", "TYPE_CHARACTER 0");
+        refusals.put("a/b ", "TRAILING_WHITESPACE 3");
+        refusals.put("a/b,c/d", "SUBTYPE_CHARACTER 3");
+        refusals.put("a/b, ", "SUBTYPE_CHARACTER 3");
+        refusals.forEach((text, answer) -> {
+            AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () -> MediaRange.parse(text), text);
+            assertEquals(answer, e.reason() + " " + e.index(), text);
+            assertFalse(MediaRange.isValid(text), text);
+        });
+        assertThrows(NullPointerException.class, () -> MediaRange.parse(null));
+        assertThrows(IndexOutOfBoundsException.class, () -> AcceptParser.ANY.parseRange("a/b", 2, 4));
+        assertEquals(MediaRange.parse("a/b"), AcceptParser.ANY.parseRange("[a/b]", 1, 4));
+    }
+
+    @Test
+    void aRangeReadAloneIsHeldToTheParsersLength() {
+        String fits = "a/b;c=" + "d".repeat(1_018);
+        assertEquals(1_024, fits.length());
+        assertTrue(MediaRange.isValid(fits));
+        AcceptConstraintException e = assertThrows(AcceptConstraintException.class, () -> MediaRange.parse(fits + "d"));
+        assertEquals(Constraint.MAX_LENGTH + " 1024", e.constraint() + " " + e.bound());
+        assertEquals(Optional.empty(), MediaRange.tryParse(fits + "d"));
+        assertThrows(AcceptConstraintException.class, () -> MediaRange.parse("x".repeat(1_025)));
+        AcceptParser longer = Accept.parser().maxLength(2_048).build();
+        assertEquals(fits + "d", "a/b;c=" + longer.parseRange(fits + "d").parameters().get("c"));
+        AcceptConstraintException tooShort = assertThrows(AcceptConstraintException.class,
+                () -> Accept.parser().minLength(4).build().parseRange("a/b"));
+        assertEquals(Constraint.MIN_LENGTH + " 4", tooShort.constraint() + " " + tooShort.bound());
+        assertTrue(Accept.parser().minLength(4).build().isValidRange("a/b;"));
+        assertEquals(Optional.empty(), Accept.parser().minLength(4).build().tryParseRange("a/b"));
     }
 }

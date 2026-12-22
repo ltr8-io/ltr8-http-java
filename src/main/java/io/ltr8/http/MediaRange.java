@@ -5,13 +5,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.TreeMap;
 
 /**
  * A media range of an {@code Accept} field (RFC 9110 §12.5.1), with the weight that follows it: <code>*&#47;*</code>,
  * every media type; {@code type/*}, every subtype of one type; or {@code type/subtype}, one media type; each with
- * parameters. It is a pattern over media types and not one, so {@link MediaType#parse} refuses it, and a range is read
- * as an element of {@link Accept}.
+ * parameters. It is a pattern over media types and not one, so {@link MediaType#parse} refuses it. A range is read as
+ * an element of {@link Accept}, or alone by {@link #parse}, which reads exactly what an element is: the range and its
+ * weight.
  *
  * <p>The type and subtype are RFC 6838 §4.2's {@code restricted-name}, as a media type's are, or {@code *}. The
  * parameters are read and compared as a media type's are: names without ASCII case, a quoted value equal to its token
@@ -45,6 +47,29 @@ public final class MediaRange {
         this.parameters = parameters == null || parameters.isEmpty() ? NO_PARAMETERS
                 : Collections.unmodifiableMap(parameters);
         this.weight = weight;
+    }
+
+    /**
+     * The media range and weight {@code text} spells, as one element of an {@code Accept} list is read, in 1,024 code
+     * points or fewer: {@link AcceptParser#parseRange(CharSequence)} reads one to another bound. A caller that splits
+     * a list itself reads each element by this and gets the answer {@link Accept#parse} gives of it.
+     *
+     * @throws AcceptConstraintException if the text is longer than that, whether or not it is a media range
+     * @throws AcceptSyntaxException if it is not a media range, or its weight is not a {@code qvalue}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public static MediaRange parse(CharSequence text) {
+        return AcceptParser.ANY.parseRange(text);
+    }
+
+    /** The media range {@code text} spells, or empty where {@link #parse} would refuse it. */
+    public static Optional<MediaRange> tryParse(CharSequence text) {
+        return AcceptParser.ANY.tryParseRange(text);
+    }
+
+    /** Whether {@link #parse} would return a media range. */
+    public static boolean isValid(CharSequence text) {
+        return AcceptParser.ANY.isValidRange(text);
     }
 
     /** The top-level type, lowercase, or {@code *} where the range is <code>*&#47;*</code>. */

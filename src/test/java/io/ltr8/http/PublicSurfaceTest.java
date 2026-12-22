@@ -59,10 +59,13 @@ class PublicSurfaceTest {
         assertEquals(Set.of("parse(CharSequence)", "tryParse(CharSequence)", "isValid(CharSequence)", "parser()",
                 "ranges()", "weight(MediaType)", "equals(Object)", "hashCode()", "toString()"),
                 publicMembers(Accept.class));
-        assertEquals(Set.of("type()", "subtype()", "parameters()", "weight()", "matches(MediaType)",
-                "equals(Object)", "hashCode()", "toString()"), publicMembers(MediaRange.class));
+        assertEquals(Set.of("parse(CharSequence)", "tryParse(CharSequence)", "isValid(CharSequence)", "type()",
+                "subtype()", "parameters()", "weight()", "matches(MediaType)", "equals(Object)", "hashCode()",
+                "toString()"), publicMembers(MediaRange.class));
         assertEquals(Set.of("field ANY", "parse(CharSequence)", "parse(CharSequence,int,int)",
-                "tryParse(CharSequence)", "isValid(CharSequence)", "minLength()", "maxLength()"),
+                "tryParse(CharSequence)", "isValid(CharSequence)", "parseRange(CharSequence)",
+                "parseRange(CharSequence,int,int)", "tryParseRange(CharSequence)", "isValidRange(CharSequence)",
+                "minLength()", "maxLength()"),
                 publicMembers(AcceptParser.class));
         assertEquals(Set.of("minLength(int)", "maxLength(int)", "build()"),
                 publicMembers(AcceptParser.Builder.class));

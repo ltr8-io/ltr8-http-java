@@ -8,8 +8,9 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Reads the value of an {@code Accept} field as {@link Accept#parse} does, holding the text to the length its options
- * set: from {@link Accept#parser()}. Immutable, and safe to share between threads.
+ * Reads the value of an {@code Accept} field as {@link Accept#parse} does, and one media range as
+ * {@link MediaRange#parse} does, holding the text to the length its options set: from {@link Accept#parser()}.
+ * Immutable, and safe to share between threads.
  *
  * <p>The length of a text, in code points, is judged before anything else of it, by {@code minLength} and
  * {@code maxLength}, which is 1,024 unless it is set and 8,192 at most. A text of a length they refuse may be no
@@ -65,13 +66,7 @@ public final class AcceptParser {
         if (refused == FieldList.PASSED) {
             return new Accept(ranges);
         }
-        if (refused == TOO_SHORT) {
-            throw new AcceptConstraintException(Constraint.MIN_LENGTH, minLength);
-        }
-        if (refused == TOO_LONG) {
-            throw new AcceptConstraintException(Constraint.MAX_LENGTH, maxLength);
-        }
-        throw new AcceptSyntaxException(MediaRange.reason(refused), MediaRange.index(refused));
+        throw refusal(refused);
     }
 
     /**
@@ -94,6 +89,58 @@ public final class AcceptParser {
         return read(text, 0, Objects.requireNonNull(text, "text").length(), new ArrayList<>()) == FieldList.PASSED;
     }
 
+    /**
+     * The media range and weight {@code text} spells: one element of an {@code Accept} list, read by the same code as
+     * each element {@link #parse(CharSequence)} reads, held to this parser's {@code minLength} and {@code maxLength}.
+     * It answers as a list read answers of that element, with the same reasons; the text holds no comma outside a
+     * quoted-string, and whitespace at either end is refused, as at the ends of a field value. The empty text is no
+     * range, {@code NO_SLASH} at 0.
+     *
+     * @throws AcceptConstraintException if its length is one the options refuse, whether or not it is a media range
+     * @throws AcceptSyntaxException if it is not a media range, or its weight is not a {@code qvalue}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public MediaRange parseRange(CharSequence text) {
+        return parseRange(text, 0, Objects.requireNonNull(text, "text").length());
+    }
+
+    /**
+     * {@link #parseRange(CharSequence)} of the text {@code text} holds over {@code [from, to)}. An index of a refusal
+     * counts from the start of {@code text}.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public MediaRange parseRange(CharSequence text, int from, int to) {
+        List<MediaRange> range = new ArrayList<>(1);
+        long refused = readRange(text, from, to, range);
+        if (refused == FieldList.PASSED) {
+            return range.get(0);
+        }
+        throw refusal(refused);
+    }
+
+    /**
+     * The media range {@code text} spells, or empty where {@link #parseRange(CharSequence)} would refuse it.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<MediaRange> tryParseRange(CharSequence text) {
+        List<MediaRange> range = new ArrayList<>(1);
+        return readRange(text, 0, Objects.requireNonNull(text, "text").length(), range) == FieldList.PASSED
+                ? Optional.of(range.get(0)) : Optional.empty();
+    }
+
+    /**
+     * Whether {@link #parseRange(CharSequence)} would return a media range.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
+    public boolean isValidRange(CharSequence text) {
+        return readRange(text, 0, Objects.requireNonNull(text, "text").length(), new ArrayList<>(1))
+                == FieldList.PASSED;
+    }
+
     /** The least length of a text, in code points. */
     public int minLength() {
         return minLength;
@@ -105,10 +152,22 @@ public final class AcceptParser {
     }
 
     /**
-     * The one read behind every form: {@link FieldList#PASSED} with {@code into} holding the ranges,
+     * The one read behind every form of a list: {@link FieldList#PASSED} with {@code into} holding the ranges,
      * {@link #TOO_SHORT} or {@link #TOO_LONG}, or a syntax refusal, whose reason and index {@link MediaRange} decodes.
      */
     private long read(CharSequence text, int from, int to, List<MediaRange> into) {
+        long length = length(text, from, to);
+        return length != FieldList.PASSED ? length
+                : FieldList.read(text, from, to, (t, start, end) -> MediaRange.read(t, start, end, into));
+    }
+
+    /** The one read behind every form of a range alone: the element's read, after the length. */
+    private long readRange(CharSequence text, int from, int to, List<MediaRange> into) {
+        long length = length(text, from, to);
+        return length != FieldList.PASSED ? length : MediaRange.read(text, from, to, into);
+    }
+
+    private long length(CharSequence text, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
         if (CodePoints.isShorterThan(text, from, to, minLength)) {
             return TOO_SHORT;
@@ -116,7 +175,17 @@ public final class AcceptParser {
         if (CodePoints.isLongerThan(text, from, to, maxLength)) {
             return TOO_LONG;
         }
-        return FieldList.read(text, from, to, (t, start, end) -> MediaRange.read(t, start, end, into));
+        return FieldList.PASSED;
+    }
+
+    private AcceptParserException refusal(long refused) {
+        if (refused == TOO_SHORT) {
+            return new AcceptConstraintException(Constraint.MIN_LENGTH, minLength);
+        }
+        if (refused == TOO_LONG) {
+            return new AcceptConstraintException(Constraint.MAX_LENGTH, maxLength);
+        }
+        return new AcceptSyntaxException(MediaRange.reason(refused), MediaRange.index(refused));
     }
 
     /**

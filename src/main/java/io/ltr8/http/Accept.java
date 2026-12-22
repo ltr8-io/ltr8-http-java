@@ -17,8 +17,15 @@ import java.util.Optional;
  * around it, and empty elements, as in <code>"text/html, , *&#47;*"</code> or a trailing {@code ", "}, admitted and
  * counted for nothing. A field value has no whitespace at either end (§5.5), so whitespace there is refused but beside
  * a comma.
- * A text of no range at all, the empty text or {@code ","}, is an {@code Accept} of no range: §12.5.1's grammar,
- * {@code #( media-range [ weight ] )}, admits none, and a field present with none accepts no media type (§12.4.3).
+ *
+ * <p><b>A field present and empty.</b> A text of no range at all, the empty text or {@code ","}, is an {@code Accept}
+ * of no range, and {@link #ranges()} is empty: §12.5.1's grammar, {@code #( media-range [ weight ] )}, admits none.
+ * Every media type's weight is then 0, by §12.4.3: "If no wildcard is present, values that are not explicitly
+ * mentioned in the field are considered unacceptable." A caller that serves only where {@code weight(...) > 0}
+ * answers such a request with 406 (Not Acceptable). §12.4.1 lets a server do that, or disregard the field: "the
+ * origin server can either honor the header field by sending a 406 (Not Acceptable) response or disregard the header
+ * field by treating the response as if it is not subject to content negotiation for that request header field." Which
+ * is the caller's to choose, and an empty {@link #ranges()} tells it it has the case.
  *
  * <p><b>A request with no {@code Accept} field</b> has no preference (§12.4.1), which is not a value of this type: a
  * caller with no field reads every media type as acceptable, weight 1, and reads no text. An {@code Accept} of

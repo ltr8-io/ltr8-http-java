@@ -22,8 +22,10 @@ type reads and writes its parameters through the same code.
 
 `Accept` is the value of RFC 9110's `Accept` field: the `MediaRange`s it lists, each with its weight in thousandths, and
 `weight(mediaType)`, the weight it gives a media type. `Accept.parse`, `tryParse` and `isValid` read one, and
-`Accept.parser()` builds an `AcceptParser` with `minLength` and `maxLength`. Its refusals are a sealed base of their own,
-`AcceptParserException`, over `AcceptSyntaxException` and `AcceptConstraintException`. A range is read by the media
+`Accept.parser()` builds an `AcceptParser` with `minLength` and `maxLength`. `MediaRange.parse`, `tryParse` and
+`isValid`, and the parser's `parseRange` forms, read one element alone, by the code that reads each element of a
+list. Its refusals are a sealed base of their own, `AcceptParserException`, over `AcceptSyntaxException` and
+`AcceptConstraintException`. A range is read by the media
 type's own code (`MediaType.parameters`, the name checks) with `*` admitted where a range has it; the list rule is
 `FieldList`'s and the weight's grammar `QualityValue`'s, each in that one place.
 
@@ -245,7 +247,8 @@ Each is easy to break silently; the test that holds it is named.
 - **A range of `Accept` is judged as a media type is, by the same code, and a media type answers as it did**: a
   parameter named `q` is a weight only where a range is read, and `MediaType` still refuses a range with
   `MEDIA_RANGE`. `AcceptTest.eachRefusalHasItsReasonAndIndex`, `aMediaTypeStillRefusesARange` and
-  `theRfcsTableOfWeightsHolds`, and `HubVectorsTest`.
+  `theRfcsTableOfWeightsHolds`, and `HubVectorsTest`. A range read alone answers as its element in a list does:
+  `AcceptTest.aRangeReadAloneAnswersAsItsElementInTheList`.
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character of it or a value made from it, the media type a constraint refuses included, so that it is safe to log.
   A message states the reason, the index and a name's length; only an argument the caller gave, a type or suffix

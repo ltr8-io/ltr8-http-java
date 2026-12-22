@@ -128,6 +128,8 @@ final class FieldGrammarVectors {
         String text = c.input();
         int expected = HubSuite.integer(c.accepted());
         at(name, text, question.ask(text, 0, text.length()), 0, expected, differences);
+        at(name + "(StringBuilder)", text, question.ask(new StringBuilder(text), 0, text.length()), 0, expected,
+                differences);
         for (Buffer b : Buffer.about(text, about)) {
             at(name + "(" + b.name() + ", from, to)", text, question.ask(b.text(), b.from(), b.to()), b.from(), expected,
                     differences);

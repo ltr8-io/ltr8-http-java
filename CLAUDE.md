@@ -16,6 +16,9 @@ the top-level types listed, the RFC 6839 suffixes listed) and refuses one it doe
 `MediaTypeRefusal` that answers a refusal (`reading`), and the parser is generic in the value they make: a parser
 takes them nowhere else. `HeldMediaTypes` is a value function that returns the instance it holds where the text spells
 a media type equal to it.
+`FieldGrammar` answers RFC 9110 section 5's grammar of a field as static questions, a token, a field name, a quoted
+string and a field value, and refuses with `FieldSyntaxException`, the field grammar's one kind of refusal; the media
+type reads and writes its parameters through the same code.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -76,7 +79,13 @@ script; it never skips. `.suite/` is ignored by git and is in no jar. The reader
 JSON reader in the test sources, since the JDK has none and JUnit stays the tests' one dependency. Moving the pin is a
 change of its own, and the report gives the count of cases run and of those skipped, which `HubVectorsTest` asserts.
 The skipped are the cases of octets that are no UTF-8, which no `CharSequence` holds and the hub's
-`docs/differences.md` declares.
+`docs/differences.md` declares. `HubVectorsTest` judges the media type's two formats itself and the field grammar's
+eleven through `FieldGrammarVectors`, and a format the reader does not know fails it. Each case is asked of every entry
+point that answers it: the whole text, and a range of it inside text that a read past the range would take, over a
+`String`, a `StringBuilder` and a `CharBuffer`; and `parse`, `tryParse` and `is` alike. A case that asks other than
+its format's number of questions, `FieldGrammarVectors.QUESTIONS`, fails, so a format read and not asked is seen. An
+index the library answers counts UTF-16 units, and the reader converts it to the code points the suite counts. The
+writer's refusal is held to its reason alone, as the suite states it; `FieldGrammarTest` holds its index.
 
 `MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
 depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves
@@ -230,15 +239,20 @@ Each is easy to break silently; the test that holds it is named.
   character of it or a value made from it, the media type a constraint refuses included, so that it is safe to log.
   A message states the reason, the index and a name's length; only an argument the caller gave, a type or suffix
   listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path:
-  a new path is a new row.
+  a new path is a new row; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar.
+- **A media type's parameters are read by `FieldGrammar`'s code, not by a copy of it**, so a quoted value and a
+  quoted string answer alike, character for character, reason for reason and index for index, and the one choice of
+  `obs-text`, `FieldGrammar.OBS_TEXT`, decides both.
+  `FieldGrammarTest.aQuotedStringIsJudgedAsAMediaTypesQuotedValueIs` and
+  `aValueIsWrittenAsATokenWhereItIsOneAndQuotedOtherwise`.
 - **No method of `MediaTypeRefusal` has a default**: one that threw would compile as a lambda and then throw at a text
   past the default length bound. `MediaTypeRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
   `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
-  reasons and the five constraints, so that nothing is added unnoticed. The test does not read the hub's
-  `docs/surface.md`: a change to a public name is a change to that page too.
+  reasons and the five constraints, and the field grammar's ten reasons, so that nothing is added unnoticed. The test
+  does not read the hub's `docs/surface.md`: a change to a public name is a change to that page too.
 - **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
   a refusal only what the README names**, each figure held as a ceiling, so the size of a value itself is not held. They
   are of one object layout, which `parseAllocation` sets, since JDK 27's default differs, and a thrown refusal's of a

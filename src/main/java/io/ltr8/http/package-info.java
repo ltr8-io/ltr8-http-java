@@ -6,6 +6,8 @@
  *       {@link io.ltr8.http.MediaTypeParser}, which narrows it by parameters, top-level type and RFC 6839 suffix, and
  *       is built with the caller's {@link io.ltr8.http.MediaTypeValue} and {@link io.ltr8.http.MediaTypeRefusal};
  *       {@link io.ltr8.http.HeldMediaTypes} is the value function returning the instance it holds.</li>
+ *   <li>{@link io.ltr8.http.FieldGrammar} -- RFC 9110 section 5's grammar of a field: a token, a field name, a
+ *       quoted string and a field value, refused with a {@link io.ltr8.http.FieldSyntaxException}.</li>
  * </ul>
  */
 package io.ltr8.http;

@@ -130,7 +130,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
         int subtypeEnd = from;
         for (; subtypeEnd < to; subtypeEnd++) {
             char c = MediaType.charAt(text, subtypeEnd);
-            if (c == ';' || c == ' ' || c == '\t') {
+            if (c == ';' || FieldGrammar.isOwsChar(c)) {
                 break;
             }
             if (c == '/' && slash < 0) {
@@ -238,8 +238,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
             this.tokens = new boolean[names.length];
             this.folds = new boolean[names.length];
             for (int p = 0; p < names.length; p++) {
-                tokens[p] = !values[p].isEmpty()
-                        && MediaType.tokenEnd(values[p], 0, values[p].length()) == values[p].length();
+                tokens[p] = FieldGrammar.isToken(values[p]);
                 folds[p] = names[p].equals("charset");
             }
         }
@@ -299,12 +298,12 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
                         return k == held.length() ? j + 1 : -1;
                     }
                     if (c == '\\') {
-                        if (j + 1 >= to || !MediaType.isQuotedPairChar(MediaType.charAt(text, j + 1))) {
+                        if (j + 1 >= to || !FieldGrammar.isQuotedPairChar(MediaType.charAt(text, j + 1))) {
                             return -1;
                         }
                         c = MediaType.charAt(text, j + 1);
                         j += 2;
-                    } else if (MediaType.isQdtext(c)) {
+                    } else if (FieldGrammar.isQdtext(c)) {
                         j++;
                     } else {
                         return -1;

@@ -116,8 +116,12 @@ class PublicSurfaceTest {
         assertEquals(List.of(MediaTypeValue.class), List.of(HeldMediaTypes.class.getInterfaces()));
     }
 
+    /**
+     * The field grammar's members: those of the eight choices ruled, and the three of a field's whitespace,
+     * {@code isOwsChar}, {@code owsEnd} and {@code owsStart}, which await a ruling.
+     */
     @Test
-    void theFieldGrammarHasExactlyTheSettledMembers() {
+    void theFieldGrammarHasExactlyTheRuledMembersAndTheWhitespaceProposed() {
         assertEquals(Set.of("isTchar(int)", "isToken(CharSequence)", "isToken(CharSequence,int,int)",
                 "tokenEnd(CharSequence,int,int)", "tokenStart(CharSequence,int,int)", "isFieldName(CharSequence)",
                 "isFieldName(CharSequence,int,int)", "parseQuotedString(CharSequence)",

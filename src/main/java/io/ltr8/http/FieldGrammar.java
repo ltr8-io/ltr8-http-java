@@ -36,8 +36,15 @@ import java.util.Optional;
  *
  * <p>Each question takes a whole text or a range {@code [from, to)} of one, and an index counts UTF-16 units from
  * the start of the sequence given. A refusal is a {@link FieldSyntaxException}, which holds nothing of the text. A
- * text is read by index, in place, and must not change during a call. No question bounds the length of its text:
- * each reads it once, from the left, and builds nothing but the value it returns.
+ * text is read by index, in place, and must not change during a call.
+ *
+ * <p><b>No bound on the length.</b> No question bounds the length of its text, and each takes time linear in it. A
+ * question that answers whether, or an index, reads each character once at most and builds nothing: {@code tokenEnd}
+ * and {@code owsEnd} read from the left, {@code tokenStart} and {@code owsStart} from the right. A {@code parse} or
+ * {@code tryParse} form reads the text once to judge it and builds its value, no longer than the text; a quoted
+ * string that holds a {@code quoted-pair} is read a second time, to unescape it. The writer reads its value up to
+ * three times, to judge it, to see whether it is a token and to write it, and builds a text at most two characters
+ * longer than twice its length. A caller that holds a field to a length holds these to it.
  */
 public final class FieldGrammar {
 
@@ -101,8 +108,8 @@ public final class FieldGrammar {
 
     /**
      * Where the run of {@code tchar} that ends at {@code end} begins, no earlier than {@code from}: {@code end} where
-     * the character before it is none. A reader that has met the {@code =} after a parameter's name finds the name's
-     * start this way.
+     * the character before it is none. It reads from {@code end} to the left. A reader that has met the {@code =}
+     * after a parameter's name finds the name's start this way.
      *
      * @throws IndexOutOfBoundsException if {@code [from, end)} is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -135,8 +142,8 @@ public final class FieldGrammar {
 
     /**
      * Where the run of spaces and tabs that ends at {@code end} begins, no earlier than {@code from}: {@code end} where
-     * the character before it is neither. A reader of a list trims an element's end this way, the {@code OWS} before
-     * a {@code ,}.
+     * the character before it is neither. It reads from {@code end} to the left. A reader of a list trims an element's
+     * end this way, the {@code OWS} before a {@code ,}.
      *
      * @throws IndexOutOfBoundsException if {@code [from, end)} is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -170,7 +177,8 @@ public final class FieldGrammar {
      * The value the {@code quoted-string} {@code text} quotes: the characters between its quotes, each
      * {@code quoted-pair} read as the character after its {@code \}. {@code "a\"b"} quotes {@code a"b}. It is not
      * RFC 9651's String, which admits no tab and escapes only {@code "} and {@code \}, so it does not read a
-     * structured field's.
+     * structured field's. It reads the text once to judge it, and where it holds a {@code quoted-pair} reads the
+     * value a second time to unescape it.
      *
      * @throws FieldSyntaxException if the text is not a quoted string, with the first fault from the left
      * @throws NullPointerException if {@code text} is null
@@ -240,7 +248,8 @@ public final class FieldGrammar {
      * {@code token}, and otherwise as a {@code quoted-string}, with a {@code \} before each {@code "} and {@code \}
      * and before nothing else, as section 5.6.4 says a sender quotes. The empty value is {@code ""}. A media type's
      * {@link MediaType#toString()} writes each parameter's value so, and {@link #parseQuotedString} reads a quoted one
-     * back to {@code value}.
+     * back to {@code value}. It reads the value up to three times, to judge it, to see whether it is a token and to
+     * write it.
      *
      * @throws FieldSyntaxException with {@link Reason#QUOTED_CHARACTER} and its index in {@code value}, if
      *         {@code value} holds a character no quoted string can hold, quoted or escaped: a control other than a
@@ -257,9 +266,17 @@ public final class FieldGrammar {
         if (length > 0 && scanToken(value, 0, length) == length) {
             return value.toString();
         }
-        StringBuilder written = new StringBuilder(length + 2);
+        StringBuilder written = new StringBuilder(quotedCapacity(length));
         appendQuoted(written, value);
         return written.toString();
+    }
+
+    /**
+     * The capacity to start writing a value of {@code length} quoted with: its length and its two quotes, or its length
+     * where that sum is no {@code int}, so that a value too large to write fails as the host fails a text too large.
+     */
+    static int quotedCapacity(int length) {
+        return length > Integer.MAX_VALUE - 2 ? length : length + 2;
     }
 
     /**

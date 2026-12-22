@@ -16,6 +16,7 @@ import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
@@ -210,7 +211,12 @@ class FieldGrammarTest {
             assertEquals(Optional.empty(), FieldGrammar.tryParseQuotedString(r.text()), r.text());
             assertFalse(FieldGrammar.isQuotedString(r.text()), r.text());
             assertRangedAlike(r, (text, from, to) -> FieldGrammar.parseQuotedString(text, from, to));
-            assertFalse(FieldGrammar.isQuotedString("<" + r.text() + ">", 1, 1 + r.text().length()), r.text());
+            // A closing quote after the range: a read past its end would close a string the range leaves open.
+            String closed = "\"x" + r.text() + "\"";
+            assertFalse(FieldGrammar.isQuotedString(closed, 2, 2 + r.text().length()), r.text());
+            assertFalse(FieldGrammar.isQuotedString(new StringBuilder(closed), 2, 2 + r.text().length()), r.text());
+            assertEquals(Optional.empty(), FieldGrammar.tryParseQuotedString(closed, 2, 2 + r.text().length()),
+                    r.text());
         }));
     }
 
@@ -350,10 +356,11 @@ class FieldGrammarTest {
         }));
     }
 
-    /** Every character but a surrogate, between two others, for its verdict and its reason. */
+    /** Every UTF-16 unit, U+0000 to U+FFFF and the surrogates among them, between two others, for its verdict and reason. */
     @Test
     void everyCharacterIsJudgedInAFieldValue() {
-        for (char c = 0; c < Character.MAX_VALUE; c++) {
+        for (int unit = 0; unit <= Character.MAX_VALUE; unit++) {
+            char c = (char) unit;
             String text = "a" + c + "b";
             Reason expected = c == ' ' || c == '\t' || c >= 0x21 && c <= 0x7E ? null
                     : c == '\r' || c == '\n' || c == 0 ? Reason.CR_LF_OR_NUL
@@ -376,6 +383,17 @@ class FieldGrammarTest {
                 () -> FieldGrammar.parseFieldValue("ab", 0, 3), () -> FieldGrammar.tryParseFieldValue("ab", 0, 3),
                 () -> FieldGrammar.isFieldValue("ab", -1, 2), () -> FieldGrammar.owsEnd("ab", 0, 3),
                 () -> FieldGrammar.owsStart("ab", 2, 1));
+        for (Executable call : misuse) {
+            assertThrows(IndexOutOfBoundsException.class, call);
+        }
+        // A range whose start is after its end, both within the text, which no read of a character would refuse.
+        String text = "\"a\"b";
+        misuse = List.of(() -> FieldGrammar.isToken(text, 2, 1), () -> FieldGrammar.tokenEnd(text, 2, 1),
+                () -> FieldGrammar.tokenStart(text, 2, 1), () -> FieldGrammar.isFieldName(text, 2, 1),
+                () -> FieldGrammar.owsEnd(text, 2, 1), () -> FieldGrammar.owsStart(text, 2, 1),
+                () -> FieldGrammar.parseQuotedString(text, 2, 0), () -> FieldGrammar.tryParseQuotedString(text, 2, 0),
+                () -> FieldGrammar.isQuotedString(text, 2, 0), () -> FieldGrammar.parseFieldValue(text, 2, 1),
+                () -> FieldGrammar.tryParseFieldValue(text, 2, 1), () -> FieldGrammar.isFieldValue(text, 2, 1));
         for (Executable call : misuse) {
             assertThrows(IndexOutOfBoundsException.class, call);
         }
@@ -438,6 +456,83 @@ class FieldGrammarTest {
                 assertThrows(FieldSyntaxException.class, () -> FieldGrammar.parseFieldValue("abc\n")).getMessage());
         assertEquals(10, Set.of(Reason.values()).stream().map(reason -> new FieldSyntaxException(reason, 0).detail())
                 .collect(Collectors.toSet()).size());
+    }
+
+    /**
+     * An index beyond 16 bits, and one near the largest an {@code int} holds, is answered whole: each reason's, and
+     * each scan's. The text is computed, a character an index, so that it holds no array of its length.
+     */
+    @Test
+    void anIndexBeyondSixteenBitsIsAnsweredWhole() {
+        int largest = Integer.MAX_VALUE;
+        List<Refused> quoted = List.of(new Refused("x", Reason.NO_OPENING_QUOTE, 0),
+                new Refused("\"ab", Reason.UNCLOSED_QUOTE, 0), new Refused("\"a\\\u0001\"", Reason.QUOTED_PAIR, 2),
+                new Refused("\"a\u0001\"", Reason.QUOTED_CHARACTER, 2),
+                new Refused("\"a\"b", Reason.AFTER_CLOSING_QUOTE, 3));
+        List<Refused> values = List.of(new Refused(" a", Reason.LEADING_WHITESPACE, 0),
+                new Refused("a ", Reason.TRAILING_WHITESPACE, 1), new Refused("a\rb", Reason.CR_LF_OR_NUL, 1),
+                new Refused("a\u0001b", Reason.CONTROL, 1), new Refused("a\u00e9b", Reason.BEYOND_ASCII, 1));
+        for (int at : new int[] {0x10000, 0x1FFFF, 0x12345678, largest - 16}) {
+            for (Refused r : quoted) {
+                Computed text = new Computed(largest, at, r.text(), 'a');
+                FieldSyntaxException e = assertThrows(FieldSyntaxException.class,
+                        () -> FieldGrammar.parseQuotedString(text, at, at + r.text().length()), r.text());
+                assertEquals(r.reason() + " " + ((long) at + r.index()), e.reason() + " " + e.index(), r.text());
+            }
+            for (Refused r : values) {
+                Computed text = new Computed(largest, at, r.text(), 'a');
+                FieldSyntaxException e = assertThrows(FieldSyntaxException.class,
+                        () -> FieldGrammar.parseFieldValue(text, at, at + r.text().length()), r.text());
+                assertEquals(r.reason() + " " + ((long) at + r.index()), e.reason() + " " + e.index(), r.text());
+            }
+            assertEquals(at + 2, FieldGrammar.tokenEnd(new Computed(largest, at, "ab;", 'a'), at, at + 3));
+            assertEquals(at + 1, FieldGrammar.tokenStart(new Computed(largest, at, ";ab", 'a'), at, at + 3));
+            assertEquals(at + 2, FieldGrammar.owsEnd(new Computed(largest, at, " \tx", ' '), at, at + 3));
+            assertEquals(at + 1, FieldGrammar.owsStart(new Computed(largest, at, "x \t", ' '), at, at + 3));
+            FieldSyntaxException e = assertThrows(FieldSyntaxException.class,
+                    () -> FieldGrammar.tokenOrQuotedString(new Computed(at + 2, at, "\u0001", 'a')));
+            assertEquals(Reason.QUOTED_CHARACTER + " " + at, e.reason() + " " + e.index());
+        }
+        // A scan over the whole of the longest text answers its length, and its start.
+        assertEquals(largest, FieldGrammar.tokenEnd(new Computed(largest, 0, "", 'a'), 0, largest));
+        assertEquals(0, FieldGrammar.owsStart(new Computed(largest, 0, "", ' '), 0, largest));
+    }
+
+    /** The writer's capacity is its value's length and two quotes, and never an {@code int} that has overflowed. */
+    @Test
+    void theWritersCapacityNeverOverflows() {
+        assertEquals(2, FieldGrammar.quotedCapacity(0));
+        assertEquals(Integer.MAX_VALUE, FieldGrammar.quotedCapacity(Integer.MAX_VALUE - 2));
+        assertEquals(Integer.MAX_VALUE - 1, FieldGrammar.quotedCapacity(Integer.MAX_VALUE - 1));
+        assertEquals(Integer.MAX_VALUE, FieldGrammar.quotedCapacity(Integer.MAX_VALUE));
+    }
+
+    /**
+     * A text of {@code length} characters, each {@code fill} but {@code tail}, which stands at {@code at}. It is
+     * computed a character an index, and holds no array of its length.
+     */
+    private record Computed(int length, int at, String tail, char fill) implements CharSequence {
+
+        @Override
+        public char charAt(int index) {
+            Objects.checkIndex(index, length);
+            return index >= at && index - at < tail.length() ? tail.charAt(index - at) : fill;
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            Objects.checkFromToIndex(start, end, length);
+            StringBuilder built = new StringBuilder(end - start);
+            for (int i = start; i < end; i++) {
+                built.append(charAt(i));
+            }
+            return built.toString();
+        }
+
+        @Override
+        public String toString() {
+            return "a computed text of " + length + " characters";
+        }
     }
 
     /** A function of a range, as the ranged forms are. */

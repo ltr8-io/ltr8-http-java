@@ -136,8 +136,10 @@ caller's own. **A value is written whatever its length**, so `toString()` may gi
 no `MediaType` a caller holds is refused by `violation` for a length.
 
 `FieldGrammar` holds no text to a length, and each of its questions takes time linear in the text. A question that
-answers whether, or an index, builds nothing and reads each character once at most, but for the whitespace before the
-comma `listElementEnd` ends at, which it reads a second time; `tokenStart` and `owsStart` read from the right. A
+answers whether, or an index, builds nothing and reads each character once at most, but the list's two:
+`listElementStart` reads each comma it steps past, and the character it stops at, twice, and `listElementEnd` reads
+back from the comma it ends at over the whitespace before it and the character before that. `tokenStart` and
+`owsStart` read from the right. A
 `parse` or `tryParse` form reads the text once and builds its value, a `String` no longer than the text, and reads a
 quoted string that holds a `quoted-pair` a second time to unescape it. `tokenOrQuotedString` reads its value up to
 three times and builds a text at most two characters longer than twice the value. A caller that reads a field bounds
@@ -513,9 +515,10 @@ MediaRange one = longer.parseRange(buffer, from, to);                    // one 
 ```
 
 The bound on the length bounds the number of ranges and of empty elements, and the read takes time linear in the
-text, so no option counts them. The list reads the whitespace before a comma three times, once to the comma, once back
-from it and once on to the next element, and each other character of the list once; each element is then read as a
-media type's text is, a fixed number of times a character.
+text, so no option counts them. A walk of the list reads each character at most three times: the whitespace before a
+comma, the comma and each element's first character three times, an element's last character twice where whitespace
+or a comma follows it, and every other character once. Each element is then read as a media type's text is, a fixed
+number of times a character.
 
 ## What a parse allocates
 

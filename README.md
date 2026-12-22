@@ -13,6 +13,9 @@ https://ltr8.io.
 It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parameters, such as
 `text/html;charset=utf-8`.
 
+It reads and writes the Structured Field Values of [RFC 9651](https://www.rfc-editor.org/rfc/rfc9651), in the package
+`io.ltr8.http.structured` ([below](#structured-field-values)).
+
 ## Requirements
 
 - Java 21 or later: the jar is compiled with `--release 21`.
@@ -20,7 +23,7 @@ It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parame
   (`io.ltr8:ltr8-unicode-units`, module `io.ltr8.unicode.units`), which counts a text's and a name's code points and
   quotes an argument the caller gave, and none outside the ltr8 libraries.
 
-The module is `io.ltr8.http`, exporting the package `io.ltr8.http`.
+The module is `io.ltr8.http`, exporting the packages `io.ltr8.http` and `io.ltr8.http.structured`.
 The coordinates are `io.ltr8:ltr8-http:1.0.0`, on Maven Central:
 
 ```kotlin
@@ -388,10 +391,110 @@ a text with no parameters and some 25 ns for one with a parameter whose subtype 
 `HashMap` is quicker on the canonical spelling, even though each lookup allocates its substring, and slower than
 `parse` on any other, which it does not hold: it compares text, and a media type's equality is not the text's.
 
+## Structured Field Values
+
+The package `io.ltr8.http.structured` reads and writes the Structured Field Values of
+[RFC 9651](https://www.rfc-editor.org/rfc/rfc9651): the types a field is defined as, as `Priority` (RFC 9218) is a
+Dictionary and `Cache-Status` (RFC 9211) a List. It reads a text by the parsing algorithm of RFC 9651 §4.2, step for
+step, and writes a value by the serializing algorithm of §4.1, as the one canonical text: a field read and written
+again is that text. Where the RFC's ABNF and its algorithms part, the algorithms are followed, as the RFC says.
+
+**A caller says which type the field is**, since a field's type is its definition and not its text (§4.2):
+`SfItem.parse`, `SfList.parse` or `SfDictionary.parse`, each with `tryParse` and `isValid` beside it.
+
+**A caller joins a field's lines first.** A field sent on several lines is one value: the caller joins its lines, in the
+order they came, each after the first preceded by a comma and a space (`", "`), and reads the joined text, as §4.2
+asks. A read of one line alone may refuse a value the joined lines spell, or give another value.
+
+| RFC 9651 | Java |
+|---|---|
+| Item | `SfItem(BareItem bareItem, Parameters parameters)` |
+| List | `SfList(List<Member> members)`, a `Member` an `SfItem` or an `InnerList` |
+| Dictionary | `SfDictionary`, an ordered map of keys to `Member`s |
+| Inner List | `InnerList(List<SfItem> items, Parameters parameters)` |
+| Parameters | `Parameters`, an ordered map of keys to `BareItem`s |
+| Integer | `SfInteger(long value)`, from -999,999,999,999,999 to 999,999,999,999,999 |
+| Decimal | `SfDecimal(BigDecimal value)`, at most 12 digits before the point and 3 after |
+| String | `SfString(String value)`, of the characters U+0020 to U+007E |
+| Token | `SfToken(String value)` |
+| Byte Sequence | `SfByteSequence(byte[] value)`, which copies the array in and out |
+| Boolean | `SfBoolean(boolean value)` |
+| Date | `SfDate(Instant value)`, whole seconds in the Integer's range |
+| Display String | `SfDisplayString(String value)`, any Unicode scalar values |
+
+`BareItem` is a sealed interface of the eight bare items, and `Member` one of the two members, so a `switch` over
+either needs no `default`. A String and a Token are apart, as the RFC keeps them: `"a"` and `a` are not equal. A
+Decimal is held exactly, rounded to three places as §4.1.5 writes it, the even digit where it is midway, so
+`new SfDecimal(new BigDecimal("0.0025"))` is `0.002` and equals one made of `0.002`. Every value is immutable and is
+judged as it is made: a key, a number, a String, a Token, a Date or a Display String that §4.1 could not write is
+refused with a `StructuredFieldValueException` and its `reason()`. A Dictionary and Parameters keep their keys in
+order and are equal only in the same order; a key given again keeps its place and takes the new value, as §4.2.2
+reads it. `asMap()` gives either as an unmodifiable `SequencedMap`.
+
+Reading a `Priority`, `u=3, i`, its urgency an Integer and its incremental flag a Boolean:
+
+```java
+SfDictionary priority = SfDictionary.parse("u=3, i");
+long urgency = priority.get("u").orElse(null) instanceof SfItem(SfInteger(long u), Parameters p)
+        && u >= 0 && u <= 7 ? u : 3;
+boolean incremental = priority.get("i").orElse(null) instanceof SfItem(SfBoolean(boolean i), Parameters p) && i;
+String written = SfDictionary.of().with("u", SfItem.of(new SfInteger(5)))
+        .with("i", SfItem.of(new SfBoolean(true))).toString();   // u=5, i
+```
+
+Reading a `Cache-Status`, a List of caches, each a Token or a String with its parameters:
+
+```java
+SfList status = SfList.parse("ExampleCache; hit, Origin; fwd=uri-miss; stored, \"CDN Company\"; ttl=376");
+for (Member member : status.members()) {
+    if (member instanceof SfItem(BareItem cache, Parameters parameters)) {
+        boolean hit = parameters.get("hit").orElse(null) instanceof SfBoolean(boolean b) && b;
+        String forward = parameters.get("fwd").orElse(null) instanceof SfToken(String fwd) ? fwd : "-";
+        System.out.println(cache + " " + hit + " " + forward);   // ExampleCache true -, and so on
+    }
+}
+status.toString();   // ExampleCache;hit, Origin;fwd=uri-miss;stored, "CDN Company";ttl=376
+```
+
+A text that is no field of the type is refused with a `StructuredFieldSyntaxException`, whose `reason()` is one of 27
+and whose `index()` is where the text breaks the rule, in UTF-16 units from the start of the sequence, a range's into
+the caller's buffer. A text past its length bound is refused with a `StructuredFieldConstraintException`, before
+anything else of it is read. Both are a `StructuredFieldParserException`, a sealed base of their own beside
+`MediaTypeParserException`, and an `IllegalArgumentException`. A refusal holds nothing of the text.
+
+| What is read as a structured field | Default `maxLength` | At most | What is counted |
+|---|---|---|---|
+| an Item, a List or a Dictionary, by every read of `SfItem`, `SfList`, `SfDictionary` and `StructuredFieldParser` | 32,768 | 262,144 | code points of the text |
+
+The default is the least power of two that holds the largest value RFC 9651 §3 asks a parser to read, a Byte Sequence
+of 16,384 octets, which is 21,850 characters. Each of the other least sizes fits within it taken alone, with short
+members: a List or a Dictionary of 1,024 members, an Inner List or Parameters of 256, a key of 64 characters, a String
+of 1,024 and a Token of 512. Taken all at once, they would make a field of some hundreds of thousands of characters,
+which the default does not read. To read more, a caller builds a parser:
+
+```java
+StructuredFieldParser<SfList> longer = SfList.parser().maxLength(100_000).build();
+```
+
+The options are `maxLength`, from 1 to 262,144, and `minLength`, 0 unless it is set; `build()` refuses any other with
+an `IllegalArgumentException`. A value is written whatever its length.
+
+A Byte Sequence is read as §4.2.7 asks: a missing or short padding and pad bits that are not zero are accepted, and a
+`=` beyond what completes the last group of four is refused (`BYTE_SEQUENCE_PADDING`). A Display String's octets are
+judged as UTF-8 by ltr8-unicode-units, each ill-formed sequence refused at its first `%`.
+
+The tests read the HTTP working group's tests of RFC 9651,
+[httpwg/structured-field-tests](https://github.com/httpwg/structured-field-tests), every case of every file at the
+commit `STRUCTURED_FIELD_TESTS_PIN` names, which `scripts/fetch-structured-field-tests.sh` fetches into
+`.structured-field-tests/`. They are the IETF Trust's, under the BSD-style licence of their `LICENSE.md`, and are not
+copied into this repository. Every case passes. Of the eight a parser may refuse, one is refused, the Byte Sequence
+with a padding of more `=` than its last group takes, and seven are read.
+
 ## Building
 
 ```
 scripts/fetch-suite.sh           # fetches the project's conformance suite, which the tests read
+scripts/fetch-structured-field-tests.sh   # fetches the working group's tests of RFC 9651, which the tests read
 ./gradlew build                  # compiles, generates the Javadoc and runs the tests
 ./gradlew publishToMavenLocal    # installs io.ltr8:ltr8-http, at the version build.gradle.kts names, in ~/.m2
 ```
@@ -401,7 +504,9 @@ another, run the build with `JAVA_HOME` set to it.
 
 The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
 commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-http`, when it holds that
-commit, and otherwise from GitHub. Without it the tests fail, saying to run the script.
+commit, and otherwise from GitHub. Without it the tests fail, saying to run the script. The working group's tests of
+RFC 9651 are fetched from GitHub into `.structured-field-tests/` at the commit `STRUCTURED_FIELD_TESTS_PIN` names, and
+the tests fail without them in the same way.
 
 ## Issues and contributions
 

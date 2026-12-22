@@ -17,6 +17,13 @@ the top-level types listed, the RFC 6839 suffixes listed) and refuses one it doe
 takes them nowhere else. `HeldMediaTypes` is a value function that returns the instance it holds where the text spells
 a media type equal to it.
 
+The package `io.ltr8.http.structured` reads and writes RFC 9651's Structured Field Values: `SfItem`, `SfList` and
+`SfDictionary`, each with `parse`, `tryParse`, `isValid` and `parser()`, which builds a `StructuredFieldParser`; the
+members `InnerList` and `Parameters`; and `BareItem`, sealed over eight records, `SfInteger` to `SfDisplayString`.
+`Reader` follows §4.2 step for step and `Writer` §4.1. Its refusals of a text have their own sealed base,
+`StructuredFieldParserException`, over a syntax and a constraint kind; a value a caller makes is refused with a
+`StructuredFieldValueException`, apart from the base.
+
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
 
@@ -54,6 +61,7 @@ original, and an issue or pull request such a message names is that repository's
 
 ```
 scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
+scripts/fetch-structured-field-tests.sh   # httpwg/structured-field-tests at STRUCTURED_FIELD_TESTS_PIN
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
 ./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it
 ./gradlew test --tests "io.ltr8.http.<a test class>"
@@ -84,8 +92,16 @@ with what was inlined. It prints each figure the README states and holds it as a
 allocating more: a figure guards against a regression, and a JDK that allocates less has made none. A change that
 moves a figure changes the README with it, the size of a value too, which the test does not hold.
 
-The module is `io.ltr8.http`, exports the one package of that name and requires `io.ltr8.unicode.units`, not
-transitively.
+The tests also read the HTTP working group's tests of RFC 9651, httpwg/structured-field-tests, which
+`WorkingGroupTestsTest` reads through `io.ltr8.vectors.StructuredFieldTests` from `.structured-field-tests/`, at the
+commit `STRUCTURED_FIELD_TESTS_PIN` names. `scripts/fetch-structured-field-tests.sh` fetches them from GitHub, and CI
+runs it before the build. They are the IETF Trust's, under the BSD-style licence of their `LICENSE.md`, and are ignored
+by git and in no jar. Without them, or at another commit, the reader fails and says to run the script; it never skips.
+The test asserts the count of records read and made and what is answered for each that may fail, so moving the pin is a
+change of its own.
+
+The module is `io.ltr8.http`, exports the packages `io.ltr8.http` and `io.ltr8.http.structured`, and requires
+`io.ltr8.unicode.units`, not transitively.
 
 ## A change
 
@@ -197,7 +213,12 @@ Each is easy to break silently; the test that holds it is named.
   README's table states the default and the greatest bound: `theReadmeStatesTheBounds`.
 - **A character of a text is read by `MediaType.charAt`**, never by the sequence's own method, which is an interface call
   in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
-  the sources).
+  the sources). The structured fields' package reads through its own `Rfc9651.charAt`, the same method.
+- **A structured field is read as RFC 9651 §4.2 reads it, and written as §4.1 writes it**: every record of the working
+  group's tests holds (`WorkingGroupTestsTest`), every reason at its index (`structured.SyntaxReasonTest`), every value
+  a caller makes reads back from its text (`RoundTripTest`), and a value §4.1 could not write is refused as it is made
+  (`ValueTest`). A step 1 refusal, a character beyond ASCII, is judged when the read fails, over the whole text, so its
+  answer is the step's own.
 - **Equality is the RFCs'**: names without ASCII case, parameters a map, a quoted value equal to its token, and only
   `charset`'s value folded, a closed list. `MediaTypeTest.namesFoldAndAQuotedValueEqualsItsToken`,
   `aValueOtherThanCharsetKeepsItsCase` and `parametersAreAMap`.

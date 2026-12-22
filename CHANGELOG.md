@@ -5,6 +5,13 @@ is this port's own.
 
 ## Unreleased
 
+- The package `io.ltr8.http.structured`, which the module now exports, reads and writes the Structured Field Values
+  of RFC 9651: an Item, a List and a Dictionary, read as §4.2 reads them and written as the one canonical text of
+  §4.1, with Inner Lists, Parameters and the eight bare items. A text is refused with a
+  `StructuredFieldSyntaxException`, of 27 reasons and an index, or, past its length bound of 32,768 code points by
+  default, with a `StructuredFieldConstraintException`; both are a `StructuredFieldParserException`. A value a caller
+  makes that RFC 9651 could not write is refused with a `StructuredFieldValueException`.
+
 ## 1.0.0 - 2026-12-17
 
 The first release. It reads the media type of RFC 6838, with the parameters of RFC 9110 and the structured syntax suffix

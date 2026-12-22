@@ -88,6 +88,18 @@ class ParserOptionsTest {
     }
 
     @Test
+    void theReadmeStatesTheBounds() throws java.io.IOException {
+        List<String[]> rows = java.nio.file.Files.readString(java.nio.file.Path.of("README.md")).lines()
+                .dropWhile(line -> !line.startsWith("| What is read as a structured field | Default `maxLength` |"))
+                .skip(2).takeWhile(line -> line.startsWith("|")).map(row -> row.split("\\|")).toList();
+        assertEquals(1, rows.size());
+        assertEquals("32,768 262,144", rows.get(0)[2].strip() + " " + rows.get(0)[3].strip());
+        assertEquals(32_768, SfItem.parser().build().maxLength());
+        assertEquals(262_144, SfItem.parser().maxLength(262_144).build().maxLength());
+        assertThrows(IllegalArgumentException.class, () -> SfItem.parser().maxLength(262_145).build());
+    }
+
+    @Test
     void anOptionOutsideItsRangeIsRefusedAsTheParserIsBuilt() {
         assertEquals(262_144, SfList.parser().maxLength(262_144).build().maxLength());
         assertEquals(1, SfList.parser().maxLength(1).build().maxLength());

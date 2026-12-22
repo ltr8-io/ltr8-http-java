@@ -14,6 +14,25 @@ is this port's own.
 - `FieldSyntaxException`: the field grammar's refusal, an `IllegalArgumentException` with a `reason()` of ten and
   an `index()`, holding nothing of the text. It is not a `MediaTypeParserException`.
 - A media type reads and writes its parameters by `FieldGrammar`'s rules, through the same code. No answer changes.
+- `Accept`: the value of RFC 9110's `Accept` field, read by `Accept.parse`, `tryParse` and `isValid`, or by an
+  `AcceptParser` from `Accept.parser()` with `minLength` and `maxLength`, whole or over a range. It is the list of
+  `MediaRange`s in the field's order, read by RFC 9110 §5.6.1's list rule for a recipient, and `weight(mediaType)` is
+  the weight it gives a media type by §12.5.1, 0 where no range matches. The text is the field's combined value: a
+  caller with several lines joins them with `", "`.
+- `FieldGrammar.listElementStart` and `listElementEnd`: RFC 9110 section 5.6.1's list, walked in place. The first is
+  where the next element begins, past commas, whitespace and the empty elements a recipient ignores; the second where
+  the element that begins there ends, a comma in a quoted string separating nothing. The list is split and not
+  judged, and is not RFC 9651's List. `Accept` reads its list by them.
+- `MediaRange`: `*/*`, `type/*` or `type/subtype` with parameters, and its weight, RFC 9110 §12.4.2's `qvalue` held in
+  thousandths as an `int` from 0 to 1,000. `matches(mediaType)` says whether it covers a media type. `MediaRange.parse`,
+  `tryParse` and `isValid` read one alone, as one element of a list is read, and an `AcceptParser`'s `parseRange`,
+  `tryParseRange` and `isValidRange` read one to its bound, `parseRange` and `tryParseRange` whole or over a range.
+- An `Accept` value is at most 1,024 code points unless `maxLength` is set, and 8,192 at most.
+- The refusals of `Accept`: `AcceptParserException`, a sealed base beside `MediaTypeParserException` and an
+  `IllegalArgumentException`, which permits `AcceptSyntaxException`, with a reason and an index, and
+  `AcceptConstraintException`, with the constraint and its `bound()`. A refusal holds nothing of the text.
+- `MediaType` answers as it did: it refuses a media range with `MEDIA_RANGE`, and a parameter named `q` is its
+  parameter like any other.
 
 ## 1.0.0 - 2026-12-17
 

@@ -218,7 +218,14 @@ class LengthBoundTest {
         List<String[]> rows = readme.lines()
                 .dropWhile(line -> !line.startsWith("| What is read | Default `maxLength` | At most |")).skip(2)
                 .takeWhile(line -> line.startsWith("|")).map(row -> row.split("\\|")).toList();
-        assertEquals(1, rows.size());
+        assertEquals(2, rows.size());
+        assertTrue(rows.get(1)[1].contains("`Accept`"));
+        int acceptBound = number(rows.get(1)[2]);
+        assertTrue(Accept.isValid("a/b;c=" + "d".repeat(acceptBound - 6)));
+        assertThrows(AcceptConstraintException.class, () -> Accept.parse("a/b;c=" + "d".repeat(acceptBound - 5)));
+        int acceptMost = number(rows.get(1)[3]);
+        assertTrue(Accept.parser().maxLength(acceptMost).build().isValid("a/b;c=" + "d".repeat(acceptMost - 6)));
+        assertThrows(IllegalArgumentException.class, () -> Accept.parser().maxLength(acceptMost + 1).build());
         int bound = number(rows.get(0)[2]);
         assertTrue(MediaType.isValid("a/b;c=" + "d".repeat(bound - 6)));
         assertEquals("MAX_LENGTH", answer(0, () -> MediaType.parse("a/b;c=" + "d".repeat(bound - 5))));

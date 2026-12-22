@@ -37,6 +37,7 @@ class MediaTypeParseAllocationTest {
     private static final String HTML = "text/html;charset=utf-8";
     private static final StringBuilder HTML_BUILDER = new StringBuilder(HTML);
     private static final String HTML_SPELLED = "Text/HTML; Charset=\"UTF-8\"";
+    private static final String LIST = " , text/html;x=\"a,b\" , */*";
     private static final String HTML_QUOTED = "text/html;charset=\"utf-8\"";
     private static final String JSON = "application/json";
     private static final String REFUSED = "text/html;charset";
@@ -335,6 +336,8 @@ class MediaTypeParseAllocationTest {
         ledger.none("FieldGrammar.isOwsChar", () -> sink = FieldGrammar.isOwsChar('\t'));
         ledger.none("FieldGrammar.owsEnd", () -> sink = FieldGrammar.owsEnd(HTML_SPELLED, 10, HTML_SPELLED.length()));
         ledger.none("FieldGrammar.owsStart", () -> sink = FieldGrammar.owsStart(HTML_SPELLED, 0, 11));
+        ledger.none("FieldGrammar.listElementStart", () -> sink = FieldGrammar.listElementStart(LIST, 0, LIST.length()));
+        ledger.none("FieldGrammar.listElementEnd", () -> sink = FieldGrammar.listElementEnd(LIST, 3, LIST.length()));
         ledger.none("FieldGrammar.isQuotedString", () -> sink = FieldGrammar.isQuotedString(QUOTED));
         ledger.none("FieldGrammar.isQuotedString ranged",
                 () -> sink = FieldGrammar.isQuotedString(QUOTED_IN_BUFFER, 8, 8 + QUOTED.length()));

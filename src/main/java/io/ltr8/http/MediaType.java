@@ -54,6 +54,9 @@ public final class MediaType {
     /** The one parameter name whose value folds, held so that a parse that reads it copies nothing for the name. */
     private static final String CHARSET = "charset";
 
+    /** The parameter name that is a media range's weight, and no parameter of the range. */
+    private static final String WEIGHT = "q";
+
     private final String type;
     private final String subtype;
     private final Map<String, String> parameters;
@@ -160,10 +163,17 @@ public final class MediaType {
     /** The canonical text. */
     @Override
     public String toString() {
-        StringBuilder text = new StringBuilder(type).append('/').append(subtype);
+        return appendParameters(new StringBuilder(type).append('/').append(subtype), parameters).toString();
+    }
+
+    /**
+     * Writes {@code parameters} as the canonical text does, each as {@code ;name=value}, the value a token where it is
+     * one and a quoted-string otherwise: a media range's text writes its parameters as a media type's.
+     */
+    static StringBuilder appendParameters(StringBuilder text, Map<String, String> parameters) {
         parameters.forEach((name, value) -> FieldGrammar.appendTokenOrQuoted(text.append(';').append(name).append('='),
                 value));
-        return text.toString();
+        return text;
     }
 
     /**
@@ -261,6 +271,17 @@ public final class MediaType {
      * names read so that a repeat is found without reading them again.
      */
     static long parameters(CharSequence text, int to, int i, Map<String, String> into) {
+        return parameters(text, to, i, into, null);
+    }
+
+    /**
+     * {@link #parameters(CharSequence, int, int, Map)}, but that where {@code weight} is not null, and then
+     * {@code into} is not null either, a parameter named {@code q} in any case is a media range's weight (RFC 9110
+     * §12.5.1): it is put not into {@code into} but into {@code weight}, its value's start at 0 and end at 1, as
+     * written, quotes and all, and a second one is a {@link Reason#DUPLICATE_PARAMETER}. {@code weight[0]} is -1 where
+     * none has been read. Its value is judged by the caller, which knows the grammar of a {@code qvalue}.
+     */
+    static long parameters(CharSequence text, int to, int i, Map<String, String> into, int[] weight) {
         int first = -1;
         Set<String> names = null;
         while (i < to) {
@@ -304,7 +325,11 @@ public final class MediaType {
             }
             i = valueEnd;
             boolean repeated;
-            if (into != null) {
+            if (weight != null && MediaTypeParser.isFolded(text, nameStart, nameEnd, WEIGHT)) {
+                repeated = weight[0] >= 0;
+                weight[0] = valueStart;
+                weight[1] = valueEnd;
+            } else if (into != null) {
                 boolean charset = MediaTypeParser.isFolded(text, nameStart, nameEnd, CHARSET);
                 String value = !quoted ? text.subSequence(valueStart, valueEnd).toString()
                         : escaped ? FieldGrammar.unquoted(text, valueStart + 1, valueEnd - 1)

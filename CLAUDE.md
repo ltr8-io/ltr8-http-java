@@ -17,8 +17,18 @@ the top-level types listed, the RFC 6839 suffixes listed) and refuses one it doe
 takes them nowhere else. `HeldMediaTypes` is a value function that returns the instance it holds where the text spells
 a media type equal to it.
 `FieldGrammar` answers RFC 9110 section 5's grammar of a field as static questions, a token, a field name, a quoted
-string and a field value, and refuses with `FieldSyntaxException`, the field grammar's one kind of refusal; the media
-type reads and writes its parameters through the same code.
+string, a field value and the elements of a list, and refuses with `FieldSyntaxException`, the field grammar's one kind
+of refusal; the media type reads and writes its parameters through the same code.
+
+`Accept` is the value of RFC 9110's `Accept` field: the `MediaRange`s it lists, each with its weight in thousandths, and
+`weight(mediaType)`, the weight it gives a media type. `Accept.parse`, `tryParse` and `isValid` read one, and
+`Accept.parser()` builds an `AcceptParser` with `minLength` and `maxLength`. `MediaRange.parse`, `tryParse` and
+`isValid`, and the parser's `parseRange` forms, read one element alone, by the code that reads each element of a
+list. Its refusals are a sealed base of their own, `AcceptParserException`, over `AcceptSyntaxException` and
+`AcceptConstraintException`. A range is read by the media
+type's own code (`MediaType.parameters`, the name checks) with `*` admitted where a range has it; the list rule is
+`FieldGrammar`'s public `listElementStart` and `listElementEnd`, and the weight's grammar `QualityValue`'s, each in that
+one place.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -79,11 +89,13 @@ script; it never skips. `.suite/` is ignored by git and is in no jar. The reader
 JSON reader in the test sources, since the JDK has none and JUnit stays the tests' one dependency. Moving the pin is a
 change of its own, and the report gives the count of cases run and of those skipped, which `HubVectorsTest` asserts.
 The skipped are the cases of octets that are no UTF-8, which no `CharSequence` holds and the hub's
-`docs/differences.md` declares. `HubVectorsTest` judges the media type's two formats itself and the field grammar's
-eleven through `FieldGrammarVectors`, and a format the reader does not know fails it. Each case is asked of every entry
+`docs/differences.md` declares. `HubVectorsTest` judges the media type's two formats itself, the field grammar's
+eleven through `FieldGrammarVectors`, and the five of `Accept` and the list rule through `AcceptVectors`, and a format
+the reader does not know fails it. Each case is asked of every entry
 point that answers it: the whole text, and a range of it inside text that a read past the range would take, over a
 `String`, a `StringBuilder` and a `CharBuffer`; and `parse`, `tryParse` and `is` alike. A case that asks other than
-its format's number of questions, `FieldGrammarVectors.QUESTIONS`, fails, so a format read and not asked is seen. An
+its format's number of questions, `FieldGrammarVectors.QUESTIONS` or `AcceptVectors.QUESTIONS` (and
+`QUESTIONS_UNDER_OPTIONS` for a case that sets options), fails, so a format read and not asked is seen. An
 index the library answers counts UTF-16 units, and the reader converts it to the code points the suite counts. The
 writer's refusal is held to its reason alone, as the suite states it; `FieldGrammarTest` holds its index.
 
@@ -235,11 +247,17 @@ Each is easy to break silently; the test that holds it is named.
   `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld`, `theCallersOwnSetComparesParametersAsAMap`,
   `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`, `aNameThatHashesAsAHeldOneDoesIsNotIt` and
   `onlyAsciiFoldsIntoAHeldName`.
+- **A range of `Accept` is judged as a media type is, by the same code, and a media type answers as it did**: a
+  parameter named `q` is a weight only where a range is read, and `MediaType` still refuses a range with
+  `MEDIA_RANGE`. `AcceptTest.eachRefusalHasItsReasonAndIndex`, `aMediaTypeStillRefusesARange` and
+  `theRfcsTableOfWeightsHolds`, and `HubVectorsTest`. A range read alone answers as its element in a list does:
+  `AcceptTest.aRangeReadAloneAnswersAsItsElementInTheList`.
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character of it or a value made from it, the media type a constraint refuses included, so that it is safe to log.
   A message states the reason, the index and a name's length; only an argument the caller gave, a type or suffix
   listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path:
-  a new path is a new row; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar.
+  a new path is a new row, and `noRefusalOfAcceptHoldsAPieceOfTheTextOrACause` its rows of `Accept` and a range
+  alone; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar.
 - **A media type's parameters are read by `FieldGrammar`'s code, not by a copy of it**, so a quoted value and a
   quoted string answer alike, character for character, reason for reason and index for index, and the one choice of
   `obs-text`, `FieldGrammar.OBS_TEXT`, decides both.
@@ -250,9 +268,10 @@ Each is easy to break silently; the test that holds it is named.
   `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
-- **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
-  reasons and the five constraints, and the field grammar's ten reasons, so that nothing is added unnoticed. The test
-  does not read the hub's `docs/surface.md`: a change to a public name is a change to that page too.
+- **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the media type's
+  fourteen reasons and five constraints, the field grammar's ten reasons, and `Accept`'s fourteen reasons and two
+  constraints, so that nothing is added unnoticed. The test does not read the hub's `docs/surface.md`: a change to a
+  public name is a change to that page too.
 - **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
   a refusal only what the README names**, each figure held as a ceiling, so the size of a value itself is not held. They
   are of one object layout, which `parseAllocation` sets, since JDK 27's default differs, and a thrown refusal's of a

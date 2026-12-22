@@ -22,7 +22,8 @@ import org.junit.jupiter.api.TestFactory;
  * The hub's conformance suite ({@code .suite/cases/}), every case of a media type judged through each entry point of
  * {@link MediaType} and {@link MediaTypeParser}: whole and over a range, through a parser built without functions and
  * with the caller's, with a refusal that throws and one that answers, and the value read held to the case field by
- * field and by its canonical text. A case of the field grammar is judged by {@link FieldGrammarVectors}.
+ * field and by its canonical text. A case of the field grammar is judged by {@link FieldGrammarVectors}, and one of
+ * {@code Accept} and the list rule by {@link AcceptVectors}.
  */
 class HubVectorsTest {
 
@@ -37,9 +38,13 @@ class HubVectorsTest {
     private static final String BEFORE = "a/b;";
     private static final String AFTER = ";x";
 
-    /** The media type's two formats and the field grammar's eleven: a format the suite holds beyond them fails. */
+    /**
+     * The media type's two formats, the field grammar's eleven and the five of {@code Accept} and the list rule: a format
+     * the suite holds beyond them fails.
+     */
     private static Map<String, Format> formats() {
         Map<String, Format> formats = new LinkedHashMap<>(FieldGrammarVectors.FORMATS);
+        formats.putAll(AcceptVectors.FORMATS);
         formats.put("media-type", new Format(OPTIONS, reasons(), OPTIONS, Set.of("max_length")));
         formats.put("restricted-name", Format.whether(Set.of()));
         return Map.copyOf(formats);
@@ -57,7 +62,7 @@ class HubVectorsTest {
     private static final Set<String> LACKS = Set.of("octets");
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and those skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(8644, Map.of("octets", 471));
+    private static final Counts COUNTS = new Counts(17452, Map.of("octets", 471));
 
     @TestFactory
     List<DynamicTest> everyCaseOfTheHubsSuiteHolds() {
@@ -68,6 +73,7 @@ class HubVectorsTest {
         return switch (c.format()) {
             case "restricted-name" -> name(c);
             case "media-type" -> mediaType(c);
+            case "list-elements", "media-range", "accept", "accept-text", "accept-weight" -> AcceptVectors.judge(c);
             default -> FieldGrammarVectors.judge(c);
         };
     }

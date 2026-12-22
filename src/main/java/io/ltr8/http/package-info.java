@@ -8,6 +8,9 @@
  *       {@link io.ltr8.http.HeldMediaTypes} is the value function returning the instance it holds.</li>
  *   <li>{@link io.ltr8.http.FieldGrammar} -- RFC 9110 section 5's grammar of a field: a token, a field name, a
  *       quoted string and a field value, refused with a {@link io.ltr8.http.FieldSyntaxException}.</li>
+ *   <li>{@link io.ltr8.http.Accept} -- the value of RFC 9110's {@code Accept} field, a list of
+ *       {@link io.ltr8.http.MediaRange}s each with its weight, and the weight it gives a media type; read by
+ *       {@link io.ltr8.http.AcceptParser}.</li>
  * </ul>
  */
 package io.ltr8.http;

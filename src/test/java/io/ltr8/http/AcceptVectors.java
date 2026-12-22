@@ -231,6 +231,15 @@ final class AcceptVectors {
             }
         }
         same(asks.isValidName(), asks.isValid().ask(parser, text), c.accepted() != null, differences);
+        if (field && c.options() == null && c.accepted() != null) {
+            // The README's lenient reading gives what a strict read gives of a field it accepts: a check of the
+            // README's example, and no question of the format, so it is not counted.
+            List<MediaRange> lenient = FieldListTest.lenient(text);
+            if (!ranges(new Accept(lenient)).equals(c.accepted())) {
+                differences.add(HubSuite.differs("the README's lenient reading", c.accepted(),
+                        ranges(new Accept(lenient))));
+            }
+        }
         if (c.options() == null) {
             String type = field ? "Accept" : "MediaRange";
             raising(type + ".parse", text, () -> field ? Accept.parse(text) : MediaRange.parse(text), 0, c, value,

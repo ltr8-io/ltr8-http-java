@@ -93,8 +93,8 @@ public final class AcceptParser {
      * The media range and weight {@code text} spells: one element of an {@code Accept} list, read by the same code as
      * each element {@link #parse(CharSequence)} reads, held to this parser's {@code minLength} and {@code maxLength}.
      * It answers as a list read answers of that element, with the same reasons; the text holds no comma outside a
-     * quoted-string, and whitespace at either end is refused, as at the ends of a field value. The empty text is no
-     * range, {@code NO_SLASH} at 0.
+     * quoted-string, and whitespace at either end is refused, as a field's read refuses it at the ends of the value it
+     * is handed. The empty text is no range, {@code NO_SLASH} at 0.
      *
      * @throws AcceptConstraintException if its length is one the options refuse, whether or not it is a media range
      * @throws AcceptSyntaxException if it is not a media range, or its weight is not a {@code qvalue}

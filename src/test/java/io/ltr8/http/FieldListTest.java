@@ -177,8 +177,9 @@ class FieldListTest {
     }
 
     /**
-     * The README's lenient reading of an {@code Accept}: over a field with no malformed element it gives exactly what
-     * {@link Accept#parse} gives, and over one with a malformed element it keeps the others.
+     * The README's lenient reading of an {@code Accept}: over each text {@code AcceptTest.ACCEPTED} holds it gives
+     * exactly what {@link Accept#parse} gives, and over one with a malformed element it keeps the others. The suite's
+     * reader, {@code AcceptVectors}, holds it to every accepted {@code accept} case of the hub that sets no option.
      */
     @Test
     void theReadmesLenientReadingIsAcceptsWhereNoElementIsMalformed() throws Exception {
@@ -202,7 +203,7 @@ class FieldListTest {
     }
 
     /** The README's lenient reading, as it is written there. */
-    private static List<MediaRange> lenient(String text) {
+    static List<MediaRange> lenient(String text) {
         int n = text.length();
         List<MediaRange> ranges = new ArrayList<>();
         for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;

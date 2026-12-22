@@ -256,7 +256,8 @@ Each is easy to break silently; the test that holds it is named.
   character of it or a value made from it, the media type a constraint refuses included, so that it is safe to log.
   A message states the reason, the index and a name's length; only an argument the caller gave, a type or suffix
   listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path:
-  a new path is a new row; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar.
+  a new path is a new row, and `noRefusalOfAcceptHoldsAPieceOfTheTextOrACause` its rows of `Accept` and a range
+  alone; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar.
 - **A media type's parameters are read by `FieldGrammar`'s code, not by a copy of it**, so a quoted value and a
   quoted string answer alike, character for character, reason for reason and index for index, and the one choice of
   `obs-text`, `FieldGrammar.OBS_TEXT`, decides both.

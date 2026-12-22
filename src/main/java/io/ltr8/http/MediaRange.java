@@ -62,12 +62,20 @@ public final class MediaRange {
         return AcceptParser.ANY.parseRange(text);
     }
 
-    /** The media range {@code text} spells, or empty where {@link #parse} would refuse it. */
+    /**
+     * The media range {@code text} spells, or empty where {@link #parse} would refuse it.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
     public static Optional<MediaRange> tryParse(CharSequence text) {
         return AcceptParser.ANY.tryParseRange(text);
     }
 
-    /** Whether {@link #parse} would return a media range. */
+    /**
+     * Whether {@link #parse} would return a media range.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
     public static boolean isValid(CharSequence text) {
         return AcceptParser.ANY.isValidRange(text);
     }

@@ -429,8 +429,11 @@ has, so the `int` holds each exactly, as a `double` does not hold 0.001, and wei
 
 **The list** is read by RFC 9110 §5.6.1's rule for a recipient: ranges separated by a comma with optional whitespace
 around it, and empty elements, as in `text/html, , */*` or a trailing `, ` from joining an empty line, admitted and
-counted for nothing. A field value has no whitespace at either end (§5.5), so whitespace there is refused but beside a
-comma: `" text/html"` and `"text/html "` are refused, `"text/html, "` is read. A comma within a quoted parameter value
+counted for nothing, whitespace beside a comma among them. Section 5.5 says "A field value does not include leading
+or trailing whitespace", and has the parser of a field line exclude it before evaluating the value, so a value handed
+over has none. This library refuses whitespace at the ends of the text it is handed, beside no comma, as its reading
+of a value already trimmed: `" text/html"` and `"text/html "` are refused, and `"text/html, "` and `" ,text/html"`,
+whose whitespace is beside a comma, are read. A comma within a quoted parameter value
 separates nothing.
 
 **The weight of a media type** is that of the most specific range that matches it (§12.5.1). A range matches a media
@@ -480,8 +483,9 @@ range.matches(MediaType.parse("text/plain"));                            // true
 
 **A lenient reading.** `Accept.parse` refuses the field for one malformed element, which is strict and the
 library's way. A caller that would rather drop such an element and keep the client's other choices walks the list
-with `FieldGrammar`'s list questions and reads each element alone. Over a field with no malformed element it gives
-exactly the ranges and weights `Accept.parse` gives:
+with `FieldGrammar`'s list questions and reads each element alone. Over a field `Accept.parse` accepts it gives
+exactly the ranges and weights `Accept.parse` gives; it holds no field to a length, and each element to 1,024 code
+points:
 
 ```java
 int n = text.length();
@@ -496,7 +500,10 @@ for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;
 RFC 9110 section 2.4 lets a recipient do so: "Unless noted otherwise, a recipient MAY attempt to recover a usable
 protocol element from an invalid construct." The ranges kept are a `List<MediaRange>` and not an `Accept`, and
 the library makes no `Accept` of ranges a caller holds; a caller that wants `Accept.weight`'s answer over them reads
-their canonical texts joined with `", "`, which `Accept.parse` takes.
+their canonical texts joined with `", "` by a parser whose `maxLength` holds the text joined. That text may be longer
+than the field: `Accept.parse` reads `a/b,a/b`, of 7 characters, and its canonical text, `a/b, a/b`, is 8, so a field
+of 1,023 characters may write a text past the 1,024 that `Accept.parse` takes. An `Accept`, like a media type, is
+written whatever its length.
 
 ```java
 AcceptParser longer = Accept.parser().maxLength(8_192).build();
@@ -505,8 +512,10 @@ Accept part = longer.parse(buffer, from, to);                            // a ra
 MediaRange one = longer.parseRange(buffer, from, to);                    // one element, to the same bound
 ```
 
-The bound on the length bounds the number of ranges and of empty elements, and the read is one pass, so no option
-counts them.
+The bound on the length bounds the number of ranges and of empty elements, and the read takes time linear in the
+text, so no option counts them. The list reads the whitespace before a comma three times, once to the comma, once back
+from it and once on to the next element, and each other character of the list once; each element is then read as a
+media type's text is, a fixed number of times a character.
 
 ## What a parse allocates
 

@@ -15,8 +15,9 @@ import java.util.Optional;
  *
  * <p><b>The list</b> is read by §5.6.1's rule for a recipient: elements separated by a comma with optional whitespace
  * around it, and empty elements, as in <code>"text/html, , *&#47;*"</code> or a trailing {@code ", "}, admitted and
- * counted for nothing. A field value has no whitespace at either end (§5.5), so whitespace there is refused but beside
- * a comma.
+ * counted for nothing, whitespace beside a comma among them. §5.5 has the parser of a field line exclude whitespace at
+ * either end before it evaluates the value, so a value handed over has none, and this library refuses whitespace at
+ * the ends of the text it is handed, beside no comma: the library's reading, not the letter of the RFC.
  *
  * <p><b>A field present and empty.</b> A text of no range at all, the empty text or {@code ","}, is an {@code Accept}
  * of no range, and {@link #ranges()} is empty: §12.5.1's grammar, {@code #( media-range [ weight ] )}, admits none.
@@ -57,12 +58,20 @@ public final class Accept {
         return AcceptParser.ANY.parse(text);
     }
 
-    /** The {@code Accept} value {@code text} spells, or empty where {@link #parse} would refuse it. */
+    /**
+     * The {@code Accept} value {@code text} spells, or empty where {@link #parse} would refuse it.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
     public static Optional<Accept> tryParse(CharSequence text) {
         return AcceptParser.ANY.tryParse(text);
     }
 
-    /** Whether {@link #parse} would return an {@code Accept} value. */
+    /**
+     * Whether {@link #parse} would return an {@code Accept} value.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
     public static boolean isValid(CharSequence text) {
         return AcceptParser.ANY.isValid(text);
     }
@@ -109,9 +118,11 @@ public final class Accept {
     }
 
     /**
-     * The canonical text: each range's, in order, joined by {@code ", "}, the comma and space RFC 9110 §5.3 has a
-     * recipient join field lines with, where §5.6.1 admits any whitespace beside a list's comma; empty for an
-     * {@code Accept} of no range.
+     * The canonical text: each range's, in order, joined by {@code ", "}; empty for an {@code Accept} of no range. RFC
+     * 9110 §5.3 says, of a recipient that combines a field's lines into one, that they are "separated by a comma (",")
+     * and optional whitespace" and "For consistency, use comma SP."; the ranges are joined so. A value is written
+     * whatever its length, so the text may be longer than the field it was read from, and longer than the 1,024 code
+     * points {@link #parse} reads: {@code a/b,a/b} writes {@code a/b, a/b}.
      */
     @Override
     public String toString() {

@@ -427,7 +427,22 @@ class AcceptTest {
         }
     }
 
-    /** Work is bounded by the length: a value of the greatest length is read in one pass, however it is made up. */
+    /**
+     * A value is written whatever its length: the canonical text of a field within the bound may pass it, since each
+     * comma gains a space, and a parser of a greater bound reads it back to the same value.
+     */
+    @Test
+    void aCanonicalTextMayPassTheBoundItsFieldWasReadTo() {
+        String field = "a/b,".repeat(255) + "a/b";
+        assertEquals(1_023, field.length());
+        Accept read = Accept.parse(field);
+        String written = read.toString();
+        assertEquals(1_278, written.length());
+        assertEquals(Optional.empty(), Accept.tryParse(written));
+        assertEquals(read, Accept.parser().maxLength(8_192).build().parse(written));
+    }
+
+    /** Work is bounded by the length: a value of the greatest length is read, however it is made up. */
     @Test
     void aValueOfTheGreatestLengthIsReadWhateverItHolds() {
         AcceptParser longest = Accept.parser().maxLength(8_192).build();

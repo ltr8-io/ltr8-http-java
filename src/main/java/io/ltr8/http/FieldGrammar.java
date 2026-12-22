@@ -179,10 +179,11 @@ public final class FieldGrammar {
      * and not for one whose element may hold a {@code "} or a {@code \} that is no quoted string's: an entity-tag
      * may end in {@code \} (section 8.8.3), so in {@code "abc\", "x"} the rule takes the {@code \} to escape the
      * {@code "} after it and finds one element where {@code If-None-Match} holds two. The list is split and not
-     * judged: what an element holds is the caller's to judge, by the element's own grammar. A field value has no
-     * whitespace at either end (section 5.5), so the rule admits whitespace there only beside a comma: whitespace
-     * that begins the list and is followed by no comma is handed over as the start of the first element, and
-     * whitespace that ends it as the end of the last, for the caller to refuse.
+     * judged: what an element holds is the caller's to judge, by the element's own grammar. Section 5.5 has the parser
+     * of a field line exclude whitespace at either end before it evaluates the value, so a value handed over has none,
+     * and the rule takes whitespace at the ends as the list's only beside a comma: whitespace that begins the list and
+     * is followed by no comma is handed over as the start of the first element, and whitespace that ends it as the
+     * end of the last, for the caller to refuse.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
@@ -483,13 +484,18 @@ public final class FieldGrammar {
      * {@link #reason} and {@link #index} are within. A media type's parameter value is read by it.
      */
     static long quotedEnd(CharSequence text, int open, int to) {
-        int end = quotedStringEnd(text, open, to);
-        int last = end < 0 ? to : end - 1;
         boolean escaped = false;
-        for (int i = open + 1; i < last; ) {
+        int i = open + 1;
+        while (true) {
+            if (i >= to) {
+                return refused(Reason.UNCLOSED_QUOTE, open);
+            }
             char c = MediaType.charAt(text, i);
+            if (c == '"') {
+                return (escaped ? ESCAPED : 0) | (i + 1);
+            }
             if (c == '\\') {
-                if (i + 1 >= last || !isQuotedPairChar(MediaType.charAt(text, i + 1))) {
+                if (i + 1 >= to || !isQuotedPairChar(MediaType.charAt(text, i + 1))) {
                     return refused(Reason.QUOTED_PAIR, i);
                 }
                 escaped = true;
@@ -500,15 +506,14 @@ public final class FieldGrammar {
                 return refused(Reason.QUOTED_CHARACTER, i);
             }
         }
-        return end < 0 ? refused(Reason.UNCLOSED_QUOTE, open) : (escaped ? ESCAPED : 0) | end;
     }
 
     /**
      * Where the quoted string whose opening {@code "} is at {@code open} ends, after its closing {@code "}, found and
      * not judged: a {@code \} takes the character after it, whatever that is, and any other character but {@code "}
      * stands for itself. -1 where it is not closed before {@code to}, a {@code \} that is the last character
-     * included. {@link #quotedEnd} judges what this finds, and the list rule steps over a quoted string by it, so that
-     * a list's elements are found also where one of them is refused.
+     * included. The list rule steps over a quoted string by it, so that a list's elements are found also where one of
+     * them is refused; {@link #quotedEnd} judges a quoted string in the one pass it reads it in, and does not call it.
      */
     private static int quotedStringEnd(CharSequence text, int open, int to) {
         int i = open + 1;

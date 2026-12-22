@@ -37,8 +37,11 @@ class AcceptTest {
             new Refused("texthtml", Reason.NO_SLASH, 0),
             new Refused("text/html, texthtml", Reason.NO_SLASH, 11),
             new Refused(" ", Reason.NO_SLASH, 0),
-            // A stray quote opens no quoted-string, so the element ends at the comma.
-            new Refused("te\"xt, a/b", Reason.NO_SLASH, 0),
+            // A quote opens a quoted string wherever it stands, as the list rule reads it, so the comma after it is
+            // quoted and the element runs on; its type is refused for the quote.
+            new Refused("te\"xt, a/b", Reason.TYPE_CHARACTER, 2),
+            new Refused("\"a,b\", text/html", Reason.NO_SLASH, 0),
+            new Refused("text/html;a=\"b\"c\", d/e\", f", Reason.SEPARATOR, 15),
             // A field value has no whitespace at its start, and an element none before it but after a comma.
             new Refused(" text/html", Reason.TYPE_CHARACTER, 0),
             new Refused("/html", Reason.TYPE_LENGTH, 0),
@@ -459,10 +462,12 @@ class AcceptTest {
     /** The elements of the list over the whole of {@code text}, each as {@code {from, to}}, as the list rule hands them. */
     private static List<int[]> elements(String text) {
         List<int[]> elements = new ArrayList<>();
-        FieldList.read(text, 0, text.length(), (t, from, to) -> {
+        int n = text.length();
+        for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;
+                from = FieldGrammar.listElementStart(text, to, n)) {
+            to = FieldGrammar.listElementEnd(text, from, n);
             elements.add(new int[] {from, to});
-            return FieldList.PASSED;
-        });
+        }
         return elements;
     }
 

@@ -267,6 +267,14 @@ sequence given.
   and not what `Character.isWhitespace` takes: `isOwsChar(c)`, and `owsEnd(text, from, to)` and
   `owsStart(text, from, end)`, where a run of them ends and begins, the step past the whitespace about a
   list's `,` or a parameter's `;`.
+- **A list**, section 5.6.1's, is a list-based field's value: elements separated by commas, with whitespace
+  beside them, and empty elements, which a recipient ignores. `listElementStart(text, from, to)` is where
+  the next element begins, past commas, whitespace and empty elements, and `listElementEnd(text, from, to)`
+  where the element that begins there ends, before the whitespace before its comma. A comma in a quoted
+  string separates nothing. The list is split and not judged: a quoted string never closed runs to the end,
+  a control or a character beyond ASCII is its element's, and whitespace at either end of the field is
+  handed over with the element beside it, each for the caller to judge by the element's grammar. It is
+  RFC 9110's list, not RFC 9651's List, and a comment's parentheses delimit nothing in it.
 - **A quoted string** is `"`, characters and `quoted-pair`s, and `"` (section 5.6.4): a character in it
   is a tab, a space or visible ASCII but `"` and `\`, and a `quoted-pair` is `\` and a tab, a space or
   visible ASCII, standing for the character after the `\`. `parseQuotedString`, `tryParseQuotedString`
@@ -318,6 +326,8 @@ FieldGrammar.tokenOrQuotedString("utf-8");                               // utf-
 FieldGrammar.tokenOrQuotedString("a b");                                 // "a b"
 FieldGrammar.isFieldValue("max-age=0, no-cache");                        // true
 FieldGrammar.owsEnd("a, \tb", 2, 5);                                     // 4, where b begins
+FieldGrammar.listElementStart(" , a, \"b,c\"", 0, 11);                  // 3, where a begins
+FieldGrammar.listElementEnd(" , a, \"b,c\"", 6, 11);                    // 11: the comma is quoted
 FieldGrammar.parseFieldValue("a\r\nb");                                  // FieldSyntaxException: CR_LF_OR_NUL at 1
 FieldGrammar.parseFieldValue(line, colon + 2, line.length() - 2);        // a range of a larger text
 ```
@@ -464,6 +474,26 @@ range.weight();                                                          // 500
 range.matches(MediaType.parse("text/plain"));                            // true
 ```
 
+**A lenient reading.** `Accept.parse` refuses the field for one malformed element, which is strict and the
+library's way. A caller that would rather drop such an element and keep the client's other choices walks the list
+with `FieldGrammar`'s list questions and reads each element alone. Over a field with no malformed element it gives
+exactly the ranges and weights `Accept.parse` gives:
+
+```java
+int n = text.length();
+List<MediaRange> ranges = new ArrayList<>();
+for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;
+        from = FieldGrammar.listElementStart(text, to, n)) {
+    to = FieldGrammar.listElementEnd(text, from, n);
+    AcceptParser.ANY.tryParseRange(text, from, to).ifPresent(ranges::add);
+}
+```
+
+RFC 9110 section 2.4 lets a recipient do so: "Unless noted otherwise, a recipient MAY attempt to recover a usable
+protocol element from an invalid construct." The ranges kept are a `List<MediaRange>` and not an `Accept`, and
+the library makes no `Accept` of ranges a caller holds; a caller that wants `Accept.weight`'s answer over them reads
+their canonical texts joined with `", "`, which `Accept.parse` takes.
+
 ```java
 AcceptParser longer = Accept.parser().maxLength(8_192).build();
 Accept many = longer.parse(text);                                        // up to 8,192 code points
@@ -530,7 +560,7 @@ ranged, and over a `StringBuilder`; each other row whole:
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `isTchar`, `isToken`, `isFieldName`, `tokenEnd`, `tokenStart`, `isOwsChar`, `owsEnd`, `owsStart`, `isQuotedString`, `isFieldValue` | `boolean`, `int` | 0 | | 0 |
+| `isTchar`, `isToken`, `isFieldName`, `tokenEnd`, `tokenStart`, `isOwsChar`, `owsEnd`, `owsStart`, `listElementStart`, `listElementEnd`, `isQuotedString`, `isFieldValue` | `boolean`, `int` | 0 | | 0 |
 | `parseQuotedString` of `"utf-8"` | `String` (48) | 0 | 2,904, `"utf-8` | |
 | `parseQuotedString` of `"a\"b"` | `String` (48) | 24: the array it is built in | | |
 | `tryParseQuotedString` | `Optional<String>` | 16: the `Optional` | | 0 |

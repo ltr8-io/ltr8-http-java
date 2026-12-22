@@ -155,7 +155,7 @@ public final class MediaRange {
 
     /**
      * Reads the media range and weight over {@code [from, to)}, an element of an {@code Accept} list, adding it to
-     * {@code into}, and answers {@link FieldList#PASSED} or the refusal, whose {@link #reason} and {@link #index} are
+     * {@code into}, and answers {@link MediaType#PASSED} or the refusal, whose {@link #reason} and {@link #index} are
      * within. The range is judged as {@link MediaTypeParser} judges a media type, in the same order and by the same
      * code, with {@code *} admitted where the range's grammar admits it, and its weight last.
      */
@@ -210,7 +210,7 @@ public final class MediaRange {
         }
         into.add(new MediaRange(anyType ? ANY : MediaType.fold(text, from, slash),
                 anySubtype ? ANY : MediaType.fold(text, slash + 1, subtypeEnd), parameters, weight));
-        return FieldList.PASSED;
+        return MediaType.PASSED;
     }
 
     /** The reason of a media range for the media type's refusal of its parameters, which reads them. */

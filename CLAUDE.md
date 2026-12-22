@@ -17,8 +17,8 @@ the top-level types listed, the RFC 6839 suffixes listed) and refuses one it doe
 takes them nowhere else. `HeldMediaTypes` is a value function that returns the instance it holds where the text spells
 a media type equal to it.
 `FieldGrammar` answers RFC 9110 section 5's grammar of a field as static questions, a token, a field name, a quoted
-string and a field value, and refuses with `FieldSyntaxException`, the field grammar's one kind of refusal; the media
-type reads and writes its parameters through the same code.
+string, a field value and the elements of a list, and refuses with `FieldSyntaxException`, the field grammar's one kind
+of refusal; the media type reads and writes its parameters through the same code.
 
 `Accept` is the value of RFC 9110's `Accept` field: the `MediaRange`s it lists, each with its weight in thousandths, and
 `weight(mediaType)`, the weight it gives a media type. `Accept.parse`, `tryParse` and `isValid` read one, and
@@ -27,7 +27,8 @@ type reads and writes its parameters through the same code.
 list. Its refusals are a sealed base of their own, `AcceptParserException`, over `AcceptSyntaxException` and
 `AcceptConstraintException`. A range is read by the media
 type's own code (`MediaType.parameters`, the name checks) with `*` admitted where a range has it; the list rule is
-`FieldList`'s and the weight's grammar `QualityValue`'s, each in that one place.
+`FieldGrammar`'s public `listElementStart` and `listElementEnd`, and the weight's grammar `QualityValue`'s, each in that
+one place.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.

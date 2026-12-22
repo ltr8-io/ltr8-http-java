@@ -64,7 +64,8 @@ class PublicSurfaceTest {
                 "toString()"), publicMembers(MediaRange.class));
         assertEquals(Set.of("field ANY", "parse(CharSequence)", "parse(CharSequence,int,int)",
                 "tryParse(CharSequence)", "isValid(CharSequence)", "parseRange(CharSequence)",
-                "parseRange(CharSequence,int,int)", "tryParseRange(CharSequence)", "isValidRange(CharSequence)",
+                "parseRange(CharSequence,int,int)", "tryParseRange(CharSequence)", "tryParseRange(CharSequence,int,int)",
+                "isValidRange(CharSequence)",
                 "minLength()", "maxLength()"),
                 publicMembers(AcceptParser.class));
         assertEquals(Set.of("minLength(int)", "maxLength(int)", "build()"),
@@ -169,7 +170,8 @@ class PublicSurfaceTest {
                 "parseFieldValue(CharSequence)", "parseFieldValue(CharSequence,int,int)",
                 "tryParseFieldValue(CharSequence)", "tryParseFieldValue(CharSequence,int,int)",
                 "isFieldValue(CharSequence)", "isFieldValue(CharSequence,int,int)", "isOwsChar(int)",
-                "owsEnd(CharSequence,int,int)", "owsStart(CharSequence,int,int)"),
+                "owsEnd(CharSequence,int,int)", "owsStart(CharSequence,int,int)",
+                "listElementStart(CharSequence,int,int)", "listElementEnd(CharSequence,int,int)"),
                 publicMembers(FieldGrammar.class));
         for (Method method : FieldGrammar.class.getMethods()) {
             assertTrue(method.getDeclaringClass() != FieldGrammar.class || Modifier.isStatic(method.getModifiers()),

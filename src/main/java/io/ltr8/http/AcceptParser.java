@@ -63,7 +63,7 @@ public final class AcceptParser {
     public Accept parse(CharSequence text, int from, int to) {
         List<MediaRange> ranges = new ArrayList<>();
         long refused = read(text, from, to, ranges);
-        if (refused == FieldList.PASSED) {
+        if (refused == MediaType.PASSED) {
             return new Accept(ranges);
         }
         throw refusal(refused);
@@ -76,7 +76,7 @@ public final class AcceptParser {
      */
     public Optional<Accept> tryParse(CharSequence text) {
         List<MediaRange> ranges = new ArrayList<>();
-        return read(text, 0, Objects.requireNonNull(text, "text").length(), ranges) == FieldList.PASSED
+        return read(text, 0, Objects.requireNonNull(text, "text").length(), ranges) == MediaType.PASSED
                 ? Optional.of(new Accept(ranges)) : Optional.empty();
     }
 
@@ -86,7 +86,7 @@ public final class AcceptParser {
      * @throws NullPointerException if {@code text} is null
      */
     public boolean isValid(CharSequence text) {
-        return read(text, 0, Objects.requireNonNull(text, "text").length(), new ArrayList<>()) == FieldList.PASSED;
+        return read(text, 0, Objects.requireNonNull(text, "text").length(), new ArrayList<>()) == MediaType.PASSED;
     }
 
     /**
@@ -114,7 +114,7 @@ public final class AcceptParser {
     public MediaRange parseRange(CharSequence text, int from, int to) {
         List<MediaRange> range = new ArrayList<>(1);
         long refused = readRange(text, from, to, range);
-        if (refused == FieldList.PASSED) {
+        if (refused == MediaType.PASSED) {
             return range.get(0);
         }
         throw refusal(refused);
@@ -126,9 +126,20 @@ public final class AcceptParser {
      * @throws NullPointerException if {@code text} is null
      */
     public Optional<MediaRange> tryParseRange(CharSequence text) {
+        return tryParseRange(text, 0, Objects.requireNonNull(text, "text").length());
+    }
+
+    /**
+     * The media range {@code text} spells over {@code [from, to)}, or empty where
+     * {@link #parseRange(CharSequence, int, int)} would refuse it: with {@link FieldGrammar#listElementStart} and
+     * {@link FieldGrammar#listElementEnd}, the read of each element of a list a caller splits itself.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<MediaRange> tryParseRange(CharSequence text, int from, int to) {
         List<MediaRange> range = new ArrayList<>(1);
-        return readRange(text, 0, Objects.requireNonNull(text, "text").length(), range) == FieldList.PASSED
-                ? Optional.of(range.get(0)) : Optional.empty();
+        return readRange(text, from, to, range) == MediaType.PASSED ? Optional.of(range.get(0)) : Optional.empty();
     }
 
     /**
@@ -138,7 +149,7 @@ public final class AcceptParser {
      */
     public boolean isValidRange(CharSequence text) {
         return readRange(text, 0, Objects.requireNonNull(text, "text").length(), new ArrayList<>(1))
-                == FieldList.PASSED;
+                == MediaType.PASSED;
     }
 
     /** The least length of a text, in code points. */
@@ -152,19 +163,29 @@ public final class AcceptParser {
     }
 
     /**
-     * The one read behind every form of a list: {@link FieldList#PASSED} with {@code into} holding the ranges,
+     * The one read behind every form of a list: {@link MediaType#PASSED} with {@code into} holding the ranges,
      * {@link #TOO_SHORT} or {@link #TOO_LONG}, or a syntax refusal, whose reason and index {@link MediaRange} decodes.
      */
     private long read(CharSequence text, int from, int to, List<MediaRange> into) {
         long length = length(text, from, to);
-        return length != FieldList.PASSED ? length
-                : FieldList.read(text, from, to, (t, start, end) -> MediaRange.read(t, start, end, into));
+        if (length != MediaType.PASSED) {
+            return length;
+        }
+        for (int start = FieldGrammar.listElementStart(text, from, to), end; start < to;
+                start = FieldGrammar.listElementStart(text, end, to)) {
+            end = FieldGrammar.listElementEnd(text, start, to);
+            long refused = MediaRange.read(text, start, end, into);
+            if (refused != MediaType.PASSED) {
+                return refused;
+            }
+        }
+        return MediaType.PASSED;
     }
 
     /** The one read behind every form of a range alone: the element's read, after the length. */
     private long readRange(CharSequence text, int from, int to, List<MediaRange> into) {
         long length = length(text, from, to);
-        return length != FieldList.PASSED ? length : MediaRange.read(text, from, to, into);
+        return length != MediaType.PASSED ? length : MediaRange.read(text, from, to, into);
     }
 
     private long length(CharSequence text, int from, int to) {
@@ -175,7 +196,7 @@ public final class AcceptParser {
         if (CodePoints.isLongerThan(text, from, to, maxLength)) {
             return TOO_LONG;
         }
-        return FieldList.PASSED;
+        return MediaType.PASSED;
     }
 
     private AcceptParserException refusal(long refused) {

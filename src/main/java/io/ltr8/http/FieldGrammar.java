@@ -7,7 +7,8 @@ import java.util.Optional;
 /**
  * The grammar of an HTTP field, RFC 9110 section 5, as questions a caller can ask of a text: whether it is a
  * {@code token} or a field name, a {@code quoted-string} and the value it quotes, a value written as a token or
- * quoted, and whether it is a field value. A media type's parameters are read and written by these same rules.
+ * quoted, whether it is a field value, and where the elements of a list are. A media type's parameters are read and
+ * written by these same rules, and {@code Accept}'s list by the list's.
  *
  * <ul>
  *   <li>A {@code tchar} is a letter, a digit or one of {@code ! # $ % & ' * + - . ^ _ ` | ~} (section 5.6.2), and a
@@ -20,6 +21,8 @@ import java.util.Optional;
  *       (section 5.5). It may be empty.</li>
  *   <li>The whitespace of a field, section 5.6.3's {@code OWS}, {@code RWS} and {@code BWS}, is spaces and tabs and
  *       nothing else.</li>
+ *   <li>A list-based field's value is elements separated by commas, with whitespace beside them, and empty elements a
+ *       recipient ignores (section 5.6.1).</li>
  * </ul>
  *
  * <p><b>Not RFC 9651's.</b> A structured field (RFC 9651) has a Token and a String of its own, and neither is this
@@ -151,6 +154,83 @@ public final class FieldGrammar {
     public static int owsStart(CharSequence text, int from, int end) {
         Objects.checkFromToIndex(from, end, Objects.requireNonNull(text, "text").length());
         return scanOwsBack(text, from, end);
+    }
+
+    /**
+     * Where the next element of a list begins, at or after {@code from}, no later than {@code to}: RFC 9110 section
+     * 5.6.1's list, a list-based field's value, read as section 5.6.1.2 has a recipient read it,
+     * {@code [ element ] *( OWS "," OWS [ element ] )}. The commas, the whitespace beside them and the empty elements
+     * between them are stepped over, as a recipient must ignore empty elements; {@code to} where no element is left.
+     * {@code from} is the list's start or where {@link #listElementEnd} said an element ends. With it, a caller walks
+     * a list's elements in place, allocating nothing:
+     *
+     * <pre>{@code
+     * for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;
+     *         from = FieldGrammar.listElementStart(text, to, n)) {
+     *     to = FieldGrammar.listElementEnd(text, from, n);
+     *     // the element is [from, to): not empty, and holding no comma outside a quoted string
+     * }
+     * }</pre>
+     *
+     * <p>This is RFC 9110's list, and not RFC 9651's List, a structured field, whose members are read by its own
+     * grammar. The list is split and not judged: what an element holds is the caller's to judge, by the element's own
+     * grammar. A field value has no whitespace at either end (section 5.5), so the rule admits whitespace there only
+     * beside a comma: whitespace that begins the list and is followed by no comma is handed over as the start of the
+     * first element, and whitespace that ends it as the end of the last, for the caller to refuse.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public static int listElementStart(CharSequence text, int from, int to) {
+        Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
+        int i = from;
+        boolean afterComma = false;
+        while (true) {
+            int next = scanOws(text, i, to);
+            if (next < to && MediaType.charAt(text, next) == ',') {
+                i = next + 1;
+                afterComma = true;
+            } else {
+                // After a comma the whitespace is the rule's; at the list's start it is not, and the element has it.
+                return afterComma || next == i ? next : i;
+            }
+        }
+    }
+
+    /**
+     * Where the element of a list that begins at {@code from} ends, no later than {@code to}: before the whitespace
+     * before the first comma outside a quoted string, or {@code to} where no comma follows, so that the element is
+     * {@code [from, listElementEnd)}. {@code from} is where {@link #listElementStart} said an element begins.
+     *
+     * <p>A {@code "} opens a quoted string wherever it stands outside one, as section 5.5 has a member that holds a
+     * comma delimited, and a comma within it separates nothing. A quoted string is stepped over and not judged: a
+     * {@code \} takes the character after it, so that the end of an element is found also where its quoted string is
+     * refused; one never closed, a {@code \} at the end among them, runs to {@code to}. A control character, a
+     * character beyond US-ASCII and anything else but a comma and a {@code "} is the element's, for the caller to
+     * judge. A comment's parentheses (section 5.6.5) delimit nothing here.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public static int listElementEnd(CharSequence text, int from, int to) {
+        Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
+        int i = from;
+        while (i < to) {
+            char c = MediaType.charAt(text, i);
+            if (c == ',') {
+                return scanOwsBack(text, from, i);
+            }
+            if (c == '"') {
+                int end = quotedStringEnd(text, i, to);
+                if (end < 0) {
+                    return to;
+                }
+                i = end;
+            } else {
+                i++;
+            }
+        }
+        return to;
     }
 
     /**
@@ -397,18 +477,13 @@ public final class FieldGrammar {
      * {@link #reason} and {@link #index} are within. A media type's parameter value is read by it.
      */
     static long quotedEnd(CharSequence text, int open, int to) {
+        int end = quotedStringEnd(text, open, to);
+        int last = end < 0 ? to : end - 1;
         boolean escaped = false;
-        int i = open + 1;
-        while (true) {
-            if (i >= to) {
-                return refused(Reason.UNCLOSED_QUOTE, open);
-            }
+        for (int i = open + 1; i < last; ) {
             char c = MediaType.charAt(text, i);
-            if (c == '"') {
-                return (escaped ? ESCAPED : 0) | (i + 1);
-            }
             if (c == '\\') {
-                if (i + 1 >= to || !isQuotedPairChar(MediaType.charAt(text, i + 1))) {
+                if (i + 1 >= last || !isQuotedPairChar(MediaType.charAt(text, i + 1))) {
                     return refused(Reason.QUOTED_PAIR, i);
                 }
                 escaped = true;
@@ -419,6 +494,26 @@ public final class FieldGrammar {
                 return refused(Reason.QUOTED_CHARACTER, i);
             }
         }
+        return end < 0 ? refused(Reason.UNCLOSED_QUOTE, open) : (escaped ? ESCAPED : 0) | end;
+    }
+
+    /**
+     * Where the quoted string whose opening {@code "} is at {@code open} ends, after its closing {@code "}, found and
+     * not judged: a {@code \} takes the character after it, whatever that is, and any other character but {@code "}
+     * stands for itself. -1 where it is not closed before {@code to}, a {@code \} that is the last character
+     * included. {@link #quotedEnd} judges what this finds, and the list rule steps over a quoted string by it, so that
+     * a list's elements are found also where one of them is refused.
+     */
+    private static int quotedStringEnd(CharSequence text, int open, int to) {
+        int i = open + 1;
+        while (i < to) {
+            char c = MediaType.charAt(text, i);
+            if (c == '"') {
+                return i + 1;
+            }
+            i += c == '\\' ? 2 : 1;
+        }
+        return -1;
     }
 
     /** The quoted string that is the whole of {@code [from, to)}: what {@link #quotedEnd} answers, or a refusal. */

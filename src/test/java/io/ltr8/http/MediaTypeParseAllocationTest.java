@@ -299,4 +299,72 @@ class MediaTypeParseAllocationTest {
         ledger.throwsAtMost("COMMON.parse refused \"" + REFUSED + "\"", MediaTypeSyntaxException.class,
                 () -> sink = common.parse(REFUSED), SYNTAX_REFUSAL);
     }
+
+    private static final String QUOTED = "\"utf-8\"";
+    private static final String QUOTED_IN_BUFFER = "charset=" + QUOTED + ";";
+    private static final String ESCAPED = "\"a\\\"b\"";
+    private static final String UNCLOSED = "\"utf-8";
+    private static final String FIELD_VALUE = "max-age=0, no-cache";
+    private static final String FIELD_VALUE_IN_BUFFER = "Cache-Control: " + FIELD_VALUE + "\r\n";
+    private static final StringBuilder FIELD_VALUE_BUILDER = new StringBuilder(FIELD_VALUE);
+    private static final String TOKEN = "no-cache";
+    private static final String NOT_A_FIELD_VALUE = "max-age=0,\r\n no-cache";
+    /** A field grammar's thrown refusal, the figures the README states: their messages differ in length. */
+    private static final long QUOTED_REFUSAL = 2_904;
+    private static final long FIELD_VALUE_REFUSAL = 2_920;
+    /** What a quoted string with a {@code quoted-pair} allocates beyond its value: the array it is built in. */
+    private static final long UNQUOTED = 24;
+
+    /**
+     * {@link FieldGrammar}: a question that answers a {@code boolean} allocates nothing, whole, ranged and over a
+     * {@code StringBuilder}, nor does a form that answers empty; a read allocates its value, a quoted string with a
+     * {@code quoted-pair} the array it builds it in besides.
+     */
+    @Test
+    void fieldGrammar() {
+        AllocationProbe.Ledger ledger = new AllocationProbe.Ledger("Field grammar");
+        int valueFrom = FIELD_VALUE_IN_BUFFER.indexOf(' ') + 1;
+        int valueTo = valueFrom + FIELD_VALUE.length();
+        ledger.none("FieldGrammar.isToken", () -> sink = FieldGrammar.isToken(JSON));
+        ledger.none("FieldGrammar.isToken ranged", () -> sink = FieldGrammar.isToken(JSON_IN_BUFFER, 0, 4));
+        ledger.none("FieldGrammar.isFieldName StringBuilder", () -> sink = FieldGrammar.isFieldName(JSON_BUILDER));
+        ledger.none("FieldGrammar.tokenEnd", () -> sink = FieldGrammar.tokenEnd(HTML, 10, HTML.length()));
+        ledger.none("FieldGrammar.isQuotedString", () -> sink = FieldGrammar.isQuotedString(QUOTED));
+        ledger.none("FieldGrammar.isQuotedString ranged",
+                () -> sink = FieldGrammar.isQuotedString(QUOTED_IN_BUFFER, 8, 8 + QUOTED.length()));
+        ledger.none("FieldGrammar.isQuotedString refused", () -> sink = FieldGrammar.isQuotedString(UNCLOSED));
+        ledger.none("FieldGrammar.tryParseQuotedString refused",
+                () -> sink = FieldGrammar.tryParseQuotedString(UNCLOSED));
+        ledger.none("FieldGrammar.isFieldValue", () -> sink = FieldGrammar.isFieldValue(FIELD_VALUE));
+        ledger.none("FieldGrammar.isFieldValue ranged",
+                () -> sink = FieldGrammar.isFieldValue(FIELD_VALUE_IN_BUFFER, valueFrom, valueTo));
+        ledger.none("FieldGrammar.isFieldValue StringBuilder",
+                () -> sink = FieldGrammar.isFieldValue(FIELD_VALUE_BUILDER));
+        ledger.none("FieldGrammar.isFieldValue refused", () -> sink = FieldGrammar.isFieldValue(NOT_A_FIELD_VALUE));
+        ledger.none("FieldGrammar.tryParseFieldValue refused",
+                () -> sink = FieldGrammar.tryParseFieldValue(NOT_A_FIELD_VALUE));
+        // A String is its own whole range, so the value read of one is the String given.
+        ledger.none("FieldGrammar.parseFieldValue of a String", () -> sink = FieldGrammar.parseFieldValue(FIELD_VALUE));
+        ledger.none("FieldGrammar.tokenOrQuotedString of a token", () -> sink = FieldGrammar.tokenOrQuotedString(TOKEN));
+
+        Runnable utf8 = () -> sink = QUOTED.substring(1, 6);
+        ledger.noneBeyond("FieldGrammar.parseQuotedString \"" + QUOTED + "\"",
+                () -> sink = FieldGrammar.parseQuotedString(QUOTED), utf8);
+        ledger.noneBeyond("FieldGrammar.parseQuotedString ranged",
+                () -> sink = FieldGrammar.parseQuotedString(QUOTED_IN_BUFFER, 8, 8 + QUOTED.length()), utf8);
+        ledger.beyondAtMost("FieldGrammar.tryParseQuotedString", () -> sink = FieldGrammar.tryParseQuotedString(QUOTED),
+                utf8, OPTIONAL);
+        ledger.beyondAtMost("FieldGrammar.parseQuotedString \"" + ESCAPED + "\"",
+                () -> sink = FieldGrammar.parseQuotedString(ESCAPED), () -> sink = ESCAPED.substring(1, 5), UNQUOTED);
+        Runnable fieldValue = () -> sink = FIELD_VALUE_IN_BUFFER.substring(valueFrom, valueTo);
+        ledger.noneBeyond("FieldGrammar.parseFieldValue ranged",
+                () -> sink = FieldGrammar.parseFieldValue(FIELD_VALUE_IN_BUFFER, valueFrom, valueTo), fieldValue);
+        ledger.beyondAtMost("FieldGrammar.tryParseFieldValue ranged",
+                () -> sink = FieldGrammar.tryParseFieldValue(FIELD_VALUE_IN_BUFFER, valueFrom, valueTo), fieldValue,
+                OPTIONAL);
+        ledger.throwsAtMost("FieldGrammar.parseQuotedString refused \"" + UNCLOSED + "\"", FieldSyntaxException.class,
+                () -> sink = FieldGrammar.parseQuotedString(UNCLOSED), QUOTED_REFUSAL);
+        ledger.throwsAtMost("FieldGrammar.parseFieldValue refused", FieldSyntaxException.class,
+                () -> sink = FieldGrammar.parseFieldValue(NOT_A_FIELD_VALUE), FIELD_VALUE_REFUSAL);
+    }
 }

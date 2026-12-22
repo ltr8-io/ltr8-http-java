@@ -48,7 +48,8 @@ class PublicSurfaceTest {
                 "MediaTypeParser", "MediaTypeParser$Builder", "MediaTypeConstraintException",
                 "MediaTypeConstraintException$Constraint", "MediaTypeParserException", "MediaTypeValue", "MediaTypeRefusal",
                 "MediaTypeRefusal$SyntaxFunction", "MediaTypeRefusal$LengthFunction",
-                "MediaTypeRefusal$ConstraintFunction", "HeldMediaTypes"), exported);
+                "MediaTypeRefusal$ConstraintFunction", "HeldMediaTypes", "FieldGrammar", "FieldSyntaxException",
+                "FieldSyntaxException$Reason"), exported);
     }
 
     @Test
@@ -116,10 +117,43 @@ class PublicSurfaceTest {
     }
 
     @Test
+    void theFieldGrammarHasExactlyTheSettledMembers() {
+        assertEquals(Set.of("isTchar(int)", "isToken(CharSequence)", "isToken(CharSequence,int,int)",
+                "tokenEnd(CharSequence,int,int)", "tokenStart(CharSequence,int,int)", "isFieldName(CharSequence)",
+                "isFieldName(CharSequence,int,int)", "parseQuotedString(CharSequence)",
+                "parseQuotedString(CharSequence,int,int)", "tryParseQuotedString(CharSequence)",
+                "tryParseQuotedString(CharSequence,int,int)", "isQuotedString(CharSequence)",
+                "isQuotedString(CharSequence,int,int)", "tokenOrQuotedString(CharSequence)",
+                "parseFieldValue(CharSequence)", "parseFieldValue(CharSequence,int,int)",
+                "tryParseFieldValue(CharSequence)", "tryParseFieldValue(CharSequence,int,int)",
+                "isFieldValue(CharSequence)", "isFieldValue(CharSequence,int,int)"),
+                publicMembers(FieldGrammar.class));
+        for (Method method : FieldGrammar.class.getMethods()) {
+            assertTrue(method.getDeclaringClass() != FieldGrammar.class || Modifier.isStatic(method.getModifiers()),
+                    method::toString);
+        }
+    }
+
+    /** The field grammar's one kind of refusal has no base, and is none of the media type's kinds. */
+    @Test
+    void theFieldSyntaxExceptionHasExactlyTheSettledMembers() {
+        assertEquals(Set.of("reason()", "index()", "detail()"), publicMembers(FieldSyntaxException.class));
+        assertEquals(IllegalArgumentException.class, FieldSyntaxException.class.getSuperclass());
+        assertFalse(MediaTypeParserException.class.isAssignableFrom(FieldSyntaxException.class));
+    }
+
+    @Test
+    void theFieldReasonsAreTheTenCodesInTheirOrder() {
+        assertEquals(List.of("NO_OPENING_QUOTE", "UNCLOSED_QUOTE", "QUOTED_PAIR", "QUOTED_CHARACTER",
+                "AFTER_CLOSING_QUOTE", "LEADING_WHITESPACE", "TRAILING_WHITESPACE", "CR_LF_OR_NUL", "CONTROL",
+                "BEYOND_ASCII"), Stream.of(FieldSyntaxException.Reason.values()).map(Enum::name).toList());
+    }
+
+    @Test
     void nothingIsMadeOutsideThePackage() {
         for (Class<?> type : List.of(MediaType.class, MediaTypeParser.class, MediaTypeParser.Builder.class,
                 MediaTypeSyntaxException.class, MediaTypeConstraintException.class, MediaTypeParserException.class,
-                HeldMediaTypes.class)) {
+                HeldMediaTypes.class, FieldGrammar.class, FieldSyntaxException.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);
@@ -190,7 +224,8 @@ class PublicSurfaceTest {
     @Test
     void thePublicClassesAreFinal() {
         for (Class<?> type : List.of(MediaType.class, MediaTypeParser.class, MediaTypeParser.Builder.class,
-                MediaTypeSyntaxException.class, MediaTypeConstraintException.class, HeldMediaTypes.class)) {
+                MediaTypeSyntaxException.class, MediaTypeConstraintException.class, HeldMediaTypes.class,
+                FieldGrammar.class, FieldSyntaxException.class)) {
             assertTrue(Modifier.isFinal(type.getModifiers()), type::toString);
         }
     }

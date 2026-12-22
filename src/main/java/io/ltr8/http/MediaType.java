@@ -161,22 +161,8 @@ public final class MediaType {
     @Override
     public String toString() {
         StringBuilder text = new StringBuilder(type).append('/').append(subtype);
-        parameters.forEach((name, value) -> {
-            text.append(';').append(name).append('=');
-            if (!value.isEmpty() && tokenEnd(value, 0, value.length()) == value.length()) {
-                text.append(value);
-            } else {
-                text.append('"');
-                for (int i = 0; i < value.length(); i++) {
-                    char c = charAt(value, i);
-                    if (c == '"' || c == '\\') {
-                        text.append('\\');
-                    }
-                    text.append(c);
-                }
-                text.append('"');
-            }
-        });
+        parameters.forEach((name, value) -> FieldGrammar.appendTokenOrQuoted(text.append(';').append(name).append('='),
+                value));
         return text.toString();
     }
 
@@ -300,29 +286,16 @@ public final class MediaType {
             boolean quoted = valueStart < to && charAt(text, valueStart) == '"';
             boolean escaped = false;
             if (quoted) {
-                int j = valueStart + 1;
-                while (true) {
-                    if (j >= to) {
-                        return refused(Reason.UNCLOSED_QUOTE, valueStart);
-                    }
-                    char c = charAt(text, j);
-                    if (c == '"') {
-                        break;
-                    }
-                    if (c == '\\') {
-                        if (j + 1 >= to || !isQuotedPairChar(charAt(text, j + 1))) {
-                            return refused(Reason.QUOTED_PAIR, j);
-                        }
-                        escaped = true;
-                        j += 2;
-                        continue;
-                    }
-                    if (!isQdtext(c)) {
-                        return refused(Reason.QUOTED_CHARACTER, j);
-                    }
-                    j++;
+                long read = FieldGrammar.quotedEnd(text, valueStart, to);
+                if (read < 0) {
+                    return refused(switch (FieldGrammar.reason(read)) {
+                        case UNCLOSED_QUOTE -> Reason.UNCLOSED_QUOTE;
+                        case QUOTED_PAIR -> Reason.QUOTED_PAIR;
+                        default -> Reason.QUOTED_CHARACTER;
+                    }, FieldGrammar.index(read));
                 }
-                valueEnd = j + 1;
+                escaped = (read & FieldGrammar.ESCAPED) != 0;
+                valueEnd = (int) read;
             } else {
                 valueEnd = tokenEnd(text, valueStart, to);
                 if (valueEnd == valueStart) {
@@ -334,7 +307,7 @@ public final class MediaType {
             if (into != null) {
                 boolean charset = MediaTypeParser.isFolded(text, nameStart, nameEnd, CHARSET);
                 String value = !quoted ? text.subSequence(valueStart, valueEnd).toString()
-                        : escaped ? unescaped(text, valueStart + 1, valueEnd - 1)
+                        : escaped ? FieldGrammar.unquoted(text, valueStart + 1, valueEnd - 1)
                         : text.subSequence(valueStart + 1, valueEnd - 1).toString();
                 repeated = into.putIfAbsent(charset ? CHARSET : fold(text, nameStart, nameEnd),
                         charset ? value.toLowerCase(Locale.ROOT) : value) != null;
@@ -364,30 +337,14 @@ public final class MediaType {
         return text.subSequence(from, to).toString().toLowerCase(Locale.ROOT);
     }
 
-    /** The {@code quoted-string} content over {@code [from, to)} with each {@code quoted-pair}'s backslash dropped. */
-    private static String unescaped(CharSequence text, int from, int to) {
-        char[] built = new char[to - from];
-        int length = 0;
-        for (int i = from; i < to; i++) {
-            built[length++] = charAt(text, i) == '\\' ? charAt(text, ++i) : charAt(text, i);
-        }
-        return new String(built, 0, length);
-    }
-
-    /** Where the run of token characters beginning at {@code i} ends. */
+    /** Where the run of token characters beginning at {@code i} ends: {@link FieldGrammar#tokenEnd}, unchecked. */
     static int tokenEnd(CharSequence text, int i, int to) {
-        while (i < to && isTchar(charAt(text, i))) {
-            i++;
-        }
-        return i;
+        return FieldGrammar.scanToken(text, i, to);
     }
 
-    /** Where the run of token characters ending at {@code end} begins, no earlier than {@code from}. */
+    /** Where the run of token characters ending at {@code end} begins: {@link FieldGrammar#tokenStart}, unchecked. */
     static int tokenStart(CharSequence text, int from, int end) {
-        while (end > from && isTchar(charAt(text, end - 1))) {
-            end--;
-        }
-        return end;
+        return FieldGrammar.scanTokenBack(text, from, end);
     }
 
     private static boolean isRestrictedNameChar(char c) {
@@ -405,18 +362,13 @@ public final class MediaType {
         return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
     }
 
-    /** RFC 9110 §5.6.2's {@code tchar}. */
-    private static boolean isTchar(char c) {
-        return isAlphaNum(c) || "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
-    }
-
-    /** RFC 9110 §5.6.4's {@code qdtext}, without {@code obs-text}: nothing beyond US-ASCII. */
+    /** RFC 9110 §5.6.4's {@code qdtext}, as {@link FieldGrammar} reads it. */
     static boolean isQdtext(char c) {
-        return c == '\t' || c == ' ' || c == 0x21 || (c >= 0x23 && c <= 0x5B) || (c >= 0x5D && c <= 0x7E);
+        return FieldGrammar.isQdtext(c);
     }
 
-    /** What a {@code quoted-pair} may escape: HTAB, SP and VCHAR. */
+    /** What a {@code quoted-pair} may escape, as {@link FieldGrammar} reads it. */
     static boolean isQuotedPairChar(char c) {
-        return c == '\t' || (c >= 0x20 && c <= 0x7E);
+        return FieldGrammar.isQuotedPairChar(c);
     }
 }

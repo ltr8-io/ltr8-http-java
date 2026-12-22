@@ -23,8 +23,8 @@ import java.util.TreeMap;
  *
  * <p><b>The grammar.</b> The type and subtype are RFC 6838 §4.2's {@code restricted-name}: at most 127 characters,
  * the first a letter or digit. Parameters are RFC 9110's: {@code ;} with optional whitespace around it, a token name,
- * {@code =}, and a token or quoted-string value. Nothing beyond US-ASCII. A media range ({@code text/*}) is
- * {@code Accept}'s syntax for a pattern over media types, and not one.
+ * {@code =}, and a token or quoted-string value, read and written by {@link FieldGrammar}'s rules. Nothing beyond
+ * US-ASCII. A media range ({@code text/*}) is {@code Accept}'s syntax for a pattern over media types, and not one.
  *
  * <p>{@link #toString()} is the canonical text: lowercase names, the {@code charset} value folded, parameters sorted
  * by name with each value a token where it is one and a quoted-string otherwise, joined by {@code ;} with no

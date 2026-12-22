@@ -11,7 +11,9 @@ It is the Java port of the ltr8-http project, one library in several languages, 
 https://ltr8.io.
 
 It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parameters, such as
-`text/html;charset=utf-8`.
+`text/html;charset=utf-8`. Beside it, `FieldGrammar` answers the grammar of a field that RFC 9110
+section 5 gives: a token, a field name, a quoted string and a field value
+([below](#the-field-grammar)).
 
 ## Requirements
 
@@ -88,7 +90,7 @@ A new kind of refusal, a new subtype the base permits, is a change a caller sees
 
 ## The bound on a text's length
 
-Every read holds its text to a maximum length:
+Every read of a media type holds its text to a maximum length:
 
 | What is read | Default `maxLength` | At most | What is counted |
 |---|---|---|---|
@@ -126,6 +128,10 @@ other `maxLength`, a negative `minLength`, or one greater than `maxLength` is re
 `IllegalArgumentException`. There is no way to say no bound: a text longer than 8,192 code points takes a parser of the
 caller's own. **A value is written whatever its length**, so `toString()` may give a text longer than a read takes, and
 no `MediaType` a caller holds is refused by `violation` for a length.
+
+`FieldGrammar` holds no text to a length. Each of its questions reads the text once, from the left,
+and builds nothing but the value it returns, a `String` no longer than the text, so its cost grows
+with the text and no faster, as a scan's does. A caller that reads a field bounds the field.
 
 ## Use
 
@@ -235,6 +241,64 @@ if (!valid.parse(buffer, from, to)) {
 }
 ```
 
+## The field grammar
+
+`FieldGrammar` asks of a text what RFC 9110 section 5 says of a field. Each question takes a whole
+`CharSequence` or a range `[from, to)` of one, and an index counts UTF-16 units from the start of the
+sequence given.
+
+- **A `tchar`** is a letter, a digit or one of ``! # $ % & ' * + - . ^ _ ` | ~`` (section 5.6.2), and a
+  **token** one or more of them: `isTchar(c)`, `isToken(text)`, and `tokenEnd(text, from, to)` and
+  `tokenStart(text, from, end)`, where a run of them ends and begins. **A field name** is a token
+  (section 5.1): `isFieldName(text)`.
+- **A quoted string** is `"`, characters and `quoted-pair`s, and `"` (section 5.6.4): a character in it
+  is a tab, a space or visible ASCII but `"` and `\`, and a `quoted-pair` is `\` and a tab, a space or
+  visible ASCII, standing for the character after the `\`. `parseQuotedString`, `tryParseQuotedString`
+  and `isQuotedString` read one, the first two to the value it quotes. `tokenOrQuotedString(value)`
+  writes a value as a media type writes a parameter's: as itself where it is a token, and otherwise
+  quoted, with a `\` before each `"` and `\` and before nothing else.
+- **A field value** is visible ASCII, with spaces and tabs between and none at either end (section 5.5);
+  it may be empty. `parseFieldValue`, `tryParseFieldValue` and `isFieldValue` read one, the first two to
+  the text as a `String`.
+
+Nothing beyond US-ASCII is read, in a quoted string or a field value, as the media type reads none.
+RFC 9110 admits `obs-text`, the octets 0x80 to 0xFF, in both. A `CharSequence` is text, and a reader of
+text cannot tell a field read one character an octet from one decoded as UTF-8, so every character from
+U+0080 up is refused, U+0080 to U+00FF among them. A media type's parameters are read and written by
+these same rules, so the two cannot part.
+
+A refusal is a `FieldSyntaxException`, an `IllegalArgumentException`, whose `reason()` says what is wrong
+and `index()` where. It holds nothing of the text, as every refusal of the library does. Faults are met
+from the left: a field value's leading whitespace first, then each character, then trailing whitespace.
+
+| Reason | What is wrong | `index` |
+|---|---|---|
+| `NO_OPENING_QUOTE` | the text does not begin with `"` | where the text begins |
+| `UNCLOSED_QUOTE` | the quoted string has no closing `"` | the opening `"` |
+| `QUOTED_PAIR` | a `\` not followed by a tab, a space or visible ASCII | the `\` |
+| `QUOTED_CHARACTER` | a control, DEL or a character beyond ASCII in a quoted string, or in a value `tokenOrQuotedString` is given | that character |
+| `AFTER_CLOSING_QUOTE` | the text goes on after the closing `"` | the character after it |
+| `LEADING_WHITESPACE` | the field value begins with a space or a tab | where the text begins |
+| `TRAILING_WHITESPACE` | the field value ends in spaces or tabs | the first of them |
+| `CR_LF_OR_NUL` | a CR, an LF or a NUL in the field value, which RFC 9110 calls dangerous | that character |
+| `CONTROL` | another control, or DEL, in the field value | that character |
+| `BEYOND_ASCII` | a character beyond US-ASCII in the field value | that character |
+
+A minor version may add a reason; a caller that matches every reason keeps a default arm. The field
+grammar has this one kind of refusal, so it has no sealed base, and a `FieldSyntaxException` is not a
+`MediaTypeParserException`, whose kinds are a media type's.
+
+```java
+FieldGrammar.isToken("no-cache");                                        // true
+FieldGrammar.isFieldName("Content-Type");                                // true
+FieldGrammar.parseQuotedString("\"a \\\"b\\\"\"");                       // a "b"
+FieldGrammar.tokenOrQuotedString("utf-8");                               // utf-8
+FieldGrammar.tokenOrQuotedString("a b");                                 // "a b"
+FieldGrammar.isFieldValue("max-age=0, no-cache");                        // true
+FieldGrammar.parseFieldValue("a\r\nb");                                  // FieldSyntaxException: CR_LF_OR_NUL at 1
+FieldGrammar.parseFieldValue(line, colon + 2, line.length() - 2);        // a range of a larger text
+```
+
 ## Held media types
 
 A library reading the same few media types over and over need not build each one again. `HeldMediaTypes` is a
@@ -339,6 +403,18 @@ configured parser's:
 A refusal costs what `parse`'s does.
 
 A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,896.
+
+`FieldGrammar`, whole, ranged and over a `StringBuilder`:
+
+| Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
+|---|---|---|---|---|
+| `isTchar`, `isToken`, `isFieldName`, `tokenEnd`, `tokenStart`, `isQuotedString`, `isFieldValue` | `boolean`, `int` | 0 | | 0 |
+| `parseQuotedString` of `"utf-8"` | `String` (48) | 0 | 2,904, `"utf-8` | |
+| `parseQuotedString` of `"a\"b"` | `String` (48) | 24: the array it is built in | | |
+| `tryParseQuotedString` | `Optional<String>` | 16: the `Optional` | | 0 |
+| `parseFieldValue` of `max-age=0, no-cache` | `String` (64), none where the text is a whole `String` | 0 | 2,920, a CR and an LF within | |
+| `tryParseFieldValue` | `Optional<String>` | 16 | | 0 |
+| `tokenOrQuotedString` of a token | `String`, the one given where it is a `String` | 0 | | |
 
 The text is read by index, judged in place, and copied only into the strings of the value built, so a whole text, a
 range `[from, to)` and a `CharSequence` that is not a `String` cost the same. Text already in lowercase, quoted or

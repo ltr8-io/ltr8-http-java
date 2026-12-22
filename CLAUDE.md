@@ -16,6 +16,9 @@ the top-level types listed, the RFC 6839 suffixes listed) and refuses one it doe
 `MediaTypeRefusal` that answers a refusal (`reading`), and the parser is generic in the value they make: a parser
 takes them nowhere else. `HeldMediaTypes` is a value function that returns the instance it holds where the text spells
 a media type equal to it.
+`FieldGrammar` answers RFC 9110 section 5's grammar of a field as static questions, a token, a field name, a quoted
+string and a field value, and refuses with `FieldSyntaxException`, the field grammar's one kind of refusal; the media
+type reads and writes its parameters through the same code.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -230,15 +233,20 @@ Each is easy to break silently; the test that holds it is named.
   character of it or a value made from it, the media type a constraint refuses included, so that it is safe to log.
   A message states the reason, the index and a name's length; only an argument the caller gave, a type or suffix
   listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path:
-  a new path is a new row.
+  a new path is a new row; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar.
+- **A media type's parameters are read by `FieldGrammar`'s code, not by a copy of it**, so a quoted value and a
+  quoted string answer alike, character for character, reason for reason and index for index, and the one choice of
+  `obs-text`, `FieldGrammar.OBS_TEXT`, decides both.
+  `FieldGrammarTest.aQuotedStringIsJudgedAsAMediaTypesQuotedValueIs` and
+  `aValueIsWrittenAsATokenWhereItIsOneAndQuotedOtherwise`.
 - **No method of `MediaTypeRefusal` has a default**: one that threw would compile as a lambda and then throw at a text
   past the default length bound. `MediaTypeRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
   `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
-  reasons and the five constraints, so that nothing is added unnoticed. The test does not read the hub's
-  `docs/surface.md`: a change to a public name is a change to that page too.
+  reasons and the five constraints, and the field grammar's ten reasons, so that nothing is added unnoticed. The test
+  does not read the hub's `docs/surface.md`: a change to a public name is a change to that page too.
 - **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
   a refusal only what the README names**, each figure held as a ceiling, so the size of a value itself is not held. They
   are of one object layout, which `parseAllocation` sets, since JDK 27's default differs, and a thrown refusal's of a

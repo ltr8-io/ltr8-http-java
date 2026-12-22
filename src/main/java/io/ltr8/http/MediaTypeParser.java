@@ -201,7 +201,8 @@ public final class MediaTypeParser<T> {
                 : refusal.constraint(text, from, to, broken, slash, subtypeEnd);
     }
 
-    private static boolean isStar(CharSequence text, int from, int to) {
+    /** Whether the name over {@code [from, to)} is {@code *}, a media range's wildcard. */
+    static boolean isStar(CharSequence text, int from, int to) {
         return to - from == 1 && MediaType.charAt(text, from) == '*';
     }
 

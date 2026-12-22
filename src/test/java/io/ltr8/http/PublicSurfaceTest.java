@@ -49,7 +49,42 @@ class PublicSurfaceTest {
                 "MediaTypeConstraintException$Constraint", "MediaTypeParserException", "MediaTypeValue", "MediaTypeRefusal",
                 "MediaTypeRefusal$SyntaxFunction", "MediaTypeRefusal$LengthFunction",
                 "MediaTypeRefusal$ConstraintFunction", "HeldMediaTypes", "FieldGrammar", "FieldSyntaxException",
-                "FieldSyntaxException$Reason"), exported);
+                "FieldSyntaxException$Reason", "Accept", "MediaRange", "AcceptParser", "AcceptParser$Builder",
+                "AcceptParserException", "AcceptSyntaxException", "AcceptSyntaxException$Reason",
+                "AcceptConstraintException", "AcceptConstraintException$Constraint"), exported);
+    }
+
+    @Test
+    void acceptHasExactlyTheSettledMembers() {
+        assertEquals(Set.of("parse(CharSequence)", "tryParse(CharSequence)", "isValid(CharSequence)", "parser()",
+                "ranges()", "weight(MediaType)", "equals(Object)", "hashCode()", "toString()"),
+                publicMembers(Accept.class));
+        assertEquals(Set.of("type()", "subtype()", "parameters()", "weight()", "matches(MediaType)",
+                "equals(Object)", "hashCode()", "toString()"), publicMembers(MediaRange.class));
+        assertEquals(Set.of("field ANY", "parse(CharSequence)", "parse(CharSequence,int,int)",
+                "tryParse(CharSequence)", "isValid(CharSequence)", "minLength()", "maxLength()"),
+                publicMembers(AcceptParser.class));
+        assertEquals(Set.of("minLength(int)", "maxLength(int)", "build()"),
+                publicMembers(AcceptParser.Builder.class));
+    }
+
+    @Test
+    void acceptsRefusalsAreABaseOfTheirOwnOverTwoKinds() {
+        assertTrue(AcceptParserException.class.isSealed());
+        assertTrue(Modifier.isAbstract(AcceptParserException.class.getModifiers()));
+        assertEquals(IllegalArgumentException.class, AcceptParserException.class.getSuperclass());
+        assertEquals(Set.of(AcceptSyntaxException.class, AcceptConstraintException.class),
+                Set.of(AcceptParserException.class.getPermittedSubclasses()));
+        assertEquals(Set.of(), publicMembers(AcceptParserException.class));
+        assertEquals(Set.of("reason()", "index()", "detail()"), publicMembers(AcceptSyntaxException.class));
+        assertEquals(Set.of("constraint()", "bound()"), publicMembers(AcceptConstraintException.class));
+        assertEquals(List.of("NO_SLASH", "TYPE_LENGTH", "TYPE_CHARACTER", "SUBTYPE_LENGTH", "SUBTYPE_CHARACTER",
+                "TRAILING_WHITESPACE", "SEPARATOR", "PARAMETER_NAME", "UNCLOSED_QUOTE", "QUOTED_PAIR",
+                "QUOTED_CHARACTER", "NO_VALUE", "DUPLICATE_PARAMETER", "WEIGHT"),
+                Stream.of(AcceptSyntaxException.Reason.values()).map(Enum::name).toList());
+        assertEquals(List.of(AcceptConstraintException.Constraint.MIN_LENGTH,
+                AcceptConstraintException.Constraint.MAX_LENGTH),
+                List.of(AcceptConstraintException.Constraint.values()));
     }
 
     @Test
@@ -158,7 +193,9 @@ class PublicSurfaceTest {
     void nothingIsMadeOutsideThePackage() {
         for (Class<?> type : List.of(MediaType.class, MediaTypeParser.class, MediaTypeParser.Builder.class,
                 MediaTypeSyntaxException.class, MediaTypeConstraintException.class, MediaTypeParserException.class,
-                HeldMediaTypes.class, FieldGrammar.class, FieldSyntaxException.class)) {
+                HeldMediaTypes.class, FieldGrammar.class, FieldSyntaxException.class, Accept.class, MediaRange.class,
+                AcceptParser.class, AcceptParser.Builder.class,
+                AcceptParserException.class, AcceptSyntaxException.class, AcceptConstraintException.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
                         constructor.getModifiers()), constructor::toString);
@@ -230,7 +267,9 @@ class PublicSurfaceTest {
     void thePublicClassesAreFinal() {
         for (Class<?> type : List.of(MediaType.class, MediaTypeParser.class, MediaTypeParser.Builder.class,
                 MediaTypeSyntaxException.class, MediaTypeConstraintException.class, HeldMediaTypes.class,
-                FieldGrammar.class, FieldSyntaxException.class)) {
+                FieldGrammar.class, FieldSyntaxException.class,
+                Accept.class, MediaRange.class, AcceptParser.class, AcceptParser.Builder.class,
+                AcceptSyntaxException.class, AcceptConstraintException.class)) {
             assertTrue(Modifier.isFinal(type.getModifiers()), type::toString);
         }
     }

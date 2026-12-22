@@ -10,9 +10,10 @@ It is the Java port of the ltr8-http project, one library in several languages, 
 [ltr8-io/ltr8-http](https://github.com/ltr8-io/ltr8-http). The documentation of the ltr8 libraries is published at
 https://ltr8.io.
 
-It holds one value: `MediaType`, an RFC 6838 media type with its RFC 9110 parameters, such as
-`text/html;charset=utf-8`. Beside it, `FieldGrammar` answers the grammar of a field that RFC 9110
-section 5 gives: a token, a field name, a quoted string and a field value
+It holds two values: `MediaType`, an RFC 6838 media type with its RFC 9110 parameters, such as
+`text/html;charset=utf-8`, and `Accept`, the value of RFC 9110's `Accept` field, a list of media ranges each with
+its weight, such as `text/html, application/json;q=0.9, */*;q=0.1` ([below](#accept)). Beside them, `FieldGrammar`
+answers the grammar of a field that RFC 9110 section 5 gives: a token, a field name, a quoted string and a field value
 ([below](#the-field-grammar)).
 
 ## Requirements
@@ -99,6 +100,7 @@ Every read of a media type holds its text to a maximum length:
 | What is read | Default `maxLength` | At most | What is counted |
 |---|---|---|---|
 | a media type, by every read of `MediaType`, `MediaTypeParser` and `HeldMediaTypes` | 1,024 | 8,192 | code points of the text |
+| the value of an `Accept` field, by every read of `Accept` and `AcceptParser` | 1,024 | 8,192 | code points of the text |
 
 The bound is this library's: the RFCs give a media type none, but for the 127 characters of a type and of a subtype,
 which stand beside it. It is of the whole text as it is written, parameters, quotes and spaces included, or of the range
@@ -139,6 +141,9 @@ from the right. A `parse` or `tryParse` form reads the text once and builds its 
 text, and reads a quoted string that holds a `quoted-pair` a second time to unescape it. `tokenOrQuotedString` reads
 its value up to three times and builds a text at most two characters longer than twice the value. A caller that reads
 a field bounds the field.
+
+An `Accept` value is held to its bound in the same way, by `Accept.parser().maxLength(n).build()`, and refused past it
+with an `AcceptConstraintException` ([below](#accept)).
 
 ## Use
 
@@ -371,6 +376,83 @@ two equal, the first is held, and `mediaTypes()` lists them in the order given.
 its type and subtype equal to names held and its parameters read by RFC 9110's grammar, and a text that matches
 none goes to the parser. Given to a parser as a value function, it is called after the judgement, as any value
 function is, so a configured parser's options are judged first.
+
+## Accept
+
+`Accept.parse(text)` reads the value of an `Accept` field (RFC 9110 §12.5.1): the media ranges it lists, in the order
+it gives them, each with its weight. `accept.weight(mediaType)` is the weight the field gives a media type.
+
+```java
+Accept accept = Accept.parse("text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8");
+accept.weight(MediaType.parse("text/html"));                             // 1000: weight 1
+accept.weight(MediaType.parse("application/xml"));                       // 900: weight 0.9
+accept.weight(MediaType.parse("image/png"));                             // 800, by */*
+accept.ranges().get(3).type();                                           // "*"
+accept.toString();                                                       // "text/html, application/xhtml+xml, ..."
+Optional<Accept> maybe = Accept.tryParse(text);                          // empty if not
+boolean isOne = Accept.isValid(text);
+```
+
+**The text is the field's combined value.** A request may carry `Accept` on several field lines. Its value is the
+lines' values in order, joined by commas (RFC 9110 §5.2, §5.3), so a caller with several lines joins them with `", "`
+and reads the one text: the first line alone holds only part of what the request prefers. One line's value is the
+combined value of one line.
+
+**A media range** is `*/*`, every media type; `type/*`, every subtype of one type; or `type/subtype`, one media type;
+each with parameters. It is a `MediaRange`, a type of its own: a range is a pattern over media types and not one, so
+`MediaType.parse` refuses it, with the reason `MEDIA_RANGE`. Its type and subtype are RFC 6838 names, as a media
+type's are, or `*`; `*/html` is no range. Its parameters are read and compared as a media type's are: names without
+case, a quoted value equal to its token, only `charset`'s value folded, and a name repeated refused. A parameter
+named `q`, in any case and wherever it stands among them, is the range's weight and no parameter of it, as RFC 9110
+§12.5.1 has a recipient read it: `text/html;q=0.5;level=1` is `text/html;level=1` at 0.5. A second `q` is a
+repeated parameter.
+
+**A weight** is RFC 9110 §12.4.2's `qvalue`: `0` or `1`, then optionally `.` and up to three digits, all zero after a
+`1`. It is read by that grammar and no parser of floating point, so `NaN`, `.5`, `1e0`, `0.1234`, `1.001`, `2` and
+the quoted `"0.5"` are refused, and `0.` and `1.` are admitted, as the grammar admits them. `MediaRange.weight()` holds
+it in thousandths, an `int` from 0 to 1,000, 1,000 where the range has no `q`: three decimal places are all a weight
+has, so the `int` holds each exactly, as a `double` does not hold 0.001, and weights compare as integers.
+
+**The list** is read by RFC 9110 §5.6.1's rule for a recipient: ranges separated by a comma with optional whitespace
+around it, and empty elements, as in `text/html, , */*` or a trailing `, ` from joining an empty line, admitted and
+counted for nothing. A field value has no whitespace at either end (§5.5), so whitespace there is refused but beside a
+comma: `" text/html"` and `"text/html "` are refused, `"text/html, "` is read. A comma within a quoted parameter value
+separates nothing.
+
+**The weight of a media type** is that of the most specific range that matches it (§12.5.1). A range matches a media
+type whose type is the range's, or the range's is `*`, whose subtype is the range's, or the range's is `*`, and which
+has each of the range's parameters with the same value; it may have others. `type/subtype` is more specific than
+`type/*`, which is more specific than `*/*`; of two of one kind, the one with more parameters is the more specific;
+and of two as specific, the first in the field decides. A media type no range matches has the weight 0, not acceptable
+(§12.4.3). RFC 9110's Table 5 is a test, with the weight of `text/html;level=3` as the RFC's verified erratum 7138
+corrects it, 0.3.
+
+**Present and empty, or absent.** The empty text, or one of empty elements alone such as `,`, is an `Accept` of no
+range: §12.5.1's grammar admits it, and a field present with no range accepts no media type, so every weight is 0. A
+request with no `Accept` field has no preference (§12.4.1), which is no `Accept` value: a caller with no field treats
+every media type as acceptable at weight 1, and reads no text. `Accept.parse("*/*")` gives every media type that
+weight.
+
+`weight` answers one question; choosing what to send among what a server has is the caller's, which ranks its own
+representations by the weights it is given. The library has no method that chooses.
+
+**Refused** with an `AcceptSyntaxException`, whose `reason()` and `index()` are as a media type's: the reasons a
+media type has keep their names, of the range they are found in, and `WEIGHT` is a `q` whose value is not a weight.
+The ranges are judged from the left, each wholly before the next, and each as a media type is, its weight's value
+last. An index counts UTF-16 units from the start of the sequence given. A text longer than its bound is refused
+with an `AcceptConstraintException`, whose `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where one is set, and whose
+`bound()` is the figure. Both are an `AcceptParserException`, a sealed base of their own beside
+`MediaTypeParserException` and not under it, which extends `IllegalArgumentException`; neither read throws the other's
+kinds. A refusal holds nothing of the text: its message states the reason and the index.
+
+```java
+AcceptParser longer = Accept.parser().maxLength(8_192).build();
+Accept many = longer.parse(text);                                        // up to 8,192 code points
+Accept part = longer.parse(buffer, from, to);                            // a range of a larger text
+```
+
+The bound on the length bounds the number of ranges and of empty elements, and the read is one pass, so no option
+counts them.
 
 ## What a parse allocates
 

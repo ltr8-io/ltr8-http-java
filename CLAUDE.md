@@ -20,6 +20,13 @@ a media type equal to it.
 string and a field value, and refuses with `FieldSyntaxException`, the field grammar's one kind of refusal; the media
 type reads and writes its parameters through the same code.
 
+`Accept` is the value of RFC 9110's `Accept` field: the `MediaRange`s it lists, each with its weight in thousandths, and
+`weight(mediaType)`, the weight it gives a media type. `Accept.parse`, `tryParse` and `isValid` read one, and
+`Accept.parser()` builds an `AcceptParser` with `minLength` and `maxLength`. Its refusals are a sealed base of their own,
+`AcceptParserException`, over `AcceptSyntaxException` and `AcceptConstraintException`. A range is read by the media
+type's own code (`MediaType.parameters`, the name checks) with `*` admitted where a range has it; the list rule is
+`FieldList`'s and the weight's grammar `QualityValue`'s, each in that one place.
+
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
 
@@ -235,6 +242,10 @@ Each is easy to break silently; the test that holds it is named.
   `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld`, `theCallersOwnSetComparesParametersAsAMap`,
   `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`, `aNameThatHashesAsAHeldOneDoesIsNotIt` and
   `onlyAsciiFoldsIntoAHeldName`.
+- **A range of `Accept` is judged as a media type is, by the same code, and a media type answers as it did**: a
+  parameter named `q` is a weight only where a range is read, and `MediaType` still refuses a range with
+  `MEDIA_RANGE`. `AcceptTest.eachRefusalHasItsReasonAndIndex`, `aMediaTypeStillRefusesARange` and
+  `theRfcsTableOfWeightsHolds`, and `HubVectorsTest`.
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character of it or a value made from it, the media type a constraint refuses included, so that it is safe to log.
   A message states the reason, the index and a name's length; only an argument the caller gave, a type or suffix
@@ -250,9 +261,10 @@ Each is easy to break silently; the test that holds it is named.
   `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
-- **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the fourteen
-  reasons and the five constraints, and the field grammar's ten reasons, so that nothing is added unnoticed. The test
-  does not read the hub's `docs/surface.md`: a change to a public name is a change to that page too.
+- **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the media type's
+  fourteen reasons and five constraints, the field grammar's ten reasons, and `Accept`'s fourteen reasons and two
+  constraints, so that nothing is added unnoticed. The test does not read the hub's `docs/surface.md`: a change to a
+  public name is a change to that page too.
 - **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
   a refusal only what the README names**, each figure held as a ceiling, so the size of a value itself is not held. They
   are of one object layout, which `parseAllocation` sets, since JDK 27's default differs, and a thrown refusal's of a

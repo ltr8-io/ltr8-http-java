@@ -175,10 +175,14 @@ public final class FieldGrammar {
      * }</pre>
      *
      * <p>This is RFC 9110's list, and not RFC 9651's List, a structured field, whose members are read by its own
-     * grammar. The list is split and not judged: what an element holds is the caller's to judge, by the element's own
-     * grammar. A field value has no whitespace at either end (section 5.5), so the rule admits whitespace there only
-     * beside a comma: whitespace that begins the list and is followed by no comma is handed over as the start of the
-     * first element, and whitespace that ends it as the end of the last, for the caller to refuse.
+     * grammar. It is for a field whose elements are tokens, parameters and quoted strings, as {@code Accept}'s are,
+     * and not for one whose element may hold a {@code "} or a {@code \} that is no quoted string's: an entity-tag
+     * may end in {@code \} (section 8.8.3), so in {@code "abc\", "x"} the rule takes the {@code \} to escape the
+     * {@code "} after it and finds one element where {@code If-None-Match} holds two. The list is split and not
+     * judged: what an element holds is the caller's to judge, by the element's own grammar. A field value has no
+     * whitespace at either end (section 5.5), so the rule admits whitespace there only beside a comma: whitespace
+     * that begins the list and is followed by no comma is handed over as the start of the first element, and
+     * whitespace that ends it as the end of the last, for the caller to refuse.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null

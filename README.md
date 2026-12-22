@@ -275,7 +275,10 @@ sequence given.
   string separates nothing. The list is split and not judged: a quoted string never closed runs to the end,
   a control or a character beyond ASCII is its element's, and whitespace at either end of the field is
   handed over with the element beside it, each for the caller to judge by the element's grammar. It is
-  RFC 9110's list, not RFC 9651's List, and a comment's parentheses delimit nothing in it.
+  RFC 9110's list, not RFC 9651's List, and a comment's parentheses delimit nothing in it. It is for a field
+  whose elements are tokens, parameters and quoted strings, as `Accept`'s are, and not for one whose element
+  may hold a `"` or a `\` that is no quoted string's: an entity-tag may end in `\` (section 8.8.3), so in
+  `"abc\", "x"` it takes the `\` to escape the `"` and finds one element where `If-None-Match` holds two.
 - **A quoted string** is `"`, characters and `quoted-pair`s, and `"` (section 5.6.4): a character in it
   is a tab, a space or visible ASCII but `"` and `\`, and a `quoted-pair` is `\` and a tab, a space or
   visible ASCII, standing for the character after the `\`. `parseQuotedString`, `tryParseQuotedString`

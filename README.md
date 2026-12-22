@@ -88,6 +88,10 @@ try {
 A new kind of refusal, a new subtype the base permits, is a change a caller sees: it breaks a switch with no
 `default`.
 
+The base is the media type's alone. `FieldGrammar` refuses with a `FieldSyntaxException`, which is no
+`MediaTypeParserException`, so a `catch` of the base does not catch it ([The field grammar](#the-field-grammar)).
+`IllegalArgumentException` catches every refusal of the library.
+
 ## The bound on a text's length
 
 Every read of a media type holds its text to a maximum length:
@@ -129,9 +133,12 @@ other `maxLength`, a negative `minLength`, or one greater than `maxLength` is re
 caller's own. **A value is written whatever its length**, so `toString()` may give a text longer than a read takes, and
 no `MediaType` a caller holds is refused by `violation` for a length.
 
-`FieldGrammar` holds no text to a length. Each of its questions reads the text once, from the left,
-and builds nothing but the value it returns, a `String` no longer than the text, so its cost grows
-with the text and no faster, as a scan's does. A caller that reads a field bounds the field.
+`FieldGrammar` holds no text to a length, and each of its questions takes time linear in the text. A question that
+answers whether, or an index, reads each character once at most and builds nothing; `tokenStart` and `owsStart` read
+from the right. A `parse` or `tryParse` form reads the text once and builds its value, a `String` no longer than the
+text, and reads a quoted string that holds a `quoted-pair` a second time to unescape it. `tokenOrQuotedString` reads
+its value up to three times and builds a text at most two characters longer than twice the value. A caller that reads
+a field bounds the field.
 
 ## Use
 
@@ -294,7 +301,9 @@ from the left: a field value's leading whitespace first, then each character, th
 
 A minor version may add a reason; a caller that matches every reason keeps a default arm. The field
 grammar has this one kind of refusal, so it has no sealed base, and a `FieldSyntaxException` is not a
-`MediaTypeParserException`, whose kinds are a media type's.
+`MediaTypeParserException`, whose kinds are a media type's. So a `catch (MediaTypeParserException e)` does not catch a
+refusal of the field grammar: a caller catches `FieldSyntaxException` for it, or `IllegalArgumentException`, which
+every refusal of the library extends.
 
 ```java
 FieldGrammar.isToken("no-cache");                                        // true
@@ -413,7 +422,9 @@ A refusal costs what `parse`'s does.
 
 A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,896.
 
-`FieldGrammar`, whole, ranged and over a `StringBuilder`:
+`FieldGrammar`. The questions that answer a `boolean` or an index are measured whole, ranged and over a
+`StringBuilder` among them; `parseQuotedString` of `"utf-8"`, `parseFieldValue` and `tryParseFieldValue` whole or
+ranged, and over a `StringBuilder`; each other row whole:
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|

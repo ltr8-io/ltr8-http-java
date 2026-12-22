@@ -303,6 +303,7 @@ class MediaTypeParseAllocationTest {
     private static final String QUOTED = "\"utf-8\"";
     private static final String QUOTED_IN_BUFFER = "charset=" + QUOTED + ";";
     private static final String ESCAPED = "\"a\\\"b\"";
+    private static final StringBuilder QUOTED_BUILDER = new StringBuilder(QUOTED);
     private static final String UNCLOSED = "\"utf-8";
     private static final String FIELD_VALUE = "max-age=0, no-cache";
     private static final String FIELD_VALUE_IN_BUFFER = "Cache-Control: " + FIELD_VALUE + "\r\n";
@@ -317,8 +318,8 @@ class MediaTypeParseAllocationTest {
 
     /**
      * {@link FieldGrammar}: a question that answers a {@code boolean} allocates nothing, whole, ranged and over a
-     * {@code StringBuilder}, nor does a form that answers empty; a read allocates its value, a quoted string with a
-     * {@code quoted-pair} the array it builds it in besides.
+     * {@code StringBuilder}, nor does a form that answers empty; a read allocates its value, whole, ranged and over a
+     * {@code StringBuilder}, a quoted string with a {@code quoted-pair} the array it builds it in besides.
      */
     @Test
     void fieldGrammar() {
@@ -357,6 +358,8 @@ class MediaTypeParseAllocationTest {
                 () -> sink = FieldGrammar.parseQuotedString(QUOTED), utf8);
         ledger.noneBeyond("FieldGrammar.parseQuotedString ranged",
                 () -> sink = FieldGrammar.parseQuotedString(QUOTED_IN_BUFFER, 8, 8 + QUOTED.length()), utf8);
+        ledger.noneBeyond("FieldGrammar.parseQuotedString StringBuilder",
+                () -> sink = FieldGrammar.parseQuotedString(QUOTED_BUILDER), utf8);
         ledger.beyondAtMost("FieldGrammar.tryParseQuotedString", () -> sink = FieldGrammar.tryParseQuotedString(QUOTED),
                 utf8, OPTIONAL);
         ledger.beyondAtMost("FieldGrammar.parseQuotedString \"" + ESCAPED + "\"",
@@ -364,6 +367,10 @@ class MediaTypeParseAllocationTest {
         Runnable fieldValue = () -> sink = FIELD_VALUE_IN_BUFFER.substring(valueFrom, valueTo);
         ledger.noneBeyond("FieldGrammar.parseFieldValue ranged",
                 () -> sink = FieldGrammar.parseFieldValue(FIELD_VALUE_IN_BUFFER, valueFrom, valueTo), fieldValue);
+        ledger.noneBeyond("FieldGrammar.parseFieldValue StringBuilder",
+                () -> sink = FieldGrammar.parseFieldValue(FIELD_VALUE_BUILDER), fieldValue);
+        ledger.beyondAtMost("FieldGrammar.tryParseFieldValue StringBuilder",
+                () -> sink = FieldGrammar.tryParseFieldValue(FIELD_VALUE_BUILDER), fieldValue, OPTIONAL);
         ledger.beyondAtMost("FieldGrammar.tryParseFieldValue ranged",
                 () -> sink = FieldGrammar.tryParseFieldValue(FIELD_VALUE_IN_BUFFER, valueFrom, valueTo), fieldValue,
                 OPTIONAL);

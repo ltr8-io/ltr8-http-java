@@ -109,8 +109,9 @@ public final class Accept {
     }
 
     /**
-     * The canonical text: each range's, in order, joined by {@code ", "}, as RFC 9110 §5.3 advises a list is joined;
-     * empty for an {@code Accept} of no range.
+     * The canonical text: each range's, in order, joined by {@code ", "}, the comma and space RFC 9110 §5.3 has a
+     * recipient join field lines with, where §5.6.1 admits any whitespace beside a list's comma; empty for an
+     * {@code Accept} of no range.
      */
     @Override
     public String toString() {

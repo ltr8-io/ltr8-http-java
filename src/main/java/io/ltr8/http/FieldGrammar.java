@@ -42,12 +42,14 @@ import java.util.Optional;
  * text is read by index, in place, and must not change during a call.
  *
  * <p><b>No bound on the length.</b> No question bounds the length of its text, and each takes time linear in it. A
- * question that answers whether, or an index, reads each character once at most and builds nothing: {@code tokenEnd}
- * and {@code owsEnd} read from the left, {@code tokenStart} and {@code owsStart} from the right. A {@code parse} or
- * {@code tryParse} form reads the text once to judge it and builds its value, no longer than the text; a quoted
- * string that holds a {@code quoted-pair} is read a second time, to unescape it. The writer reads its value up to
- * three times, to judge it, to see whether it is a token and to write it, and builds a text at most two characters
- * longer than twice its length. A caller that holds a field to a length holds these to it.
+ * question that answers whether, or an index, builds nothing and reads each character once at most, but for the
+ * whitespace before the comma {@code listElementEnd} ends at, which it reads a second time, from the right:
+ * {@code tokenEnd}, {@code owsEnd} and the list's two questions read from the left, {@code tokenStart} and
+ * {@code owsStart} from the right. A {@code parse} or {@code tryParse} form reads the text once to judge it and
+ * builds its value, no longer than the text; a quoted string that holds a {@code quoted-pair} is read a second time,
+ * to unescape it. The writer reads its value up to three times, to judge it, to see whether it is a token and to write
+ * it, and builds a text at most two characters longer than twice its length. A caller that holds a field to a length
+ * holds these to it.
  */
 public final class FieldGrammar {
 

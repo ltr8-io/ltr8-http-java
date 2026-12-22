@@ -136,11 +136,12 @@ caller's own. **A value is written whatever its length**, so `toString()` may gi
 no `MediaType` a caller holds is refused by `violation` for a length.
 
 `FieldGrammar` holds no text to a length, and each of its questions takes time linear in the text. A question that
-answers whether, or an index, reads each character once at most and builds nothing; `tokenStart` and `owsStart` read
-from the right. A `parse` or `tryParse` form reads the text once and builds its value, a `String` no longer than the
-text, and reads a quoted string that holds a `quoted-pair` a second time to unescape it. `tokenOrQuotedString` reads
-its value up to three times and builds a text at most two characters longer than twice the value. A caller that reads
-a field bounds the field.
+answers whether, or an index, builds nothing and reads each character once at most, but for the whitespace before the
+comma `listElementEnd` ends at, which it reads a second time; `tokenStart` and `owsStart` read from the right. A
+`parse` or `tryParse` form reads the text once and builds its value, a `String` no longer than the text, and reads a
+quoted string that holds a `quoted-pair` a second time to unescape it. `tokenOrQuotedString` reads its value up to
+three times and builds a text at most two characters longer than twice the value. A caller that reads a field bounds
+the field.
 
 An `Accept` value is held to its bound in the same way, by `Accept.parser().maxLength(n).build()`, and refused past it
 with an `AcceptConstraintException` ([below](#accept)).

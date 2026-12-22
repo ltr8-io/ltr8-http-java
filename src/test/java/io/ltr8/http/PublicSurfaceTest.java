@@ -156,8 +156,10 @@ class PublicSurfaceTest {
     }
 
     /**
-     * The field grammar's members: those of the eight choices ruled, and the three of a field's whitespace,
-     * {@code isOwsChar}, {@code owsEnd} and {@code owsStart}, which await a ruling.
+     * The field grammar's members: those of the eight choices ruled; the three of a field's whitespace,
+     * {@code isOwsChar}, {@code owsEnd} and {@code owsStart}, which await a ruling; and the list rule's two,
+     * {@code listElementStart} and {@code listElementEnd}, public by the owner's ruling, their names and shape awaiting
+     * one.
      */
     @Test
     void theFieldGrammarHasExactlyTheRuledMembersAndTheWhitespaceProposed() {

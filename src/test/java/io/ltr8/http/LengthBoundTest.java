@@ -207,9 +207,8 @@ class LengthBoundTest {
         MediaType mediaType = WIDEST.readMediaType(text);
         assertEquals(text, mediaType.toString());
         assertEquals(mediaType, MediaType.of(text, 0, text.length(), 1, 3));
-        assertEquals(Optional.of(MediaTypeConstraintException.Constraint.MAX_LENGTH),
-                MediaTypeFormat.STANDARD.violation(mediaType));
-        assertEquals(Optional.empty(), WIDEST.violation(mediaType));
+        assertFalse(MediaTypeFormat.STANDARD.isWritable(mediaType));
+        assertTrue(WIDEST.isWritable(mediaType));
     }
 
     @Test

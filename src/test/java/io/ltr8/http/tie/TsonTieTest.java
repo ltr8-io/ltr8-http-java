@@ -59,8 +59,8 @@ class TsonTieTest {
 
     static AcceptFormat configure(AcceptType facets) {
         AcceptFormat.Builder builder = AcceptFormat.builder();
-        facets.minLength().ifPresent(length -> builder.minLength(Math.toIntExact(length)));
-        facets.maxLength().ifPresent(length -> builder.maxLength(Math.toIntExact(length)));
+        facets.minLength().ifPresent(builder::minLength);
+        facets.maxLength().ifPresent(builder::maxLength);
         return builder.build();
     }
 
@@ -210,40 +210,40 @@ class TsonTieTest {
         }
         MediaTypeFormat.WriteRefusal worded = new MediaTypeFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                    MediaTypeSyntaxException.Reason reason, int index) {
                 return new Worded(text.subSequence(from, to) + " is no media type: it "
                         + MediaTypeSyntaxException.detail(text, from, to, reason, index));
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to,
-                    MediaTypeConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                    MediaTypeConstraintException.Constraint constraint, long bound) {
                 return new Worded("a media type of " + (to - from) + " characters is past " + bound);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to,
-                    MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
+            public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                    MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
                 return new Worded(text.subSequence(from, to) + " is refused by " + constraint);
             }
 
             @Override
-            public RuntimeException length(MediaType mediaType, MediaTypeConstraintException.Constraint constraint,
-                    int bound) {
+            public RuntimeException length(MediaType mediaType, MediaTypeFormat format,
+                    MediaTypeConstraintException.Constraint constraint, long bound) {
                 return new Worded(mediaType + " is longer than " + bound + " code points");
             }
 
             @Override
-            public RuntimeException constraint(MediaType mediaType,
+            public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format,
                     MediaTypeConstraintException.Constraint constraint) {
-                return new Worded(mediaType + " is not a type of " + mediaType.type() + " this field takes");
+                return new Worded(mediaType + " is not of the types " + format.types().orElseThrow() + " this field takes");
             }
         };
         MediaTypeType facets = new MediaTypeType(true, Optional.of(List.of("application")), Optional.empty());
         Tie tie = tieByShape(configure(facets, worded), MediaType.class);
         MediaType html = MediaTypeFormat.STANDARD.readMediaType("text/html;charset=utf-8");
-        assertEquals("text/html;charset=utf-8 is not a type of text this field takes",
+        assertEquals("text/html;charset=utf-8 is not of the types [application] this field takes",
                 assertThrows(Worded.class, () -> {
                     tie.write().invokeExact(new StringBuilder(), html);
                 }).getMessage());

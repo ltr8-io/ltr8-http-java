@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -408,8 +409,10 @@ class AcceptTest {
         assertEquals(Constraint.MIN_LENGTH + " 4", tooShort.constraint() + " " + tooShort.bound());
         assertEquals("the text is shorter than minLength, 4 code points", tooShort.getMessage());
         assertEquals(1, shortest.readAccept("a/b,").ranges().size());
-        assertEquals("0 1024 4 8192", AcceptFormat.STANDARD.minLength() + " " + AcceptFormat.STANDARD.maxLength() + " "
-                + shortest.minLength() + " " + longest.maxLength());
+        assertEquals(List.of(OptionalLong.empty(), OptionalLong.of(4)), List.of(AcceptFormat.STANDARD.minLength(),
+                shortest.minLength()), "no least length is answered empty, and not as a zero");
+        assertEquals(List.of(1_024L, 8_192L), List.of(AcceptFormat.STANDARD.maxLength(), longest.maxLength()),
+                "the greatest length in force, the default included");
     }
 
     @Test
@@ -419,6 +422,8 @@ class AcceptTest {
         assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().minLength(-1).build());
         assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().minLength(5).maxLength(4).build());
         assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().minLength(1_025).build());
+        assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().maxLength(Long.MAX_VALUE).build());
+        assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().minLength(Long.MIN_VALUE).build());
         assertEquals(1, AcceptFormat.builder().maxLength(1).build().maxLength());
     }
 

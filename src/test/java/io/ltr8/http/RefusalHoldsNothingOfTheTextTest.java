@@ -262,7 +262,8 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void anExceptionKeepsNoFieldOfTheText() {
         assertEquals(Set.of("Reason reason", "int index", "String detail"), fields(MediaTypeSyntaxException.class));
-        assertEquals(Set.of("Constraint constraint", "int bound"), fields(MediaTypeConstraintException.class));
+        assertEquals(Set.of("Constraint constraint", "long bound"), fields(MediaTypeConstraintException.class));
+        assertEquals(Set.of("Constraint constraint", "long bound"), fields(AcceptConstraintException.class));
         assertEquals(Set.of(), fields(MediaTypeParserException.class));
     }
 

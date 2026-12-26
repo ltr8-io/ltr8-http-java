@@ -35,7 +35,7 @@ public final class MediaTypeConstraintException extends MediaTypeParserException
     }
 
     private final Constraint constraint;
-    private final int bound;
+    private final long bound;
 
     /** {@code constraint} is one judged on the media type, and not on the text's length. */
     MediaTypeConstraintException(Constraint constraint) {
@@ -48,12 +48,12 @@ public final class MediaTypeConstraintException extends MediaTypeParserException
     }
 
     /** {@code constraint} is {@code MIN_LENGTH} or {@code MAX_LENGTH}. */
-    MediaTypeConstraintException(Constraint constraint, int bound) {
+    MediaTypeConstraintException(Constraint constraint, long bound) {
         this(constraint, bound, (constraint == Constraint.MIN_LENGTH ? "the text is shorter than minLength, "
                 : "the text is longer than maxLength, ") + bound + " code points");
     }
 
-    private MediaTypeConstraintException(Constraint constraint, int bound, String message) {
+    private MediaTypeConstraintException(Constraint constraint, long bound, String message) {
         super(message);
         this.constraint = constraint;
         this.bound = bound;
@@ -69,7 +69,7 @@ public final class MediaTypeConstraintException extends MediaTypeParserException
      * is {@code MIN_LENGTH} or {@code MAX_LENGTH}; -1 where the constraint is judged on the media type. It is the
      * option's figure and nothing of the text.
      */
-    public int bound() {
+    public long bound() {
         return bound;
     }
 }

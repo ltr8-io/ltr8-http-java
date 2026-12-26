@@ -129,11 +129,13 @@ MediaTypeFormat longer = MediaTypeFormat.builder().maxLength(4_096).build();
 longer.readMediaType("multipart/signed;micalg=\"" + "a".repeat(2_000) + "\"");   // STANDARD refuses it
 ```
 
-The options are `maxLength`, from 1 to the table's At most, and `minLength`, which is 0 unless it is set. Any
-other `maxLength`, a negative `minLength`, or one greater than `maxLength` is refused by `build()` with an
-`IllegalArgumentException`. There is no way to say no bound: a text longer than 8,192 code points takes a reader of the
-caller's own. **A value holds no bound**, so `toString()` may give a text longer than a read takes. A format's write
-holds the text it would write to the format's bound, as its read does, and `violation` names the length it breaks.
+The options are `maxLength`, from 1 to the table's At most, and `minLength`, which is none unless it is set. Each takes
+a `long`. `maxLength()` answers the bound in force, 1,024 where none was given, and `minLength()` an `OptionalLong`,
+empty where none was given and no least length holds. Any other `maxLength`, a negative `minLength`, or one greater than
+`maxLength` is refused by `build()` with an `IllegalArgumentException`. There is no way to say no bound: a text longer
+than 8,192 code points takes a reader of the caller's own. **A value holds no bound**, so `toString()` may give a text
+longer than a read takes. A format's write holds the text it would write to the format's bound, as its read does, and
+`isWritable` says whether the write would take it.
 
 `FieldGrammar` holds no text to a length, and each of its questions takes time linear in the text. A question that
 answers whether, or an index, builds nothing and reads each character once at most, but the list's two:
@@ -179,7 +181,7 @@ json.readValue(text, HeldMediaTypes.COMMON);                            // the c
 json.isValid(buffer, from, to);                                         // no exception made, no refusal called
 StringBuilder sink = new StringBuilder();
 json.write(sink, read);                                                 // "application/ld+json"
-json.violation(MediaTypeFormat.STANDARD.readMediaType("text/html"));    // Optional[TYPES]
+json.isWritable(MediaTypeFormat.STANDARD.readMediaType("text/html"));   // false: its type is not admitted
 MediaTypeFormat.builder().maxLength(8_192).build();                     // a text longer than the default 1,024
 
 Accept accept = AcceptFormat.STANDARD.readAccept("text/html,*/*;Q=0.8");
@@ -195,27 +197,33 @@ a refused text. `tryRead` and each name answer empty in place of refusing; `isVa
 `isValidMediaRange`, answer whether a read would succeed. Neither calls a refusal, and neither makes an exception, a
 value or a range. No read takes octets: the library reads characters (the hub's `docs/differences.md`).
 
-**A refusal** answers the exception to throw, and never a value. `ReadRefusal` is handed the sequence, the range and
-why, and `throwing()` answers the library's own exceptions. A write's refusal, `WriteRefusal`, is handed what the
-write was asked to write beside why: the text and its range of a write of a `String` or by parts, with the reason and
-the index, or the constraint and its bound, or the constraint and the parts; and the `MediaType`, the `Accept` or the
-`MediaRange` of a write of a value, with the constraint and, of a length, its bound. So a caller that binds a write as
-a handle `(StringBuilder, T)void`, and gives its refusal to the builder, can word a message that names the value. The
-library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value.
+**A refusal** answers the exception to throw, and never a value. Each method is handed what was read or written
+first, then the format that refused, so that it can read the options back, and then why. `ReadRefusal` is handed the
+sequence and the range, with the parts of a media type the options refuse, and `throwing()` answers the library's own
+exceptions. A write's refusal, `WriteRefusal`, is handed what the write was asked to write: the text and its range of a
+write of a `String` or by parts, then the format, then the reason and the index, or the constraint and its bound; or
+the parts and the format, then the constraint; and the `MediaType`, the `Accept` or the `MediaRange` of a write of a
+value, then the format, the constraint and, of a length, its bound. A bound is a `long`. So a caller that binds a
+write as a handle `(StringBuilder, T)void`, and gives its refusal to the builder, can word a message that names the
+value. The library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value.
 `MediaTypeFormat.WriteRefusal` has five methods, three for a text, of `ReadRefusal`'s shapes, and two for a value, which
 breaks no syntax; `AcceptFormat.WriteRefusal` has four, two for a text and one for each type of value, whose only
 refusal is its length. No interface has a default or a factory of lambdas, so that each kind of refusal is answered by
 the caller. Each format has its own pair, nested in it, since a media type's and `Accept`'s reasons and constraints are
 of different types.
 
-Each format has exactly one read `(CharSequence)T` and one write `(StringBuilder,T)void` of each type it reads, so a
-caller binds them by their shape alone: `MediaType` and `String` on `MediaTypeFormat`, and `Accept`, `MediaRange` and
-`String` on `AcceptFormat`.
+Each format has exactly one read `(CharSequence)T`, one read of a range `(CharSequence,int,int)T` and one write
+`(StringBuilder,T)void` of each type it reads, so a caller binds them by their shape alone: `MediaType` and `String` on
+`MediaTypeFormat`, and `Accept`, `MediaRange` and `String` on `AcceptFormat`.
 
 **A write** appends to a `StringBuilder` the text that the same format's read gives back as the same value, and
 refuses where that read would refuse the text, appending nothing. Nothing is rounded or changed beyond the canonical
 spelling. Its length is counted, not made, and judged as a read's: a value read under `maxLength(8_192)` and written
-under the default bound is refused for its length if its text has more than 1,024 code points.
+under the default bound is refused for its length if its text has more than 1,024 code points. So a value the format
+read is a value it writes, but where its canonical text is outside the format's bounds: a media type's or a range's
+canonical text is never longer than the text read, and can be shorter than a `minLength`, as `a/b ; c=d`, read under
+`minLength(9)`, writes `a/b;c=d`; an `Accept`'s can be longer, by its `", "` joins
+([below](#accept)).
 
 | Write | Text | Refused for | The same value means |
 |---|---|---|---|
@@ -233,44 +241,51 @@ nothing else; `;` with no whitespace either side; and no empty parameter. `Accep
 RFC 9110 section 5.3 advises, and a range writes its weight last, as `;q=` and the fewest digits, and not at all where
 it is 1. The text of a caller's own spelling is kept by the write of a `String` or of the parts.
 
-`violation(value)` is what a write of the value would be refused for, its length included, or empty where it would be
-written. A format's option accessors answer what it was built with.
+`isWritable(value)`, and `isWritable(text, from, to, slash, subtypeEnd)` of the parts, is whether the same format's
+write would take it: it calls no refusal and makes no exception, and allocates what the write's own judging does. A
+caller who wants what a write breaks writes, and its refusal is handed it with the value. A format's option accessors
+answer what holds in it: `maxLength()` the bound in force, the default included, and `allowParameters()` its boolean,
+true unless it was given false; and, where an unset option is no restriction, `minLength()` an `OptionalLong` and
+`types()` and `suffixes()` an `Optional` of the list, each empty where it was not set.
 
 ## The caller's functions
 
 The library scans and judges; the caller can decide what is built, at the read, and what is thrown, on the builder.
 `readValue(text, value)` takes a `MediaTypeValue<T>`, which makes the result from the text and the ranges of its
 components (the type is `[from, slash)`, the subtype `[slash + 1, subtypeEnd)`, the parameters `[subtypeEnd, to)`),
-and returns its `T`, null included. The text and the options are judged in place before the value function is
-called, so a refused media type is never built. `MediaType::of` is one value function and `HeldMediaTypes` another
-([below](#held-media-types)). `tryReadValue` answers a refusal, and a null value, empty.
+and returns its `T`, which must not be null: a value function that returns null makes `readValue` and
+`tryReadValue` throw a `NullPointerException` that names it. The text and the options are judged in place before the
+value function is called, so a refused media type is never built. `MediaType::of` is one value function and
+`HeldMediaTypes` another ([below](#held-media-types)). `tryReadValue` answers a refusal empty.
 
 A `MediaTypeFormat.ReadRefusal`, given to the builder by `readRefusal`, answers the exception a read throws: for text
-that is not a media type, with the reason and the index `MediaTypeSyntaxException` would carry; for text of a length
-the options refuse, with the constraint and the bound; and for a media type they refuse, with the constraint and the
-same ranges. Each method is handed the text and the range given, so a refusal that captures nothing serves every
-call. It answers no value, and has no default: every format has a bound on a text's length, whatever its options,
-so a refusal that answered only `syntax` would be reached for a long text. `tryRead` and `isValid` never call it.
-`MediaTypeSyntaxException.detail` words a refusal from the arguments `syntax` receives, for a caller that leads with its
-own subject and builds no exception of the library's. `MediaType.of` judges the components again as it builds, so no
-arguments a read would not give make a media type.
+that is not a media type, with the reason and the index `MediaTypeSyntaxException` would carry; for text of a length the
+options refuse, with the constraint and the bound; and for a media type they refuse, with the same ranges and the
+constraint. Each method is handed the text and the range given and the format, so a refusal that captures nothing serves
+every call and every format it is given to. It answers no value, and has no default: every format has a bound on a
+text's length, whatever its options, so a refusal that answered only `syntax` would be reached for a long text.
+`tryRead` and `isValid` never call it. `MediaTypeSyntaxException.detail` words a refusal from the arguments `syntax`
+receives, for a caller that leads with its own subject and builds no exception of the library's. `MediaType.of` judges
+the components again as it builds, so no arguments a read would not give make a media type.
 
 ```java
 // The caller's own exception: one exception per refusal, not two. Built once, immutable, and safe to share.
 MediaTypeFormat request = MediaTypeFormat.builder().types("application").suffixes("json")
         .readRefusal(new MediaTypeFormat.ReadRefusal() {
-            public RuntimeException syntax(CharSequence t, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence t, int from, int to, MediaTypeFormat format, Reason reason,
+                    int index) {
                 return new BadRequest("not a media type: it " + MediaTypeSyntaxException.detail(t, from, to, reason,
                         index));
             }
 
-            public RuntimeException length(CharSequence t, int from, int to, Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence t, int from, int to, MediaTypeFormat format,
+                    Constraint constraint, long bound) {
                 return new BadRequest("a media type is at most " + bound + " code points");
             }
 
-            public RuntimeException constraint(CharSequence t, int from, int to, Constraint constraint, int slash,
-                    int subtypeEnd) {
-                return new BadRequest("not a JSON media type");
+            public RuntimeException constraint(CharSequence t, int from, int to, int slash, int subtypeEnd,
+                    MediaTypeFormat format, Constraint constraint) {
+                return new BadRequest("not a media type of " + format.types().orElseThrow());
             }
         })
         .build();
@@ -295,8 +310,10 @@ The formats replace the parsers. Each method removed, and what a caller writes i
 | `MediaTypeParser.parse(text)`, `parse(text, from, to)` | `MediaTypeFormat.readMediaType`, or `readValue(text, value)` of a value function |
 | `MediaTypeParser.tryParse(text)` | `MediaTypeFormat.tryReadMediaType`, or `tryReadValue(text, value)` |
 | `MediaTypeParser.isValid(text)` | `MediaTypeFormat.isValid(text)`, also over a range |
-| `MediaTypeParser.violation(mediaType)` | `MediaTypeFormat.violation(mediaType)`, which also names a length |
-| `MediaTypeParser.minLength()`, `maxLength()`, `allowParameters()`, `types()`, `suffixes()` | the same on `MediaTypeFormat` |
+| `MediaTypeParser.violation(mediaType)` | `MediaTypeFormat.isWritable(mediaType)`, a boolean; what a write breaks is handed to its refusal |
+| `MediaTypeParser.minLength()`, `maxLength()` | the same on `MediaTypeFormat`: `minLength()` an `OptionalLong`, empty where unset, and `maxLength()` the `long` in force |
+| `MediaTypeParser.types()`, `suffixes()` | the same on `MediaTypeFormat`, answering an `Optional` of the list, empty where unset |
+| `MediaTypeParser.allowParameters()` | the same on `MediaTypeFormat` |
 | `MediaTypeParser.Builder`, its options | `MediaTypeFormat.Builder`, the same options under the same names |
 | `MediaTypeParser.Builder.reading(value, refusal)` | `readValue(text, value)` at the read, and `Builder.readRefusal(refusal)` |
 | `MediaTypeRefusal<T>` | `MediaTypeFormat.ReadRefusal`, whose methods answer the exception to throw and no value |
@@ -312,7 +329,8 @@ The formats replace the parsers. Each method removed, and what a caller writes i
 | `AcceptParser.ANY` | `AcceptFormat.STANDARD` |
 | `AcceptParser.parse`, `tryParse`, `isValid` | `AcceptFormat.readAccept`, `tryReadAccept`, `isValid` |
 | `AcceptParser.parseRange`, `tryParseRange`, `isValidRange` | `AcceptFormat.readMediaRange`, `tryReadMediaRange`, `isValidMediaRange` |
-| `AcceptParser.minLength()`, `maxLength()`, `AcceptParser.Builder` | the same on `AcceptFormat` and `AcceptFormat.Builder` |
+| `AcceptParser.minLength()`, `maxLength()` | the same on `AcceptFormat`: `minLength()` an `OptionalLong`, empty where unset, and `maxLength()` the `long` in force |
+| `AcceptParser.Builder` | `AcceptFormat.Builder`, whose `minLength` and `maxLength` take a `long` |
 
 A refusal function that answered a value, a sentinel or a `Boolean`, has no place: a read answers its value or
 throws, and a caller that wants an answer with no exception asks `tryRead` or `isValid`. The exceptions, their
@@ -652,16 +670,17 @@ The other reads and the writes, `FormatParseAllocationTest`. A write is into a `
 | `MediaTypeFormat.STANDARD.readMediaType` of `text/html;charset=utf-8` | the `MediaType` (288), nothing beyond |
 | `readValue` with a function returning a held value; `readString` of a whole `String`; `isValid`, refused or not; `tryRead` refused | 0 |
 | `tryReadValue` with a function returning a held value | 16: the `Optional` |
-| `write` of `application/json`, configured or not; `write` of a `String`; `violation` of `application/json` | 0 |
+| `write` of `application/json`, configured or not; `write` of a `String`; `isWritable` of `application/json`, and of parts | 0 |
 | `write` of `text/html;charset=utf-8` | 88: the walks of the map of parameters, to count the text and then to write it |
 | a write refused, thrown, `text/html;charset=utf-8` under no parameters | 2,976 |
-| the same write refused through a refusal that answers an exception it holds | 72: the walk of the map that counts the text, as `violation` makes it; nothing to hand the value over |
+| the same write refused through a refusal that answers an exception it holds | 72: the walk of the map that counts the text, as `isWritable` makes it; nothing to hand the value over |
 | a write of a `String`, or by parts, refused through such a refusal, for its syntax, its length or an option | 0 |
 | an `Accept` write refused for its length through such a refusal: of the field above, of a range, of a `String`, of `a/b;q=2` | 32, the walk that counts the list; 0; 0; 24 |
 | `AcceptFormat.STANDARD.isValid` of `text/html, application/xml;q=0.9, */*;q=0.8`, and `readString` and `write` of it as a `String` | 48: an array of two `int`s a range with parameters, where its weight stands |
 | `isValid` refused, `text/html, application/xml;q=2`; `isValidMediaRange` of `application/xml;q=0.9` | 24 |
 | `write` of the `Accept` of that text | 64: the walks of its list of ranges |
 | `write` of a range of no parameter | 0 |
+| `isWritable` of that `Accept`; of a range | 32, the walk that counts the list; 0 |
 
 These rows were measured on JDK 21.0.12 (Oracle HotSpot, arm64) in the interpreter, in the layout below, and are held
 as ceilings on JDK 21 and 27; the rows above them on JDK 25.0.2.

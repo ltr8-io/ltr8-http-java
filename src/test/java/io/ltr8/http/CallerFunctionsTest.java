@@ -51,19 +51,50 @@ class CallerFunctionsTest {
     };
     private static final MediaTypeFormat.ReadRefusal NOT_CALLED_REFUSAL = new MediaTypeFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason,
+                int index) {
             throw new AssertionError("syntax refusal called");
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, long bound) {
             throw new AssertionError("length refusal called");
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                int subtypeEnd) {
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, Constraint constraint) {
             throw new AssertionError("constraint refusal called");
+        }
+    };
+    private static final MediaTypeFormat.WriteRefusal NOT_CALLED_WRITE = new MediaTypeFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason,
+                int index) {
+            throw new AssertionError("write refusal called");
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, long bound) {
+            throw new AssertionError("write refusal called");
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, Constraint constraint) {
+            throw new AssertionError("write refusal called");
+        }
+
+        @Override
+        public RuntimeException length(MediaType mediaType, MediaTypeFormat format, Constraint constraint, long bound) {
+            throw new AssertionError("write refusal called");
+        }
+
+        @Override
+        public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format, Constraint constraint) {
+            throw new AssertionError("write refusal called");
         }
     };
 
@@ -169,18 +200,20 @@ class CallerFunctionsTest {
     void eachKindGoesToItsOwnMethodWithTheBoundInForce() {
         MediaTypeFormat.ReadRefusal told = new MediaTypeFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason,
+                    int index) {
                 return new Told("syntax " + from + " " + to + " " + reason + " " + index);
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                    Constraint constraint, long bound) {
                 return new Told("length " + from + " " + to + " " + constraint + " " + bound);
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                    int subtypeEnd) {
+            public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                    MediaTypeFormat format, Constraint constraint) {
                 return new Told("constraint " + from + " " + to + " " + constraint + " " + slash + " " + subtypeEnd);
             }
         };
@@ -228,7 +261,9 @@ class CallerFunctionsTest {
         MediaTypeValue<String> named = (text, from, to, slash, subtypeEnd) -> text.subSequence(from, slash)
                 .toString();
         assertEquals("Text", MediaTypeFormat.STANDARD.readValue("Text/html", named));
-        assertNull(MediaTypeFormat.STANDARD.readValue("Text/html", (text, from, to, slash, end) -> null));
+        assertEquals("value, the value function, returned null", assertThrows(NullPointerException.class,
+                () -> MediaTypeFormat.STANDARD.readValue("Text/html", (text, from, to, slash, end) -> null))
+                .getMessage(), "a value function's null is refused by name, and not answered");
     }
 
     /** A refusal may keep why and where, and answer one exception it holds: a read then makes none. */
@@ -241,22 +276,24 @@ class CallerFunctionsTest {
             int index = -1;
 
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason,
+                    int index) {
                 this.code = reason;
                 this.index = index;
                 return REFUSED;
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                    Constraint constraint, long bound) {
                 this.code = constraint;
                 this.index = -1;
                 return REFUSED;
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                    int subtypeEnd) {
+            public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                    MediaTypeFormat format, Constraint constraint) {
                 this.code = constraint;
                 this.index = -1;
                 return REFUSED;
@@ -300,14 +337,14 @@ class CallerFunctionsTest {
     }
 
     /**
-     * {@code isValid}, {@code violation} and the {@code tryRead} reads never call the format's refusal: they answer as
+     * {@code isValid}, {@code isWritable} and the {@code tryRead} reads never call the format's refusal: they answer as
      * the format of the same options built without it.
      */
     @ParameterizedTest
     @MethodSource("builders")
     void theFormsThatStateAVerdictConsultNoRefusal(MediaTypeFormat.Builder builder) {
         MediaTypeFormat plain = builder.build();
-        MediaTypeFormat quiet = builder.readRefusal(NOT_CALLED_REFUSAL).build();
+        MediaTypeFormat quiet = builder.readRefusal(NOT_CALLED_REFUSAL).writeRefusal(NOT_CALLED_WRITE).build();
         for (String text : TEXTS) {
             Optional<MediaType> admitted = plain.tryReadMediaType(text);
             assertEquals(admitted, quiet.tryReadMediaType(text), text);
@@ -315,13 +352,13 @@ class CallerFunctionsTest {
             assertEquals(admitted.map(MediaType::toString).isPresent(), quiet.tryReadString(text).isPresent(), text);
             assertEquals(admitted.isPresent(), quiet.isValid(text), text);
             if (MediaTypeFormat.STANDARD.isValid(text)) {
-                assertEquals(admitted.isEmpty(),
-                        quiet.violation(MediaTypeFormat.STANDARD.readMediaType(text)).isPresent(), text);
+                assertEquals(admitted.isPresent(), quiet.isWritable(MediaTypeFormat.STANDARD.readMediaType(text)),
+                        text);
             }
         }
     }
 
-    /** {@code tryReadValue} answers a refusal empty itself, and a value is the function's, null answered empty. */
+    /** {@code tryReadValue} answers a refusal empty itself, and a value is the function's, which is not null. */
     @Test
     void tryReadValueMakesItsValueWithTheFunctionGiven() {
         MediaTypeValue<String> named = (text, from, to, slash, subtypeEnd) -> text.subSequence(from, slash)
@@ -332,8 +369,9 @@ class CallerFunctionsTest {
         assertEquals(Optional.empty(), types.tryReadValue("text/json", named));
         assertEquals(Optional.empty(), types.tryReadValue("text", named));
         assertEquals(Optional.empty(), types.tryReadValue("x".repeat(1_025), named));
-        assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.tryReadValue("text/html",
-                (text, from, to, slash, end) -> (String) null));
+        assertEquals("value, the value function, returned null", assertThrows(NullPointerException.class,
+                () -> MediaTypeFormat.STANDARD.tryReadValue("text/html", (text, from, to, slash, end) -> (String) null))
+                .getMessage());
     }
 
     /** A format holds what its builder held when it was built: a builder changed later builds another. */
@@ -343,7 +381,8 @@ class CallerFunctionsTest {
         MediaTypeFormat application = options.build();
         options.types("text").readRefusal(NOT_CALLED_REFUSAL);
         MediaTypeFormat text = options.build();
-        assertEquals(List.of("application") + " " + 20, application.types() + " " + application.maxLength());
+        assertEquals(Optional.of(List.of("application")), application.types());
+        assertEquals(20, application.maxLength());
         assertThrows(MediaTypeConstraintException.class, () -> application.readMediaType("text/html"));
         assertEquals(MediaTypeFormat.STANDARD.readMediaType("text/html"), text.readMediaType("text/html"));
         assertThrows(AssertionError.class, () -> text.readMediaType("application/json"));
@@ -460,7 +499,8 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason,
+                int index) {
             texts.add(text);
             calls.add("syntax " + reason + " " + index + " "
                     + MediaTypeSyntaxException.detail(text, from, to, reason, index));
@@ -468,13 +508,14 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, long bound) {
             throw new AssertionError("no text of the tables is refused for its length");
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                int subtypeEnd) {
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, Constraint constraint) {
             texts.add(text);
             calls.add("constraint " + constraint + " " + MediaType.of(text, from, to, slash, subtypeEnd));
             return CONSTRAINT;

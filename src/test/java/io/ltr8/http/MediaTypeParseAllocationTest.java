@@ -90,20 +90,20 @@ class MediaTypeParseAllocationTest {
     /** A refusal that answers every refusal with the exception it holds. */
     private static final MediaTypeFormat.ReadRefusal SENTINEL = new MediaTypeFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeSyntaxException.Reason reason, int index) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                MediaTypeConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, long bound) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
-                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
             return HELD_REFUSED;
         }
     };

@@ -2,7 +2,6 @@ package io.ltr8.http;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,6 +12,7 @@ import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -100,7 +100,7 @@ class FormatTest {
             String text = spelled();
             MediaType mediaType = WIDE.readMediaType(text);
             for (MediaTypeFormat format : admitting(mediaType)) {
-                assertEquals(Optional.empty(), format.violation(mediaType), text);
+                assertTrue(format.isWritable(mediaType), text);
                 StringBuilder sink = new StringBuilder("x");
                 format.write(sink, mediaType);
                 assertEquals("x" + mediaType, sink.toString(), text);
@@ -130,7 +130,7 @@ class FormatTest {
                     () -> format.write(sink, json));
             assertEquals(refusal[1], written.constraint());
             assertEquals("x", sink.toString(), "a refused write appends nothing");
-            assertEquals(Optional.of(refusal[1]), format.violation(json));
+            assertFalse(format.isWritable(json));
             MediaTypeConstraintException read = assertThrows(MediaTypeConstraintException.class,
                     () -> format.readMediaType(json.toString()));
             assertEquals(written.constraint(), read.constraint(), "the write refuses as the read of its text");
@@ -151,12 +151,57 @@ class FormatTest {
             MediaType mediaType = WIDE.readMediaType(text.replace(" = ", "="));
             int length = mediaType.toString().length();
             MediaTypeFormat exact = MediaTypeFormat.builder().minLength(length).maxLength(length).build();
-            assertEquals(Optional.empty(), exact.violation(mediaType), text);
-            assertEquals(Optional.of(Constraint.MAX_LENGTH),
-                    MediaTypeFormat.builder().maxLength(length - 1).build().violation(mediaType), text);
-            assertEquals(Optional.of(Constraint.MIN_LENGTH),
-                    MediaTypeFormat.builder().minLength(length + 1).build().violation(mediaType), text);
+            assertTrue(exact.isWritable(mediaType), text);
+            assertFalse(MediaTypeFormat.builder().maxLength(length - 1).build().isWritable(mediaType), text);
+            assertFalse(MediaTypeFormat.builder().minLength(length + 1).build().isWritable(mediaType), text);
         }
+    }
+
+    /**
+     * The write rule, by generated texts read under a format whose bounds are the text's own length: the format writes
+     * the value it read, but where the canonical text is outside its bounds. A media type's canonical text is never
+     * longer than the text read, so only a {@code minLength} can break the rule for it.
+     */
+    @Test
+    void aMediaTypeReadIsWrittenByTheSameFormatButWhereItsCanonicalTextIsShorterThanMinLength() {
+        int shorter = 0;
+        for (int i = 0; i < 2_000; i++) {
+            String text = spelled();
+            MediaTypeFormat exact = MediaTypeFormat.builder().minLength(text.length()).maxLength(text.length()).build();
+            MediaType read = exact.readMediaType(text);
+            int length = read.toString().length();
+            assertTrue(length <= text.length(), text);
+            assertEquals(length == text.length(), exact.isWritable(read), text);
+            assertTrue(MediaTypeFormat.builder().maxLength(text.length()).build().isWritable(read), text);
+            if (length < text.length()) {
+                shorter++;
+                assertEquals(Constraint.MIN_LENGTH, assertThrows(MediaTypeConstraintException.class,
+                        () -> exact.write(new StringBuilder(), read)).constraint(), text);
+            }
+        }
+        assertTrue(shorter > 0, "some texts read are longer than their canonical text");
+    }
+
+    /** The counter-examples to the write rule, each a value a format reads and its own write refuses. */
+    @Test
+    void aValueReadIsRefusedByItsOwnFormatWhereItsCanonicalTextIsOutsideTheBounds() {
+        MediaTypeFormat nine = MediaTypeFormat.builder().minLength(9).build();
+        MediaType spaced = nine.readMediaType("a/b ; c=d");
+        assertEquals("a/b;c=d", spaced.toString());
+        assertFalse(nine.isWritable(spaced));
+        AcceptFormat seven = AcceptFormat.builder().maxLength(7).build();
+        Accept joined = seven.readAccept("a/b,c/d");
+        assertEquals("a/b, c/d", joined.toString());
+        assertFalse(seven.isWritable(joined));
+        assertEquals(AcceptConstraintException.Constraint.MAX_LENGTH, assertThrows(AcceptConstraintException.class,
+                () -> seven.write(new StringBuilder(), joined)).constraint());
+        Accept standard = AcceptFormat.STANDARD.readAccept("a/b,".repeat(255) + "a/b");
+        assertEquals(1_278, standard.toString().length());
+        assertFalse(AcceptFormat.STANDARD.isWritable(standard), "the standard format's own read, past its own write");
+        AcceptFormat ten = AcceptFormat.builder().minLength(10).build();
+        MediaRange weighed = ten.readMediaRange("a/b;q=0.50");
+        assertEquals("a/b;q=0.5", weighed.toString());
+        assertFalse(ten.isWritable(weighed));
     }
 
     @Test
@@ -188,24 +233,29 @@ class FormatTest {
     @Test
     void aReadRefusalIsHandedWhatTheParsersIs() {
         List<String> handed = new ArrayList<>();
+        List<Object> formats = new ArrayList<>();
         MediaTypeFormat format = MediaTypeFormat.builder().types("application").maxLength(40)
                 .readRefusal(new MediaTypeFormat.ReadRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                    public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                            Reason reason, int index) {
+                        formats.add(format);
                         handed.add("syntax " + text + " " + from + " " + to + " " + reason + " " + index);
                         return new IllegalStateException("syntax");
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, int from, int to, Constraint constraint,
-                            int bound) {
+                    public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                            Constraint constraint, long bound) {
+                        formats.add(format);
                         handed.add("length " + from + " " + to + " " + constraint + " " + bound);
                         return new IllegalStateException("length");
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint,
-                            int slash, int subtypeEnd) {
+                    public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                            MediaTypeFormat format, Constraint constraint) {
+                        formats.add(format);
                         handed.add("constraint " + text + " " + from + " " + to + " " + constraint + " " + slash + " "
                                 + subtypeEnd);
                         return new IllegalStateException("constraint");
@@ -220,42 +270,53 @@ class FormatTest {
         assertEquals("syntax", assertThrows(IllegalStateException.class, () -> format.readString("ab")).getMessage());
         assertEquals(List.of("syntax [a/*] 1 4 MEDIA_RANGE 3", "constraint text/html;q=1 0 13 TYPES 4 9",
                 "length 0 41 MAX_LENGTH 40", "syntax ab 0 2 NO_SLASH -1"), handed);
+        assertEquals(handed.size(), formats.size());
+        formats.forEach(handedFormat -> assertSame(format, handedFormat, "each refusal is handed the format"));
     }
 
     @Test
     void aWriteRefusalIsHandedWhatTheWriteWasAskedToWriteAndItsAnswerIsThrown() {
         List<String> handed = new ArrayList<>();
+        List<Object> formats = new ArrayList<>();
         MediaTypeFormat format = MediaTypeFormat.builder().suffixes("json").maxLength(20)
                 .writeRefusal(new MediaTypeFormat.WriteRefusal() {
                     @Override
-                    public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+                    public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                            Reason reason, int index) {
+                        formats.add(format);
                         handed.add("syntax " + text + " " + from + " " + to + " " + reason + " " + index);
                         return new IllegalStateException();
                     }
 
                     @Override
-                    public RuntimeException length(CharSequence text, int from, int to, Constraint constraint,
-                            int bound) {
+                    public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                            Constraint constraint, long bound) {
+                        formats.add(format);
                         handed.add("text length " + text + " " + from + " " + to + " " + constraint + " " + bound);
                         return new IllegalStateException();
                     }
 
                     @Override
-                    public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint,
-                            int slash, int subtypeEnd) {
+                    public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                            MediaTypeFormat format, Constraint constraint) {
+                        formats.add(format);
                         handed.add("text constraint " + text + " " + from + " " + to + " " + constraint + " " + slash
                                 + " " + subtypeEnd);
                         return new IllegalStateException();
                     }
 
                     @Override
-                    public RuntimeException length(MediaType mediaType, Constraint constraint, int bound) {
+                    public RuntimeException length(MediaType mediaType, MediaTypeFormat format, Constraint constraint,
+                            long bound) {
+                        formats.add(format);
                         handed.add("value length " + mediaType + " " + constraint + " " + bound);
                         return new IllegalStateException();
                     }
 
                     @Override
-                    public RuntimeException constraint(MediaType mediaType, Constraint constraint) {
+                    public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format,
+                            Constraint constraint) {
+                        formats.add(format);
                         handed.add("value constraint " + mediaType + " " + constraint);
                         return new IllegalStateException();
                     }
@@ -274,6 +335,8 @@ class FormatTest {
                 "value length application/ld+json;charset=utf-8 MAX_LENGTH 20", "syntax [a/b c] 1 6 SEPARATOR 5",
                 "text constraint Text/HTML 0 9 SUFFIXES 4 9", "text constraint <Text/HTML> 1 10 SUFFIXES 5 10",
                 "text length application/xxxxxxxxx+json 0 26 MAX_LENGTH 20"), handed);
+        assertEquals(handed.size(), formats.size());
+        formats.forEach(handedFormat -> assertSame(format, handedFormat, "each refusal is handed the format"));
         assertEquals("", sink.toString());
     }
 
@@ -291,8 +354,8 @@ class FormatTest {
             assertEquals(Optional.empty(), format.tryReadValue(refused, 0, refused.length(), NOT_MADE), refused);
         }
         assertEquals(Optional.of("text/html"), format.tryReadString("text/html"));
-        assertEquals(Optional.empty(), format.tryReadValue("text/html", (text, from, to, slash, end) -> null),
-                "a value function's null is empty");
+        assertEquals("value, the value function, returned null", assertThrows(NullPointerException.class,
+                () -> format.tryReadValue("text/html", (text, from, to, slash, end) -> null)).getMessage());
     }
 
     @Test
@@ -308,7 +371,8 @@ class FormatTest {
         assertThrows(MediaTypeConstraintException.class, () -> format.readValue("text/html", subtype));
         assertThrows(MediaTypeSyntaxException.class, () -> format.readValue("text/json;x", subtype));
         assertEquals(1, calls.get(), "no value function is called for a refused text");
-        assertNull(format.readValue("a/json", (text, from, to, slash, end) -> null), "a value's null is the read's");
+        assertEquals("value, the value function, returned null", assertThrows(NullPointerException.class,
+                () -> format.readValue("a/json", (text, from, to, slash, end) -> null)).getMessage());
         MediaType held = HeldMediaTypes.COMMON.mediaTypes().iterator().next();
         assertSame(held, MediaTypeFormat.STANDARD.readValue(held.toString().toUpperCase(java.util.Locale.ROOT),
                 HeldMediaTypes.COMMON));
@@ -324,6 +388,7 @@ class FormatTest {
         int[] parts = MediaTypeFormat.STANDARD.readValue(buffer, from, to, (text, f, t, slash, end) -> new int[] {
             slash, end});
         StringBuilder sink = new StringBuilder();
+        assertTrue(MediaTypeFormat.STANDARD.isWritable(buffer, from, to, parts[0], parts[1]));
         MediaTypeFormat.STANDARD.write(sink, buffer, from, to, parts[0], parts[1]);
         assertEquals("Text/HTML ; charset=utf-8", sink.toString());
         assertEquals(MediaTypeFormat.STANDARD.readMediaType(buffer, from, to), MediaTypeFormat.STANDARD.readMediaType(
@@ -331,11 +396,17 @@ class FormatTest {
         for (int[] wrong : new int[][] {{parts[0] + 1, parts[1]}, {parts[0], parts[1] - 1}, {-1, parts[1]}}) {
             assertThrows(IllegalArgumentException.class, () -> MediaTypeFormat.STANDARD.write(sink, buffer, from, to,
                     wrong[0], wrong[1]));
+            assertFalse(MediaTypeFormat.STANDARD.isWritable(buffer, from, to, wrong[0], wrong[1]));
         }
         assertThrows(IndexOutOfBoundsException.class, () -> MediaTypeFormat.STANDARD.write(sink, buffer, from,
                 buffer.length() + 1, parts[0], parts[1]));
         assertThrows(MediaTypeConstraintException.class, () -> MediaTypeFormat.builder().types("image").build()
                 .write(sink, buffer, from, to, parts[0], parts[1]));
+        assertFalse(MediaTypeFormat.builder().types("image").readRefusal(NOT_READ).writeRefusal(NOT_WRITTEN).build()
+                .isWritable(buffer, from, to, parts[0], parts[1]));
+        assertFalse(MediaTypeFormat.STANDARD.isWritable("a/b;c", 0, 5, 1, 3), "a text a read refuses");
+        assertThrows(IndexOutOfBoundsException.class, () -> MediaTypeFormat.STANDARD.isWritable(buffer, from,
+                buffer.length() + 1, parts[0], parts[1]));
         assertEquals("Text/HTML ; charset=utf-8", sink.toString());
     }
 
@@ -343,18 +414,22 @@ class FormatTest {
     void theOptionsAreReadableAndTheBuilderRefusesWhatAdmitsNothing() {
         MediaTypeFormat format = MediaTypeFormat.builder().minLength(3).maxLength(8_192).allowParameters(false)
                 .types("Text", "image").suffixes("json").build();
-        assertEquals(3, format.minLength());
+        assertEquals(OptionalLong.of(3), format.minLength());
         assertEquals(8_192, format.maxLength());
         assertFalse(format.allowParameters());
-        assertEquals(List.of("Text", "image"), format.types());
-        assertEquals(List.of("json"), format.suffixes());
-        assertEquals(List.of(), MediaTypeFormat.STANDARD.types());
+        assertEquals(Optional.of(List.of("Text", "image")), format.types());
+        assertEquals(Optional.of(List.of("json")), format.suffixes());
+        assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.types());
+        assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.suffixes());
         assertTrue(MediaTypeFormat.STANDARD.allowParameters());
-        assertEquals(1_024, MediaTypeFormat.STANDARD.maxLength());
+        assertEquals(OptionalLong.empty(), MediaTypeFormat.STANDARD.minLength(), "no least length, and not a zero");
+        assertEquals(1_024, MediaTypeFormat.STANDARD.maxLength(), "the default in force");
         for (MediaTypeFormat.Builder refused : List.of(MediaTypeFormat.builder().types(List.of()),
                 MediaTypeFormat.builder().suffixes("a+json"), MediaTypeFormat.builder().types("*"),
                 MediaTypeFormat.builder().maxLength(8_193), MediaTypeFormat.builder().maxLength(0),
-                MediaTypeFormat.builder().minLength(-1), MediaTypeFormat.builder().minLength(5).maxLength(4))) {
+                MediaTypeFormat.builder().minLength(-1), MediaTypeFormat.builder().minLength(5).maxLength(4),
+                MediaTypeFormat.builder().maxLength(Integer.MAX_VALUE + 1L), MediaTypeFormat.builder().minLength(
+                        Long.MAX_VALUE), MediaTypeFormat.builder().maxLength(Long.MIN_VALUE))) {
             assertThrows(IllegalArgumentException.class, refused::build);
         }
         assertThrows(NullPointerException.class, () -> MediaTypeFormat.builder().readRefusal(null));
@@ -387,6 +462,7 @@ class FormatTest {
             for (int r = 0; r < ranges; r++) {
                 String range = rangeSpelled();
                 MediaRange read = WIDE_ACCEPT.readMediaRange(range);
+                assertTrue(read.toString().length() <= range.length(), "a range's canonical text is no longer");
                 StringBuilder sink = new StringBuilder("x");
                 WIDE_ACCEPT.write(sink, read);
                 assertEquals("x" + read, sink.toString(), range);
@@ -394,10 +470,15 @@ class FormatTest {
                 field.append(r == 0 ? "" : RANDOM.nextBoolean() ? " , ," : ",").append(range);
             }
             Accept accept = WIDE_ACCEPT.readAccept(field);
+            int length = accept.toString().length();
+            assertTrue(length <= field.length() + Math.max(0, ranges - 1), field.toString());
+            AcceptFormat exact = AcceptFormat.builder().minLength(field.length()).maxLength(Math.max(1,
+                    field.length())).build();
+            assertEquals(length == field.length(), exact.isWritable(exact.readAccept(field)), field.toString());
             for (AcceptFormat format : List.of(WIDE_ACCEPT, AcceptFormat.builder().maxLength(Math.max(1,
                     accept.toString().length())).build(), AcceptFormat.builder().minLength(accept.toString().length())
                     .maxLength(8_192).build())) {
-                assertEquals(Optional.empty(), format.violation(accept), field.toString());
+                assertTrue(format.isWritable(accept), field.toString());
                 StringBuilder sink = new StringBuilder("x");
                 format.write(sink, accept);
                 assertEquals("x" + accept, sink.toString());
@@ -422,18 +503,16 @@ class FormatTest {
                 assertEquals(read.constraint(), written.constraint());
                 assertEquals(read.bound(), written.bound());
                 assertEquals("", sink.toString());
-                assertEquals(Optional.of(AcceptConstraintException.Constraint.MAX_LENGTH), most.violation(accept));
+                assertFalse(most.isWritable(accept));
             } else {
                 most.write(sink, accept);
                 assertEquals(accept.toString(), sink.toString());
             }
         }
         MediaRange range = accept.ranges().get(1);
-        assertEquals(Optional.of(AcceptConstraintException.Constraint.MIN_LENGTH),
-                AcceptFormat.builder().minLength(22).build().violation(range));
-        assertEquals(Optional.empty(), AcceptFormat.builder().minLength(21).build().violation(range));
-        assertEquals(Optional.of(AcceptConstraintException.Constraint.MIN_LENGTH),
-                AcceptFormat.builder().minLength(1).build().violation(AcceptFormat.STANDARD.readAccept("")));
+        assertFalse(AcceptFormat.builder().minLength(22).build().isWritable(range));
+        assertTrue(AcceptFormat.builder().minLength(21).build().isWritable(range));
+        assertFalse(AcceptFormat.builder().minLength(1).build().isWritable(AcceptFormat.STANDARD.readAccept("")));
         StringBuilder sink = new StringBuilder();
         AcceptFormat.STANDARD.write(sink, AcceptFormat.STANDARD.readAccept(" , "));
         assertEquals("", sink.toString(), "an Accept of no range writes nothing");
@@ -447,45 +526,52 @@ class FormatTest {
         AcceptFormat.STANDARD.write(sink, field);
         assertEquals(field, sink.toString());
         List<String> handed = new ArrayList<>();
+        List<Object> formats = new ArrayList<>();
         AcceptFormat format = AcceptFormat.builder().maxLength(19).readRefusal(new AcceptFormat.ReadRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                    AcceptSyntaxException.Reason reason, int index) {
+                formats.add(format);
                 handed.add("read syntax " + from + " " + to + " " + reason + " " + index);
                 return new IllegalStateException();
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to,
-                    AcceptConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                    AcceptConstraintException.Constraint constraint, long bound) {
+                formats.add(format);
                 handed.add("read length " + from + " " + to + " " + constraint + " " + bound);
                 return new IllegalStateException();
             }
         }).writeRefusal(new AcceptFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
-                    int index) {
+            public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                    AcceptSyntaxException.Reason reason, int index) {
+                formats.add(format);
                 handed.add("write syntax " + text + " " + from + " " + to + " " + reason + " " + index);
                 return new IllegalStateException();
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to,
-                    AcceptConstraintException.Constraint constraint, int bound) {
+            public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                    AcceptConstraintException.Constraint constraint, long bound) {
+                formats.add(format);
                 handed.add("write text length " + text + " " + from + " " + to + " " + constraint + " " + bound);
                 return new IllegalStateException();
             }
 
             @Override
-            public RuntimeException length(Accept accept, AcceptConstraintException.Constraint constraint,
-                    int bound) {
+            public RuntimeException length(Accept accept, AcceptFormat format,
+                    AcceptConstraintException.Constraint constraint, long bound) {
+                formats.add(format);
                 handed.add("write accept length " + accept + " " + constraint + " " + bound);
                 return new IllegalStateException();
             }
 
             @Override
-            public RuntimeException length(MediaRange range, AcceptConstraintException.Constraint constraint,
-                    int bound) {
+            public RuntimeException length(MediaRange range, AcceptFormat format,
+                    AcceptConstraintException.Constraint constraint, long bound) {
+                formats.add(format);
                 handed.add("write range length " + range + " " + constraint + " " + bound);
                 return new IllegalStateException();
             }
@@ -503,6 +589,8 @@ class FormatTest {
                 "write accept length " + AcceptFormat.STANDARD.readAccept(field) + " MAX_LENGTH 19",
                 "write text length " + field + " 0 22 MAX_LENGTH 19",
                 "write range length text/html;level=12;q=0.5 MAX_LENGTH 19"), handed);
+        assertEquals(handed.size(), formats.size());
+        formats.forEach(handedFormat -> assertSame(format, handedFormat, "each refusal is handed the format"));
         assertEquals(field, sink.toString());
     }
 
@@ -529,85 +617,90 @@ class FormatTest {
 
     private static final MediaTypeFormat.ReadRefusal NOT_READ = new MediaTypeFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason,
+                int index) {
             throw new AssertionError("read refusal called");
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, long bound) {
             throw new AssertionError("read refusal called");
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                int subtypeEnd) {
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, Constraint constraint) {
             throw new AssertionError("read refusal called");
         }
     };
 
     private static final MediaTypeFormat.WriteRefusal NOT_WRITTEN = new MediaTypeFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason,
+                int index) {
             throw new AssertionError("write refusal called");
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, long bound) {
             throw new AssertionError("write refusal called");
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                int subtypeEnd) {
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, Constraint constraint) {
             throw new AssertionError("write refusal called");
         }
 
         @Override
-        public RuntimeException length(MediaType mediaType, Constraint constraint, int bound) {
+        public RuntimeException length(MediaType mediaType, MediaTypeFormat format, Constraint constraint, long bound) {
             throw new AssertionError("write refusal called");
         }
 
         @Override
-        public RuntimeException constraint(MediaType mediaType, Constraint constraint) {
+        public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format, Constraint constraint) {
             throw new AssertionError("write refusal called");
         }
     };
 
     private static final AcceptFormat.ReadRefusal NOT_READ_ACCEPT = new AcceptFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptSyntaxException.Reason reason, int index) {
             throw new AssertionError("read refusal called");
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             throw new AssertionError("read refusal called");
         }
     };
 
     private static final AcceptFormat.WriteRefusal NOT_WRITTEN_ACCEPT = new AcceptFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptSyntaxException.Reason reason, int index) {
             throw new AssertionError("write refusal called");
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             throw new AssertionError("write refusal called");
         }
 
         @Override
-        public RuntimeException length(Accept accept, AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(Accept accept, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             throw new AssertionError("write refusal called");
         }
 
         @Override
-        public RuntimeException length(MediaRange range, AcceptConstraintException.Constraint constraint,
-                int bound) {
+        public RuntimeException length(MediaRange range, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             throw new AssertionError("write refusal called");
         }
     };

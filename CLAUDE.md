@@ -13,12 +13,12 @@ parameter map, its `toString()` the canonical text. `MediaTypeFormat` reads and 
 has no option set, and `MediaTypeFormat.builder()` builds one that also judges a media type against its options (no
 parameters, the top-level types listed, the RFC 6839 suffixes listed) and refuses one it does not admit with a
 `MediaTypeConstraintException`. Its builder takes a `ReadRefusal` and a `WriteRefusal`, handed what was read or what a
-write was asked to write, which answer the exception a read or a write throws and no value; a read takes the caller's
-`MediaTypeValue`, which makes the result (`readValue`).
-`HeldMediaTypes` is a value function that returns the instance it holds where the text spells a media type equal to it.
-`FieldGrammar` answers RFC 9110 section 5's grammar of a field as static questions, a token, a field name, a quoted
-string, a field value and the elements of a list, and refuses with `FieldSyntaxException`, the field grammar's one kind
-of refusal; the media type reads and writes its parameters through the same code.
+write was asked to write and then the format, which answer the exception a read or a write throws and no value; a read
+takes the caller's `MediaTypeValue`, which makes the result (`readValue`). `HeldMediaTypes` is a value function that
+returns the instance it holds where the text spells a media type equal to it. `FieldGrammar` answers RFC 9110 section
+5's grammar of a field as static questions, a token, a field name, a quoted string, a field value and the elements of a
+list, and refuses with `FieldSyntaxException`, the field grammar's one kind of refusal; the media type reads and writes
+its parameters through the same code.
 
 `Accept` is the value of RFC 9110's `Accept` field: the `MediaRange`s it lists, each with its weight in thousandths, and
 `weight(mediaType)`, the weight it gives a media type. `AcceptFormat` reads and writes one, `STANDARD` or built with
@@ -232,14 +232,15 @@ Each is easy to break silently; the test that holds it is named.
   admits none, so `build()` refuses it. `ConfigurableParserTest.anEmptyListAdmitsNoMediaTypeAndBuildsNoFormat`
   and `anyIsAParserWithNoOptionSet`.
 - **Nothing is built for a refused media type**: the text and the options are judged in place before the value
-  function is called. `tryRead`, `isValid` and `violation` never call the format's refusal.
+  function is called. `tryRead`, `isValid` and `isWritable` never call the format's refusal. A value function's null
+  is refused with a `NullPointerException` naming it, by `readValue` and `tryReadValue` alike.
   `CallerFunctionsTest.theValueFunctionIsNotCalledWhereTheTextIsRefused`,
   `theValueFunctionIsNotCalledWhereAConstraintRefuses`, `theFormsThatStateAVerdictConsultNoRefusal` and
   `tryReadValueMakesItsValueWithTheFunctionGiven`.
 - **A format keeps the options it was built with**, and a builder changed after it builds another.
   `CallerFunctionsTest.aFormatKeepsTheOptionsItWasBuiltWith`.
 - **The forms that do not throw agree with a read.** `SyntaxReasonTest.theFormsThatDoNotThrowAgreeWithParse`, and
-  `ConfigurableParserTest.theFormsThatDoNotThrowAgreeWithParse` and `violationJudgesAValueAsParseJudgesItsText`.
+  `ConfigurableParserTest.theFormsThatDoNotThrowAgreeWithParse` and `isWritableJudgesAValueAsParseJudgesItsText`.
 - **`MediaType.of` judges its components again**, so no arguments a read would not give make a media type.
   `CallerFunctionsTest.ofRefusesWhatIsNotAMediaTypesComponents` and
   `HeldMediaTypesTest.argumentsAParseWouldNotGiveAreRefusedAsMediaTypeOfRefusesThem`.
@@ -273,6 +274,12 @@ Each is easy to break silently; the test that holds it is named.
   `aWriteRefusesWhereItsReadWouldAndAppendsNothing`, `theLengthAWriteJudgesIsThatOfTheTextItWrites`, and
   `HubVectorsTest`, whose every accepted case is written to its `written`. A format's members are those
   `FormatSurfaceTest` lists, and a caller binds them by rule (`tie.TsonTieTest`).
+- **A value a format reads is a value it writes, but where its canonical text is outside the format's bounds**: a
+  media type's and a range's canonical text is never longer than the text read, and an `Accept`'s can be, by its
+  `", "` joins. `isWritable` answers as the write would.
+  `FormatTest.aMediaTypeReadIsWrittenByTheSameFormatButWhereItsCanonicalTextIsShorterThanMinLength`,
+  `aValueReadIsRefusedByItsOwnFormatWhereItsCanonicalTextIsOutsideTheBounds`, and `AcceptVectors.UNWRITABLE`, the
+  suite's one such case.
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the media type's

@@ -10,6 +10,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -45,32 +47,53 @@ class FormatSurfaceTest {
                 "tryReadValue(CharSequence,MediaTypeValue)", "tryReadValue(CharSequence,int,int,MediaTypeValue)",
                 "isValid(CharSequence)", "isValid(CharSequence,int,int)", "write(StringBuilder,MediaType)",
                 "write(StringBuilder,CharSequence,int,int,int,int)", "write(StringBuilder,String)",
-                "violation(MediaType)", "minLength()", "maxLength()", "allowParameters()", "types()", "suffixes()",
-                "builder()", "field STANDARD"));
+                "isWritable(MediaType)", "isWritable(CharSequence,int,int,int,int)", "minLength()", "maxLength()",
+                "allowParameters()", "types()", "suffixes()", "builder()", "field STANDARD"));
         assertEquals(members, publicMembers(MediaTypeFormat.class));
-        assertEquals(Set.of("minLength(int)", "maxLength(int)", "allowParameters(boolean)", "types(Collection)",
+        assertEquals(Set.of("minLength(long)", "maxLength(long)", "allowParameters(boolean)", "types(Collection)",
                 "types(String[])", "suffixes(Collection)", "suffixes(String[])", "readRefusal(ReadRefusal)",
                 "writeRefusal(WriteRefusal)", "build()"), publicMembers(MediaTypeFormat.Builder.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
-                "constraint(CharSequence,int,int,Constraint,int,int)", "throwing()"),
-                publicMembers(MediaTypeFormat.ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
-                "constraint(CharSequence,int,int,Constraint,int,int)", "length(MediaType,Constraint,int)",
-                "constraint(MediaType,Constraint)", "throwing()"), publicMembers(MediaTypeFormat.WriteRefusal.class));
+        Set<String> text = Set.of("syntax(CharSequence,int,int,MediaTypeFormat,Reason,int)",
+                "length(CharSequence,int,int,MediaTypeFormat,Constraint,long)",
+                "constraint(CharSequence,int,int,int,int,MediaTypeFormat,Constraint)", "throwing()");
+        assertEquals(text, publicMembers(MediaTypeFormat.ReadRefusal.class));
+        Set<String> written = new TreeSet<>(text);
+        written.addAll(Set.of("length(MediaType,MediaTypeFormat,Constraint,long)",
+                "constraint(MediaType,MediaTypeFormat,Constraint)"));
+        assertEquals(written, publicMembers(MediaTypeFormat.WriteRefusal.class));
     }
 
     /**
-     * A caller that binds by signature finds, for each host type {@code T}, exactly one read {@code (CharSequence)T}
-     * and exactly one write {@code (StringBuilder,T)void}, so that no name is needed to choose between them.
+     * An accessor answers what holds in the format: the greatest length in force, its default included, as a
+     * {@code long}; and an {@code Optional} where an unset option is no restriction, the least length and the lists.
+     */
+    @Test
+    void anAccessorAnswersWhatHoldsInTheFormat() throws NoSuchMethodException {
+        for (Class<?> format : List.of(MediaTypeFormat.class, AcceptFormat.class)) {
+            assertEquals(OptionalLong.class, format.getMethod("minLength").getReturnType());
+            assertEquals(long.class, format.getMethod("maxLength").getReturnType());
+        }
+        assertEquals(Optional.class, MediaTypeFormat.class.getMethod("types").getReturnType());
+        assertEquals(Optional.class, MediaTypeFormat.class.getMethod("suffixes").getReturnType());
+        assertEquals(boolean.class, MediaTypeFormat.class.getMethod("allowParameters").getReturnType());
+    }
+
+    /**
+     * A caller that binds by signature finds, for each host type {@code T}, exactly one read {@code (CharSequence)T},
+     * one ranged read {@code (CharSequence,int,int)T} and one write {@code (StringBuilder,T)void}, so that no name is
+     * needed to choose between them.
      */
     @Test
     void eachHostTypeHasOneReadAndOneWriteOfTheTiesShape() {
         for (Class<?> type : List.of(MediaType.class, String.class)) {
             assertEquals(1, shaped(MediaTypeFormat.class, type, CharSequence.class), type::toString);
+            assertEquals(1, shaped(MediaTypeFormat.class, type, CharSequence.class, int.class, int.class),
+                    type::toString);
             assertEquals(1, shaped(MediaTypeFormat.class, void.class, StringBuilder.class, type), type::toString);
         }
         for (Class<?> type : List.of(Accept.class, MediaRange.class, String.class)) {
             assertEquals(1, shaped(AcceptFormat.class, type, CharSequence.class), type::toString);
+            assertEquals(1, shaped(AcceptFormat.class, type, CharSequence.class, int.class, int.class), type::toString);
             assertEquals(1, shaped(AcceptFormat.class, void.class, StringBuilder.class, type), type::toString);
         }
     }
@@ -89,16 +112,18 @@ class FormatSurfaceTest {
         members.addAll(Set.of("isValid(CharSequence)", "isValid(CharSequence,int,int)",
                 "isValidMediaRange(CharSequence)", "isValidMediaRange(CharSequence,int,int)",
                 "write(StringBuilder,Accept)", "write(StringBuilder,MediaRange)", "write(StringBuilder,String)",
-                "violation(Accept)", "violation(MediaRange)", "minLength()", "maxLength()", "builder()",
+                "isWritable(Accept)", "isWritable(MediaRange)", "minLength()", "maxLength()", "builder()",
                 "field STANDARD"));
         assertEquals(members, publicMembers(AcceptFormat.class));
-        assertEquals(Set.of("minLength(int)", "maxLength(int)", "readRefusal(ReadRefusal)",
+        assertEquals(Set.of("minLength(long)", "maxLength(long)", "readRefusal(ReadRefusal)",
                 "writeRefusal(WriteRefusal)", "build()"), publicMembers(AcceptFormat.Builder.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
-                "throwing()"), publicMembers(AcceptFormat.ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
-                "length(Accept,Constraint,int)", "length(MediaRange,Constraint,int)", "throwing()"),
-                publicMembers(AcceptFormat.WriteRefusal.class));
+        Set<String> text = Set.of("syntax(CharSequence,int,int,AcceptFormat,Reason,int)",
+                "length(CharSequence,int,int,AcceptFormat,Constraint,long)", "throwing()");
+        assertEquals(text, publicMembers(AcceptFormat.ReadRefusal.class));
+        Set<String> written = new TreeSet<>(text);
+        written.addAll(Set.of("length(Accept,AcceptFormat,Constraint,long)",
+                "length(MediaRange,AcceptFormat,Constraint,long)"));
+        assertEquals(written, publicMembers(AcceptFormat.WriteRefusal.class));
     }
 
     /**

@@ -258,17 +258,30 @@ final class AcceptVectors {
         same("format.isValid" + ranged.range(), field ? format.isValid(ranged.text(), ranged.from(), ranged.to())
                 : format.isValidMediaRange(ranged.text(), ranged.from(), ranged.to()), accepts, differences);
         if (accepts) {
-            // The canonical text written reads back to the value: no question of the case, so it is not counted.
+            // The value read is writable by the same format, but where its canonical text is outside the format's
+            // bounds, which UNWRITABLE names; and the canonical text reads back to it. No question of the case, so it
+            // is not counted.
+            Object made = field ? format.readAccept(text) : format.readMediaRange(text);
+            long length = made.toString().length();
+            boolean writable = length >= format.minLength().orElse(0)
+                    && length <= format.maxLength();
+            if (writable == UNWRITABLE.contains(c.id())) {
+                differences.add("the write rule: the value read is " + (writable ? "" : "not ") + "writable, of "
+                        + length + " code points, and UNWRITABLE says otherwise");
+            }
+            boolean answered = field ? format.isWritable((Accept) made) : format.isWritable((MediaRange) made);
+            if (answered != writable) {
+                differences.add("format.isWritable answered " + answered + " of the value read");
+            }
+            AcceptFormat writing = writable ? format : WIDEST_FORMAT;
             StringBuilder sink = new StringBuilder();
             Object again;
             if (field) {
-                Accept accept = format.readAccept(text);
-                WIDEST_FORMAT.write(sink, accept);
-                again = WIDEST_FORMAT.readAccept(sink).equals(accept);
+                writing.write(sink, (Accept) made);
+                again = writing.readAccept(sink).equals(made);
             } else {
-                MediaRange range = format.readMediaRange(text);
-                WIDEST_FORMAT.write(sink, range);
-                again = WIDEST_FORMAT.readMediaRange(sink).equals(range);
+                writing.write(sink, (MediaRange) made);
+                again = writing.readMediaRange(sink).equals(made);
             }
             if (!Boolean.TRUE.equals(again)) {
                 differences.add("the format's write of the value read wrote " + sink + ", which reads to another");
@@ -291,14 +304,16 @@ final class AcceptVectors {
         }
         if (!accepts) {
             // The caller's write refusal is handed the text and its range: no question of the case, not counted.
-            AcceptFormat handing = AcceptFormat.builder().minLength(format.minLength()).maxLength(format.maxLength())
-                    .writeRefusal(HANDING).build();
+            AcceptFormat.Builder same = AcceptFormat.builder().writeRefusal(HANDING);
+            format.minLength().ifPresent(same::minLength);
+            same.maxLength(format.maxLength());
+            AcceptFormat handing = same.build();
             try {
                 handing.write(sink, text);
                 differences.add("format.write(String) wrote a text the case refuses, with the caller's refusal");
             } catch (Handed handed) {
-                if (handed.text != text || handed.from != 0 || handed.to != text.length()) {
-                    differences.add("the write refusal of a String was not handed the text and its range");
+                if (handed.text != text || handed.from != 0 || handed.to != text.length() || handed.format != handing) {
+                    differences.add("the write refusal of a String was not handed the text, its range and the format");
                 }
             }
         }
@@ -309,41 +324,52 @@ final class AcceptVectors {
         final Object text;
         final int from;
         final int to;
+        final Object format;
 
-        Handed(Object text, int from, int to) {
+        Handed(Object text, int from, int to, Object format) {
             super(null, null, false, false);
             this.text = text;
             this.from = from;
             this.to = to;
+            this.format = format;
         }
     }
 
     private static final AcceptFormat.WriteRefusal HANDING = new AcceptFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
-                int index) {
-            return new Handed(text, from, to);
+        public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptSyntaxException.Reason reason, int index) {
+            return new Handed(text, from, to, format);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                AcceptConstraintException.Constraint constraint, int bound) {
-            return new Handed(text, from, to);
+        public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
+            return new Handed(text, from, to, format);
         }
 
         @Override
-        public RuntimeException length(Accept accept, AcceptConstraintException.Constraint constraint, int bound) {
-            return new Handed(accept, -1, -1);
+        public RuntimeException length(Accept accept, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
+            return new Handed(accept, -1, -1, format);
         }
 
         @Override
-        public RuntimeException length(MediaRange range, AcceptConstraintException.Constraint constraint, int bound) {
-            return new Handed(range, -1, -1);
+        public RuntimeException length(MediaRange range, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
+            return new Handed(range, -1, -1, format);
         }
     };
 
     /** Writes and reads a value again, whatever the length the case read it under. */
     private static final AcceptFormat WIDEST_FORMAT = AcceptFormat.builder().maxLength(8_192).build();
+
+    /**
+     * The cases whose value read the same format's write refuses, against the write rule: the canonical text joins the
+     * ranges with {@code ", "}, so a field of ranges joined by a bare comma can be read at the format's maximum and
+     * written past it. Each is a counter-example the pass reports, held here so that a change to it is seen.
+     */
+    static final Set<String> UNWRITABLE = Set.of("choice-accept-length.default.9");
 
     private static void raising(String name, String text, Supplier<Object> call, int offset, Case c,
                                 Function<Object, Object> value, Report differences) {

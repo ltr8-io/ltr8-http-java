@@ -90,15 +90,15 @@ class FormatParseAllocationTest {
             SINK.setLength(0);
             MediaTypeFormat.STANDARD.write(SINK, HTML);
         });
-        ledger.none("STANDARD.violation \"" + JSON + "\"", () -> sink = MediaTypeFormat.STANDARD.violation(JSON_VALUE));
+        ledger.none("STANDARD.isWritable \"" + JSON + "\"", () -> sink = MediaTypeFormat.STANDARD.isWritable(JSON_VALUE));
         ledger.throwsAtMost("no parameters, types(application), suffixes(json) .write refused",
                 MediaTypeConstraintException.class, () -> JSON_ONLY.write(SINK, HTML_VALUE), WRITE_REFUSAL);
         // A write refusal is handed what the write was asked to write, and that costs nothing: through a refusal that
-        // answers an exception it holds, a refused write allocates what judging it does, which is what violation
-        // allocates of the same value but its Optional, and nothing more.
+        // answers an exception it holds, a refused write allocates what judging it does, which is what isWritable
+        // allocates of the same value, and nothing more.
         String json = "no parameters, types(application), suffixes(json), a held write refusal: ";
-        ledger.atMost("no parameters, types(application), suffixes(json) .violation \"" + HTML + "\"",
-                () -> sink = JSON_ONLY.violation(HTML_VALUE), COUNT_PARAMETERS + OPTIONAL);
+        ledger.atMost("no parameters, types(application), suffixes(json) .isWritable \"" + HTML + "\"",
+                () -> sink = JSON_ONLY.isWritable(HTML_VALUE), COUNT_PARAMETERS);
         ledger.throwsAtMost(json + ".write \"" + HTML + "\" refused", Held.class,
                 () -> HELD_JSON.write(SINK, HTML_VALUE), COUNT_PARAMETERS);
         ledger.throwsAtMost(json + ".write \"text/html\" refused", Held.class,
@@ -108,6 +108,9 @@ class FormatParseAllocationTest {
         ledger.throwsAtMost(json + ".write a long String refused", Held.class, () -> HELD_JSON.write(SINK, LONG), 0);
         ledger.throwsAtMost(json + ".write by parts refused", Held.class,
                 () -> HELD_JSON.write(SINK, "text/html", 0, 9, 4, 9), 0);
+        ledger.none(json + ".isWritable by parts", () -> sink = HELD_JSON.isWritable("text/html", 0, 9, 4, 9));
+        ledger.none("STANDARD.isWritable by parts", () -> sink = MediaTypeFormat.STANDARD.isWritable(HTML, 0,
+                HTML.length(), 4, 9));
         ledger.throwsAtMost("maxLength(10), a held write refusal: .write \"" + HTML + "\" refused", Held.class,
                 () -> HELD_SHORT.write(SINK, HTML_VALUE), COUNT_PARAMETERS);
     }
@@ -123,31 +126,32 @@ class FormatParseAllocationTest {
 
     private static final MediaTypeFormat.WriteRefusal HELD_WRITE = new MediaTypeFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeSyntaxException.Reason reason, int index) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                MediaTypeConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, long bound) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
-                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException length(MediaType mediaType, MediaTypeConstraintException.Constraint constraint,
-                int bound) {
+        public RuntimeException length(MediaType mediaType, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, long bound) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException constraint(MediaType mediaType, MediaTypeConstraintException.Constraint constraint) {
+        public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint) {
             return HELD_REFUSED;
         }
     };
@@ -159,24 +163,26 @@ class FormatParseAllocationTest {
 
     private static final AcceptFormat.WriteRefusal HELD_ACCEPT_WRITE = new AcceptFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptSyntaxException.Reason reason, int index) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException length(Accept accept, AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(Accept accept, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException length(MediaRange range, AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(MediaRange range, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             return HELD_REFUSED;
         }
     };
@@ -215,5 +221,11 @@ class FormatParseAllocationTest {
         ledger.throwsAtMost(held + ".write a String refused", Held.class, () -> HELD_ACCEPT.write(SINK, FIELD), 0);
         ledger.throwsAtMost(held + ".write \"a/b;q=2\" refused", Held.class,
                 () -> HELD_ACCEPT.write(SINK, "a/b;q=2"), WEIGHT_READ);
+        // isWritable judges as the write does, and allocates what the write's count of the text does.
+        ledger.atMost("STANDARD.isWritable \"" + FIELD + "\"", () -> sink = AcceptFormat.STANDARD.isWritable(
+                FIELD_VALUE), WRITE_ACCEPT_COUNTED);
+        ledger.atMost(held + ".isWritable \"" + FIELD + "\"", () -> sink = HELD_ACCEPT.isWritable(FIELD_VALUE),
+                WRITE_ACCEPT_COUNTED);
+        ledger.none("STANDARD.isWritable a range", () -> sink = AcceptFormat.STANDARD.isWritable(RANGE_VALUE));
     }
 }

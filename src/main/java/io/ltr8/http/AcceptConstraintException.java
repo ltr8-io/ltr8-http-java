@@ -23,9 +23,9 @@ public final class AcceptConstraintException extends AcceptParserException {
     }
 
     private final Constraint constraint;
-    private final int bound;
+    private final long bound;
 
-    AcceptConstraintException(Constraint constraint, int bound) {
+    AcceptConstraintException(Constraint constraint, long bound) {
         super((constraint == Constraint.MIN_LENGTH ? "the text is shorter than minLength, "
                 : "the text is longer than maxLength, ") + bound + " code points");
         this.constraint = constraint;
@@ -41,7 +41,7 @@ public final class AcceptConstraintException extends AcceptParserException {
      * The parser's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names. It is
      * the option's figure and nothing of the text.
      */
-    public int bound() {
+    public long bound() {
         return bound;
     }
 }

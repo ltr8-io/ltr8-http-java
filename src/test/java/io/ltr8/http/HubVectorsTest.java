@@ -169,7 +169,9 @@ class HubVectorsTest {
                 differences.add("format.readString(from, to) answered other than the text");
             }
             MediaType read = format.readMediaType(text);
-            format.violation(read).ifPresent(broken -> differences.add("format.violation answered " + broken));
+            if (!format.isWritable(read)) {
+                differences.add("format.isWritable answered false of the value read");
+            }
             format.write(sink, read);
             if (!sink.toString().equals("x" + c.written())) {
                 differences.add(HubSuite.differs("format.write", c.written(), sink.substring(1)));
@@ -185,6 +187,9 @@ class HubVectorsTest {
             }
             int[] parts = format.readValue(buffer, from, to, (t, f, e, slash, subtypeEnd) -> new int[] {slash,
                     subtypeEnd});
+            if (!format.isWritable(buffer, from, to, parts[0], parts[1])) {
+                differences.add("format.isWritable answered false of the parts read");
+            }
             sink.setLength(1);
             format.write(sink, buffer, from, to, parts[0], parts[1]);
             if (!sink.toString().equals("x" + text)) {
@@ -212,15 +217,14 @@ class HubVectorsTest {
             handing.write(sink, text);
             differences.add("format.write(String) wrote a text the case refuses, with the caller's refusal");
         } catch (Handed handed) {
-            if (handed.what != text || handed.from != 0 || handed.to != text.length()) {
-                differences.add("the write refusal of a String was not handed the text and its range");
+            if (handed.what != text || handed.from != 0 || handed.to != text.length() || handed.format != handing) {
+                differences.add("the write refusal of a String was not handed the text, its range and the format");
             }
         }
         if (c.refused().constraint() != null && !c.refused().constraint().endsWith("_length")) {
             MediaType read = MediaTypeFormat.STANDARD.readMediaType(text);
-            Optional<Constraint> broken = format.violation(read);
-            if (broken.map(b -> !named(b, c.refused().constraint())).orElse(true)) {
-                differences.add(HubSuite.differs("format.violation", c.refused().constraint(), broken));
+            if (format.isWritable(read)) {
+                differences.add("format.isWritable answered true of a media type the case refuses");
             }
             try {
                 format.write(sink, read);
@@ -234,8 +238,8 @@ class HubVectorsTest {
                 handing.write(sink, read);
                 differences.add("format.write wrote a media type the case refuses, with the caller's refusal");
             } catch (Handed handed) {
-                if (handed.what != read) {
-                    differences.add("the write refusal of a value was not handed the value");
+                if (handed.what != read || handed.format != handing) {
+                    differences.add("the write refusal of a value was not handed the value and the format");
                 }
             }
         }
@@ -256,19 +260,20 @@ class HubVectorsTest {
 
     private static final MediaTypeFormat.ReadRefusal ANSWERING = new MediaTypeFormat.ReadRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
-                                       int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeSyntaxException.Reason reason, int index) {
             return new Answered(new Refused(reason, index, null));
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, long bound) {
             return new Answered(new Refused(null, -1, constraint));
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                                           int subtypeEnd) {
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, Constraint constraint) {
             return new Answered(new Refused(null, -1, constraint));
         }
     };
@@ -278,41 +283,44 @@ class HubVectorsTest {
         final Object what;
         final int from;
         final int to;
+        final Object format;
 
-        Handed(Object what, int from, int to) {
+        Handed(Object what, int from, int to, Object format) {
             super(null, null, false, false);
             this.what = what;
             this.from = from;
             this.to = to;
+            this.format = format;
         }
     }
 
     private static final MediaTypeFormat.WriteRefusal HANDING = new MediaTypeFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
-                int index) {
-            return new Handed(text, from, to);
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeSyntaxException.Reason reason, int index) {
+            return new Handed(text, from, to, format);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
-            return new Handed(text, from, to);
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, long bound) {
+            return new Handed(text, from, to, format);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                int subtypeEnd) {
-            return new Handed(text, from, to);
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, Constraint constraint) {
+            return new Handed(text, from, to, format);
         }
 
         @Override
-        public RuntimeException length(MediaType mediaType, Constraint constraint, int bound) {
-            return new Handed(mediaType, -1, -1);
+        public RuntimeException length(MediaType mediaType, MediaTypeFormat format, Constraint constraint, long bound) {
+            return new Handed(mediaType, -1, -1, format);
         }
 
         @Override
-        public RuntimeException constraint(MediaType mediaType, Constraint constraint) {
-            return new Handed(mediaType, -1, -1);
+        public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format, Constraint constraint) {
+            return new Handed(mediaType, -1, -1, format);
         }
     };
 

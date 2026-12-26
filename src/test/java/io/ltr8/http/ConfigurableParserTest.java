@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -65,23 +66,28 @@ class ConfigurableParserTest {
     }
 
     @Test
-    void violationJudgesAValueAsParseJudgesItsText() {
+    void isWritableJudgesAValueAsParseJudgesItsText() {
         for (MediaTypeFormat parser : List.of(MediaTypeFormat.STANDARD, NO_PARAMETERS, TEXT_OR_IMAGE, JSON, ALL)) {
             for (String text : MEDIA_TYPES) {
-                assertEquals(Optional.ofNullable(verdict(parser, text)),
-                        parser.violation(MediaTypeFormat.STANDARD.readMediaType(text)), text);
+                assertEquals(verdict(parser, text) == null,
+                        parser.isWritable(MediaTypeFormat.STANDARD.readMediaType(text)), text);
             }
         }
     }
 
     @Test
     void theOptionsAreJudgedParametersThenTypeThenSuffix() {
-        assertEquals(Optional.of(Constraint.ALLOW_PARAMETERS),
-                ALL.violation(MediaTypeFormat.STANDARD.readMediaType("text/plain;a=b")));
-        assertEquals(Optional.of(Constraint.TYPES), ALL.violation(MediaTypeFormat.STANDARD.readMediaType("text/plain")));
-        assertEquals(Optional.of(Constraint.SUFFIXES),
-                ALL.violation(MediaTypeFormat.STANDARD.readMediaType("application/plain")));
-        assertEquals(Optional.empty(), ALL.violation(MediaTypeFormat.STANDARD.readMediaType("application/xml")));
+        assertEquals(Constraint.ALLOW_PARAMETERS, written(ALL, "text/plain;a=b"));
+        assertEquals(Constraint.TYPES, written(ALL, "text/plain"));
+        assertEquals(Constraint.SUFFIXES, written(ALL, "application/plain"));
+        assertTrue(ALL.isWritable(MediaTypeFormat.STANDARD.readMediaType("application/xml")));
+    }
+
+    /** What a write of the media type {@code text} spells is refused for. */
+    private static Constraint written(MediaTypeFormat format, String text) {
+        MediaType mediaType = MediaTypeFormat.STANDARD.readMediaType(text);
+        return assertThrows(MediaTypeConstraintException.class, () -> format.write(new StringBuilder(), mediaType))
+                .constraint();
     }
 
     /** {@code json} admits the subtype {@code json} as well as every subtype ending {@code +json}. */
@@ -165,9 +171,10 @@ class ConfigurableParserTest {
         MediaTypeFormat parser = MediaTypeFormat.builder().allowParameters(false).allowParameters(true).types("text")
                 .types("image").suffixes("xml").suffixes("json").maxLength(5).maxLength(9).minLength(8).minLength(7).build();
         assertTrue(parser.allowParameters());
-        assertEquals(List.of(7, 9), List.of(parser.minLength(), parser.maxLength()));
-        assertEquals(List.of("image"), parser.types());
-        assertEquals(List.of("json"), parser.suffixes());
+        assertEquals(OptionalLong.of(7), parser.minLength());
+        assertEquals(9, parser.maxLength());
+        assertEquals(Optional.of(List.of("image")), parser.types());
+        assertEquals(Optional.of(List.of("json")), parser.suffixes());
     }
 
     @Test
@@ -182,14 +189,14 @@ class ConfigurableParserTest {
 
     @Test
     void theAccessorsAnswerTheOptionsAsGivenAndUnmodifiable() {
-        assertEquals(List.of("Text", "image"), TEXT_OR_IMAGE.types());
-        assertEquals(List.of(), TEXT_OR_IMAGE.suffixes());
+        assertEquals(Optional.of(List.of("Text", "image")), TEXT_OR_IMAGE.types());
+        assertEquals(Optional.empty(), TEXT_OR_IMAGE.suffixes());
         assertTrue(TEXT_OR_IMAGE.allowParameters());
-        assertEquals(List.of("JSON"), JSON.suffixes());
-        assertEquals(List.of(), JSON.types());
+        assertEquals(Optional.of(List.of("JSON")), JSON.suffixes());
+        assertEquals(Optional.empty(), JSON.types());
         assertFalse(ALL.allowParameters());
-        assertThrows(UnsupportedOperationException.class, () -> TEXT_OR_IMAGE.types().add("audio"));
-        assertThrows(UnsupportedOperationException.class, () -> JSON.suffixes().clear());
+        assertThrows(UnsupportedOperationException.class, () -> TEXT_OR_IMAGE.types().orElseThrow().add("audio"));
+        assertThrows(UnsupportedOperationException.class, () -> JSON.suffixes().orElseThrow().clear());
     }
 
     @Test
@@ -198,16 +205,17 @@ class ConfigurableParserTest {
         MediaTypeFormat.Builder builder = MediaTypeFormat.builder().types(types);
         types.add("image");
         MediaTypeFormat parser = builder.build();
-        assertEquals(List.of("text"), parser.types());
+        assertEquals(Optional.of(List.of("text")), parser.types());
         assertFalse(parser.isValid("image/png"));
     }
 
     @Test
     void anyIsAParserWithNoOptionSet() {
-        assertEquals(List.of(0, 1_024), List.of(MediaTypeFormat.STANDARD.minLength(), MediaTypeFormat.STANDARD.maxLength()));
+        assertEquals(OptionalLong.empty(), MediaTypeFormat.STANDARD.minLength());
+        assertEquals(1_024, MediaTypeFormat.STANDARD.maxLength());
         assertTrue(MediaTypeFormat.STANDARD.allowParameters());
-        assertEquals(List.of(), MediaTypeFormat.STANDARD.types());
-        assertEquals(List.of(), MediaTypeFormat.STANDARD.suffixes());
+        assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.types());
+        assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.suffixes());
         for (String text : MEDIA_TYPES) {
             assertEquals(MediaTypeFormat.STANDARD.readMediaType(text), MediaTypeFormat.STANDARD.readMediaType(text));
         }
@@ -223,8 +231,9 @@ class ConfigurableParserTest {
                     assertThrows(IllegalArgumentException.class, () -> MediaTypeFormat.builder().suffixes(name).build())
                             .getMessage());
         }
-        assertEquals(List.of("x".repeat(127)), MediaTypeFormat.builder().types("x".repeat(127)).build().types());
-        assertEquals(List.of("vnd.a-b_c"), MediaTypeFormat.builder().types("vnd.a-b_c").build().types());
+        assertEquals(Optional.of(List.of("x".repeat(127))), MediaTypeFormat.builder().types("x".repeat(127)).build()
+                .types());
+        assertEquals(Optional.of(List.of("vnd.a-b_c")), MediaTypeFormat.builder().types("vnd.a-b_c").build().types());
     }
 
     /** A {@code +} is judged first, so an entry that also breaks the name grammar is told of the {@code +}. */
@@ -256,7 +265,7 @@ class ConfigurableParserTest {
         assertThrows(NullPointerException.class, () -> MediaTypeFormat.builder().types((List<String>) null));
         assertThrows(NullPointerException.class, () -> MediaTypeFormat.builder().types("text", null));
         assertThrows(NullPointerException.class, () -> MediaTypeFormat.builder().suffixes(Arrays.asList("json", null)));
-        assertEquals("mediaType", assertThrows(NullPointerException.class, () -> ALL.violation(null)).getMessage());
+        assertEquals("mediaType", assertThrows(NullPointerException.class, () -> ALL.isWritable(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> ALL.readMediaType(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> ALL.tryReadMediaType(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> ALL.isValid(null)).getMessage());

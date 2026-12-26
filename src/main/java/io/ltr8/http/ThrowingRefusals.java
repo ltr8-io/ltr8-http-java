@@ -10,20 +10,20 @@ final class ThrowingRefusals {
     static final MediaTypeFormat.ReadRefusal MEDIA_TYPE_READ = new MediaTypeFormat.ReadRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeSyntaxException.Reason reason, int index) {
             return new MediaTypeSyntaxException(text, from, to, reason, index);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                MediaTypeConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, long bound) {
             return new MediaTypeConstraintException(constraint, bound);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
-                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
             return new MediaTypeConstraintException(constraint);
         }
     };
@@ -31,31 +31,32 @@ final class ThrowingRefusals {
     static final MediaTypeFormat.WriteRefusal MEDIA_TYPE_WRITE = new MediaTypeFormat.WriteRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeSyntaxException.Reason reason, int index) {
             return new MediaTypeSyntaxException(text, from, to, reason, index);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                MediaTypeConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, long bound) {
             return new MediaTypeConstraintException(constraint, bound);
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to,
-                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
+        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
+                MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
             return new MediaTypeConstraintException(constraint);
         }
 
         @Override
-        public RuntimeException length(MediaType mediaType, MediaTypeConstraintException.Constraint constraint,
-                int bound) {
+        public RuntimeException length(MediaType mediaType, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, long bound) {
             return new MediaTypeConstraintException(constraint, bound);
         }
 
         @Override
-        public RuntimeException constraint(MediaType mediaType, MediaTypeConstraintException.Constraint constraint) {
+        public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint) {
             return new MediaTypeConstraintException(constraint);
         }
     };
@@ -63,14 +64,14 @@ final class ThrowingRefusals {
     static final AcceptFormat.ReadRefusal ACCEPT_READ = new AcceptFormat.ReadRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptSyntaxException.Reason reason, int index) {
             return new AcceptSyntaxException(reason, index);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             return new AcceptConstraintException(constraint, bound);
         }
     };
@@ -78,24 +79,26 @@ final class ThrowingRefusals {
     static final AcceptFormat.WriteRefusal ACCEPT_WRITE = new AcceptFormat.WriteRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptSyntaxException.Reason reason, int index) {
             return new AcceptSyntaxException(reason, index);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to,
-                AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             return new AcceptConstraintException(constraint, bound);
         }
 
         @Override
-        public RuntimeException length(Accept accept, AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(Accept accept, AcceptFormat format, AcceptConstraintException.Constraint constraint,
+                long bound) {
             return new AcceptConstraintException(constraint, bound);
         }
 
         @Override
-        public RuntimeException length(MediaRange range, AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(MediaRange range, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long bound) {
             return new AcceptConstraintException(constraint, bound);
         }
     };

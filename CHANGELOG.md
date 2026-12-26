@@ -37,14 +37,26 @@ is this port's own.
   built by `builder()` with the parsers' options and a `readRefusal` and a `writeRefusal`, that reads and writes.
   `readMediaType`, `readAccept`, `readMediaRange`, `readString` and `MediaTypeFormat.readValue(text, value)`, each whole
   or over a range, with `tryRead` beside each and `isValid`; `write(sink, value)` of a `MediaType`, an `Accept`, a
-  `MediaRange`, a `String` and the parts a `MediaTypeValue` is handed; and `violation`, which names a length too.
-  `STANDARD` has no option set. A refusal answers the exception to throw, and no value. A write's refusal is handed
-  what the write was asked to write: the `MediaType`, `Accept` or `MediaRange` of a write of a value, and the text and
-  its range of a write of a `String` or by parts. The library's own exceptions hold nothing of it.
+  `MediaRange`, a `String` and the parts a `MediaTypeValue` is handed; and `isWritable` of a value and of the parts,
+  whether the same format's write takes it. `STANDARD` has no option set. A refusal answers the exception to throw,
+  and no value. Each of its methods is handed what was read or written first, then the format that refused, then why,
+  and a bound as a `long`. A write's refusal is handed what the write was asked to write: the `MediaType`, `Accept` or
+  `MediaRange` of a write of a value, and the text and its range of a write of a `String` or by parts. The library's
+  own exceptions hold nothing of it. A value function's null makes `readValue` and `tryReadValue` throw a
+  `NullPointerException` naming it.
 - Breaking: the formats replace the parsers. `MediaTypeParser`, its `Builder` and `reading(value, refusal)`,
   `MediaTypeRefusal` and its functions, and `MediaType.parse`, `tryParse`, `isValid` and `parser()` are removed, as
   are the unreleased `AcceptParser`, `Accept.parse`, `tryParse`, `isValid` and `parser()`, and `MediaRange.parse`,
   `tryParse` and `isValid`. The README's table, What the parsers became, gives each one's replacement.
+- Breaking: `MediaTypeParser.violation`, which answered an `Optional` of the constraint broken, has no counterpart:
+  `isWritable` answers whether, and a write's refusal is handed what.
+- Breaking: `maxLength()` answers a `long`, the bound in force, in place of an `int`. `minLength()` answers an
+  `OptionalLong`, empty where it was not set, in place of an `int` that answered 0; `types()` and `suffixes()` an
+  `Optional` of the list, in place of an empty list. The builder's `minLength` and `maxLength` take a `long`.
+- Breaking: `MediaTypeConstraintException.bound()` and the unreleased `AcceptConstraintException.bound()` answer a
+  `long`, in place of an `int`.
+- Breaking: a value function that returns null is refused with a `NullPointerException`, where the parser's read
+  returned the null and its `tryParse` answered empty.
 
 ## 1.0.0 - 2026-12-17
 

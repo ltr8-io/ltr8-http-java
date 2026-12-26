@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 /**
  * Reads the value of an {@code Accept} field (RFC 9110 §12.5.1), and one media range of it alone, and writes each,
@@ -46,12 +47,14 @@ public final class AcceptFormat {
 
     private final int minLength;
     private final int maxLength;
+    private final OptionalLong givenMinLength;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
 
     private AcceptFormat(Builder builder) {
-        this.minLength = builder.minLength;
-        this.maxLength = builder.maxLength;
+        this.givenMinLength = builder.minLength;
+        this.minLength = (int) givenMinLength.orElse(0);
+        this.maxLength = (int) builder.maxLength.orElse(DEFAULT_MAX_LENGTH);
         this.readRefusal = builder.readRefusal;
         this.writeRefusal = builder.writeRefusal;
     }
@@ -229,7 +232,7 @@ public final class AcceptFormat {
         Objects.requireNonNull(sink, "sink");
         Constraint broken = violated(writtenLength(Objects.requireNonNull(accept, "accept")));
         if (broken != null) {
-            throw writeRefusal.length(accept, broken, bound(broken));
+            throw writeRefusal.length(accept, this, broken, bound(broken));
         }
         boolean first = true;
         for (MediaRange range : accept.ranges()) {
@@ -251,7 +254,7 @@ public final class AcceptFormat {
         Objects.requireNonNull(sink, "sink");
         Constraint broken = violated(Objects.requireNonNull(range, "range").writtenLength());
         if (broken != null) {
-            throw writeRefusal.length(range, broken, bound(broken));
+            throw writeRefusal.length(range, this, broken, bound(broken));
         }
         range.write(sink);
     }
@@ -267,39 +270,40 @@ public final class AcceptFormat {
         Objects.requireNonNull(sink, "sink");
         long refused = scan(Objects.requireNonNull(text, "text"), 0, text.length(), true, null);
         if (refused != MediaType.PASSED) {
-            throw refused == TOO_SHORT ? writeRefusal.length(text, 0, text.length(), Constraint.MIN_LENGTH, minLength)
-                    : refused == TOO_LONG ? writeRefusal.length(text, 0, text.length(), Constraint.MAX_LENGTH, maxLength)
-                    : writeRefusal.syntax(text, 0, text.length(), MediaRange.reason(refused), MediaRange.index(refused));
+            int to = text.length();
+            throw refused == TOO_SHORT ? writeRefusal.length(text, 0, to, this, Constraint.MIN_LENGTH, minLength)
+                    : refused == TOO_LONG ? writeRefusal.length(text, 0, to, this, Constraint.MAX_LENGTH, maxLength)
+                    : writeRefusal.syntax(text, 0, to, this, MediaRange.reason(refused), MediaRange.index(refused));
         }
         sink.append(text);
     }
 
     /**
-     * What {@link #write(StringBuilder, Accept)} would refuse {@code accept} for, or empty where it would write it: the
-     * length of its canonical text, counted and not made.
+     * Whether {@link #write(StringBuilder, Accept)} would write {@code accept}: the length of its canonical text,
+     * counted and not made. No refusal is called and no exception is made.
      *
      * @throws NullPointerException if {@code accept} is null
      */
-    public Optional<Constraint> violation(Accept accept) {
-        return Optional.ofNullable(violated(writtenLength(Objects.requireNonNull(accept, "accept"))));
+    public boolean isWritable(Accept accept) {
+        return violated(writtenLength(Objects.requireNonNull(accept, "accept"))) == null;
     }
 
     /**
-     * What {@link #write(StringBuilder, MediaRange)} would refuse {@code range} for, or empty where it would write it.
+     * Whether {@link #write(StringBuilder, MediaRange)} would write {@code range}, as {@link #isWritable(Accept)}.
      *
      * @throws NullPointerException if {@code range} is null
      */
-    public Optional<Constraint> violation(MediaRange range) {
-        return Optional.ofNullable(violated(Objects.requireNonNull(range, "range").writtenLength()));
+    public boolean isWritable(MediaRange range) {
+        return violated(Objects.requireNonNull(range, "range").writtenLength()) == null;
     }
 
-    /** The least length of a text, in code points. */
-    public int minLength() {
-        return minLength;
+    /** The least length of a text, in code points, as given; empty where it was not, and no least length holds. */
+    public OptionalLong minLength() {
+        return givenMinLength;
     }
 
-    /** The greatest length of a text, in code points. */
-    public int maxLength() {
+    /** The greatest length of a text, in code points, in force: as given, or 1,024 where it was not. */
+    public long maxLength() {
         return maxLength;
     }
 
@@ -316,7 +320,7 @@ public final class AcceptFormat {
         return length < minLength ? Constraint.MIN_LENGTH : length > maxLength ? Constraint.MAX_LENGTH : null;
     }
 
-    private int bound(Constraint broken) {
+    private long bound(Constraint broken) {
         return broken == Constraint.MIN_LENGTH ? minLength : maxLength;
     }
 
@@ -347,9 +351,9 @@ public final class AcceptFormat {
     }
 
     private RuntimeException read(long refused, CharSequence text, int from, int to) {
-        return refused == TOO_SHORT ? readRefusal.length(text, from, to, Constraint.MIN_LENGTH, minLength)
-                : refused == TOO_LONG ? readRefusal.length(text, from, to, Constraint.MAX_LENGTH, maxLength)
-                : readRefusal.syntax(text, from, to, MediaRange.reason(refused), MediaRange.index(refused));
+        return refused == TOO_SHORT ? readRefusal.length(text, from, to, this, Constraint.MIN_LENGTH, minLength)
+                : refused == TOO_LONG ? readRefusal.length(text, from, to, this, Constraint.MAX_LENGTH, maxLength)
+                : readRefusal.syntax(text, from, to, this, MediaRange.reason(refused), MediaRange.index(refused));
     }
 
     private static int length(CharSequence text) {
@@ -358,9 +362,10 @@ public final class AcceptFormat {
 
     /**
      * What a read of an {@link AcceptFormat} throws in place of a value it refuses: the format is built with one, and
-     * throws what it answers. Each method is given the sequence and the range the read was given and why it refused,
-     * and answers the exception to throw, which must not be null. It is called only where a read refuses, and never by
-     * a {@code tryRead} or a check. The sequence must not be retained past the call. No method has a default.
+     * throws what it answers. Each method is given the sequence and the range the read was given, the format that
+     * refused, so that it can read the options back, and why it refused, and answers the exception to throw, which must
+     * not be null. It is called only where a read refuses, and never by a {@code tryRead} or a check. The sequence must
+     * not be retained past the call. No method has a default.
      */
     public interface ReadRefusal {
 
@@ -368,10 +373,11 @@ public final class AcceptFormat {
          * The exception for {@code [from, to)} of {@code text}, which is not an {@code Accept} value, or not a media
          * range where one is read alone.
          *
+         * @param format the format that refused the text
          * @param reason what was wrong, as {@link AcceptSyntaxException#reason()} says it
          * @param index the index into {@code text}, not into the range, that {@code reason} names
          */
-        RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format, Reason reason, int index);
 
         /**
          * The exception for {@code [from, to)} of {@code text}, whose length breaks {@code constraint}: it is judged
@@ -379,7 +385,8 @@ public final class AcceptFormat {
          *
          * @param bound the format's {@code minLength} or {@code maxLength}, the one {@code constraint} names
          */
-        RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound);
+        RuntimeException length(CharSequence text, int from, int to, AcceptFormat format, Constraint constraint,
+                long bound);
 
         /**
          * The refusal a format reads with where it is given none: an {@link AcceptSyntaxException} or an
@@ -395,9 +402,9 @@ public final class AcceptFormat {
      * throws what it answers. A write refuses where the format's read would refuse the text it would write. Each method
      * is handed what the write was asked to write, so that a caller binding the write by its signature can word a
      * message that names it: the {@link Accept} or the {@link MediaRange} of a write of a value, and the text and its
-     * range of a write of a {@code String}. Each answers the exception to throw, which must not be null; the sink is
-     * then as it was. No method has a default: four methods, two for a text and one for each type of value, whose only
-     * refusal is its length.
+     * range of a write of a {@code String}, and after it the format that refused. Each answers the exception to throw,
+     * which must not be null; the sink is then as it was. No method has a default: four methods, two for a text and one
+     * for each type of value, whose only refusal is its length.
      */
     public interface WriteRefusal {
 
@@ -405,19 +412,20 @@ public final class AcceptFormat {
          * The exception for {@code [from, to)} of {@code text}, a text written as given, which the format's read
          * refuses for {@code reason} at {@code index}, an index into {@code text}.
          */
-        RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format, Reason reason, int index);
 
         /**
          * The exception for {@code [from, to)} of {@code text}, a text written as given, whose length breaks
          * {@code constraint}, of {@code bound} code points.
          */
-        RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound);
+        RuntimeException length(CharSequence text, int from, int to, AcceptFormat format, Constraint constraint,
+                long bound);
 
         /** The exception for {@code accept}, whose canonical text's length breaks {@code constraint}, of {@code bound}. */
-        RuntimeException length(Accept accept, Constraint constraint, int bound);
+        RuntimeException length(Accept accept, AcceptFormat format, Constraint constraint, long bound);
 
         /** The exception for {@code range}, whose canonical text's length breaks {@code constraint}, of {@code bound}. */
-        RuntimeException length(MediaRange range, Constraint constraint, int bound);
+        RuntimeException length(MediaRange range, AcceptFormat format, Constraint constraint, long bound);
 
         /**
          * The refusal a format writes with where it is given none: an {@link AcceptSyntaxException} or an
@@ -434,8 +442,8 @@ public final class AcceptFormat {
      */
     public static final class Builder {
 
-        private int minLength;
-        private int maxLength = DEFAULT_MAX_LENGTH;
+        private OptionalLong minLength = OptionalLong.empty();
+        private OptionalLong maxLength = OptionalLong.empty();
         private ReadRefusal readRefusal = ReadRefusal.throwing();
         private WriteRefusal writeRefusal = WriteRefusal.throwing();
 
@@ -443,14 +451,14 @@ public final class AcceptFormat {
         }
 
         /** The greatest length of a text, in code points: 1,024 unless it is given, and 1 to 8,192. */
-        public Builder maxLength(int maxLength) {
-            this.maxLength = maxLength;
+        public Builder maxLength(long maxLength) {
+            this.maxLength = OptionalLong.of(maxLength);
             return this;
         }
 
-        /** The least length of a text, in code points: 0 unless it is given, which is none. */
-        public Builder minLength(int minLength) {
-            this.minLength = minLength;
+        /** The least length of a text, in code points: none unless it is given, and from 0. */
+        public Builder minLength(long minLength) {
+            this.minLength = OptionalLong.of(minLength);
             return this;
         }
 
@@ -474,7 +482,7 @@ public final class AcceptFormat {
          *         by default
          */
         public AcceptFormat build() {
-            MediaTypeFormat.checkLengths(minLength, maxLength, GREATEST_MAX_LENGTH);
+            MediaTypeFormat.checkLengths(minLength.orElse(0), maxLength.orElse(DEFAULT_MAX_LENGTH), GREATEST_MAX_LENGTH);
             return new AcceptFormat(this);
         }
     }

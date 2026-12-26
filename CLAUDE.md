@@ -30,6 +30,10 @@ type's own code (`MediaType.parameters`, the name checks) with `*` admitted wher
 `FieldGrammar`'s public `listElementStart` and `listElementEnd`, and the weight's grammar `QualityValue`'s, each in that
 one place.
 
+`MediaTypeFormat` and `AcceptFormat`, an experiment of ltr8-io/ltr8-io-standards#99, each read and write their values
+under one set of options, built once with a `readRefusal` and a `writeRefusal` that answer the exception to throw. A
+format reads by the same code as the parser of its type, and a write is judged as a read of the text it writes.
+
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
 
@@ -266,6 +270,12 @@ Each is easy to break silently; the test that holds it is named.
 - **No method of `MediaTypeRefusal` has a default**: one that threw would compile as a lambda and then throw at a text
   past the default length bound. `MediaTypeRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
   `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
+- **A format's write appends the text its read gives back as the same value, and refuses where that read would**,
+  through the write refusal, appending nothing; its length is counted as the text it would write.
+  `FormatTest.aMediaTypeWrittenReadsBackAnEqualMediaTypeUnderEveryFormatThatAdmitsIt`,
+  `aWriteRefusesWhereItsReadWouldAndAppendsNothing`, `theLengthAWriteJudgesIsThatOfTheTextItWrites`, and
+  `HubVectorsTest`, whose every accepted case is written to its `written`. A format's members are those
+  `FormatSurfaceTest` lists, and a caller binds them by rule (`tie.TsonTieTest`).
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the media type's

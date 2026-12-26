@@ -33,6 +33,12 @@ is this port's own.
   `AcceptConstraintException`, with the constraint and its `bound()`. A refusal holds nothing of the text.
 - `MediaType` answers as it did: it refuses a media range with `MEDIA_RANGE`, and a parameter named `q` is its
   parameter like any other.
+- `MediaTypeFormat` and `AcceptFormat`, an experiment of ltr8-io/ltr8-io-standards#99: one immutable object a type,
+  built by `builder()` with the parsers' options and a `readRefusal` and a `writeRefusal`, that reads and writes.
+  `readMediaType`, `readAccept`, `readMediaRange`, `readString` and `MediaTypeFormat.readValue(text, value)`, each whole
+  or over a range, with `tryRead` beside each and `isValid`; `write(sink, value)` of a `MediaType`, an `Accept`, a
+  `MediaRange`, a `String` and the parts a `MediaTypeValue` is handed; and `violation`. `STANDARD` has no option set.
+  A refusal function answers the exception to throw. The parsers are unchanged.
 
 ## 1.0.0 - 2026-12-17
 

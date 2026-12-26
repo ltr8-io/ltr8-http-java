@@ -156,6 +156,12 @@ public final class MediaRange {
         return write(new StringBuilder()).toString();
     }
 
+    /** The length of {@link #write}'s text, in code points, which are its UTF-16 units: a range holds only ASCII. */
+    long writtenLength() {
+        long length = type.length() + 1L + subtype.length() + MediaTypeFormat.parametersLength(parameters);
+        return weight == QualityValue.ONE ? length : length + 3 + QualityValue.writtenLength(weight);
+    }
+
     StringBuilder write(StringBuilder text) {
         MediaType.appendParameters(text.append(type).append('/').append(subtype), parameters);
         return weight == QualityValue.ONE ? text : QualityValue.write(text.append(";q="), weight);
@@ -163,9 +169,10 @@ public final class MediaRange {
 
     /**
      * Reads the media range and weight over {@code [from, to)}, an element of an {@code Accept} list, adding it to
-     * {@code into}, and answers {@link MediaType#PASSED} or the refusal, whose {@link #reason} and {@link #index} are
-     * within. The range is judged as {@link MediaTypeParser} judges a media type, in the same order and by the same
-     * code, with {@code *} admitted where the range's grammar admits it, and its weight last.
+     * {@code into} where that is not null, and building nothing where it is, and answers {@link MediaType#PASSED} or
+     * the refusal, whose {@link #reason} and {@link #index} are within. The range is judged as a media type is, in
+     * the same order and by the same code, with {@code *} admitted where the range's grammar admits it, and its weight
+     * last.
      */
     static long read(CharSequence text, int from, int to, List<MediaRange> into) {
         int slash = MediaType.slash(text, from, to);
@@ -197,7 +204,7 @@ public final class MediaRange {
         Map<String, String> parameters = null;
         int weight = QualityValue.ONE;
         if (MediaType.hasParameters(text, subtypeEnd, to)) {
-            parameters = new TreeMap<>();
+            parameters = into == null ? null : new TreeMap<>();
             int[] weightAt = {-1, -1};
             long read = MediaType.parameters(text, to, subtypeEnd, parameters, weightAt);
             if (read != MediaType.PASSED) {
@@ -215,6 +222,9 @@ public final class MediaRange {
             if (read != MediaType.PASSED) {
                 return refused(reason(MediaType.reason(read)), MediaType.index(read));
             }
+        }
+        if (into == null) {
+            return MediaType.PASSED;
         }
         into.add(new MediaRange(anyType ? ANY : MediaType.fold(text, from, slash),
                 anySubtype ? ANY : MediaType.fold(text, slash + 1, subtypeEnd), parameters, weight));

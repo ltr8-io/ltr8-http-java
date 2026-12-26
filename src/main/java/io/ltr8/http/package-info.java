@@ -11,6 +11,8 @@
  *   <li>{@link io.ltr8.http.Accept} -- the value of RFC 9110's {@code Accept} field, a list of
  *       {@link io.ltr8.http.MediaRange}s each with its weight, and the weight it gives a media type; read by
  *       {@link io.ltr8.http.AcceptParser}.</li>
+ *   <li>{@link io.ltr8.http.MediaTypeFormat} and {@link io.ltr8.http.AcceptFormat} -- each reads and writes its
+ *       values under one set of options, with the caller's refusals, beside the parsers.</li>
  * </ul>
  */
 package io.ltr8.http;

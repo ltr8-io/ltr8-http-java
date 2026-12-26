@@ -1,0 +1,665 @@
+package io.ltr8.http;
+
+import io.ltr8.http.MediaTypeConstraintException.Constraint;
+import io.ltr8.http.MediaTypeSyntaxException.Reason;
+import io.ltr8.unicode.units.CodePoints;
+import io.ltr8.unicode.units.Quote;
+import java.util.Arrays;
+import java.util.Collection;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Reads a media type (RFC 6838, with the parameters of RFC 9110 and the suffix of RFC 6839) and writes it, under one
+ * set of options: from {@link #builder()}. Immutable, and as safe to share between threads as the refusals it is built
+ * with; safe where it is given none.
+ *
+ * <p>A read takes a whole text or a range {@code [from, to)} of one. The length of the text, in code points, is judged
+ * first, by {@code minLength} and {@code maxLength}, which is 1,024 unless it is set; then the grammar, as
+ * {@link MediaTypeSyntaxException.Reason} orders its reasons; then the options on the value, in the order
+ * {@link Constraint} declares them: no parameters where {@code allowParameters} is false, a type of {@code types} and a
+ * subtype of {@code suffixes} where each is set. A name is compared without ASCII case. Each read is named for what it
+ * answers: {@link #readMediaType}, {@link #readString}, the text as given, and
+ * {@link #readValue(CharSequence, MediaTypeValue)}, what the caller's value function makes of where the components
+ * stand, given at the read. A refused read throws what the format's {@link ReadRefusal} answers. {@code tryRead} and
+ * its siblings answer empty in place of refusing, and {@link #isValid} a boolean; neither calls the refusal, and neither
+ * makes an exception.
+ *
+ * <p>A write appends to a {@link StringBuilder} the text that a read of this format gives back as the same value: of a
+ * {@link MediaType}, its canonical text, {@link MediaType#toString()}, and of a text, the text as given. It refuses
+ * where that read would refuse the text, through the format's {@link WriteRefusal}, and the sink is then as it was.
+ *
+ * <p>Text must not change during a call, and nothing retains it after the call returns.
+ */
+public final class MediaTypeFormat {
+
+    static final int DEFAULT_MAX_LENGTH = 1_024;
+    static final int GREATEST_MAX_LENGTH = 8 * DEFAULT_MAX_LENGTH;
+
+    /** The format of the standard's reading: no option set, and the library's refusals. */
+    public static final MediaTypeFormat STANDARD = builder().build();
+
+    private static final MediaTypeValue<MediaType> MEDIA_TYPE = MediaType::of;
+    private static final MediaTypeValue<Boolean> ADMITTED = (text, from, to, slash, subtypeEnd) -> Boolean.TRUE;
+    /** What a quiet read answers for a refusal: no value function answers it. */
+    private static final Object REFUSED = new Object();
+    private static final int READ = 0;
+    private static final int QUIET = 1;
+    private static final int WRITE = 2;
+
+    private final int minLength;
+    private final int maxLength;
+    private final boolean allowParameters;
+    private final List<String> types;
+    private final List<String> suffixes;
+    private final String[] foldedTypes;
+    private final String[] foldedSuffixes;
+    private final ReadRefusal readRefusal;
+    private final WriteRefusal writeRefusal;
+
+    private MediaTypeFormat(Builder builder) {
+        this.minLength = builder.minLength;
+        this.maxLength = builder.maxLength;
+        this.allowParameters = builder.allowParameters;
+        this.types = builder.types == null ? List.of() : builder.types;
+        this.suffixes = builder.suffixes == null ? List.of() : builder.suffixes;
+        this.foldedTypes = types.stream().map(name -> name.toLowerCase(Locale.ROOT)).toArray(String[]::new);
+        this.foldedSuffixes = suffixes.stream().map(name -> name.toLowerCase(Locale.ROOT)).toArray(String[]::new);
+        this.readRefusal = builder.readRefusal;
+        this.writeRefusal = builder.writeRefusal;
+    }
+
+    /** A builder of the standard's reading: no option set, and the library's refusals. */
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    /** As {@link #readMediaType(CharSequence, int, int)}, of the whole of {@code text}. */
+    public MediaType readMediaType(CharSequence text) {
+        return readMediaType(text, 0, length(text));
+    }
+
+    /**
+     * The media type {@code [from, to)} of {@code text} spells, if the options admit it.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, by default a
+     *         {@link MediaTypeSyntaxException} or a {@link MediaTypeConstraintException}, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public MediaType readMediaType(CharSequence text, int from, int to) {
+        return (MediaType) judged(checked(text, from, to), from, to, MEDIA_TYPE, READ);
+    }
+
+    /** As {@link #readValue(CharSequence, int, int, MediaTypeValue)}, of the whole of {@code text}. */
+    public <T> T readValue(CharSequence text, MediaTypeValue<T> value) {
+        return readValue(text, 0, length(text), value);
+    }
+
+    /**
+     * What {@code value} makes of the media type {@code [from, to)} of {@code text} spells, if the options admit it.
+     * The text and the options are judged before {@code value} is called, once, so a refused media type is never made;
+     * what it returns or throws is the read's, null included. {@link HeldMediaTypes} is one such function.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} or {@code value} is null
+     */
+    @SuppressWarnings("unchecked")
+    public <T> T readValue(CharSequence text, int from, int to, MediaTypeValue<T> value) {
+        return (T) judged(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), READ);
+    }
+
+    /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
+    public String readString(CharSequence text) {
+        return readString(text, 0, length(text));
+    }
+
+    /**
+     * The text {@code [from, to)} of {@code text}, as given, if {@link #readMediaType(CharSequence, int, int)} would
+     * read it: judged by every option, and refused as that read refuses it. It is not the canonical text.
+     *
+     * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public String readString(CharSequence text, int from, int to) {
+        judged(checked(text, from, to), from, to, ADMITTED, READ);
+        return string(text, from, to);
+    }
+
+    /** As {@link #tryReadMediaType(CharSequence, int, int)}, of the whole of {@code text}. */
+    public Optional<MediaType> tryReadMediaType(CharSequence text) {
+        return tryReadMediaType(text, 0, length(text));
+    }
+
+    /**
+     * The media type {@link #readMediaType(CharSequence, int, int)} would answer, or empty where it would refuse the
+     * text. The refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<MediaType> tryReadMediaType(CharSequence text, int from, int to) {
+        return optional(judged(checked(text, from, to), from, to, MEDIA_TYPE, QUIET));
+    }
+
+    /** As {@link #tryReadValue(CharSequence, int, int, MediaTypeValue)}, of the whole of {@code text}. */
+    public <T> Optional<T> tryReadValue(CharSequence text, MediaTypeValue<T> value) {
+        return tryReadValue(text, 0, length(text), value);
+    }
+
+    /**
+     * What {@link #readValue(CharSequence, int, int, MediaTypeValue)} would answer, or empty where it would refuse the
+     * text; a value function's null is empty too. The refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} or {@code value} is null
+     */
+    public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, MediaTypeValue<T> value) {
+        return optional(judged(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), QUIET));
+    }
+
+    /** As {@link #tryReadString(CharSequence, int, int)}, of the whole of {@code text}. */
+    public Optional<String> tryReadString(CharSequence text) {
+        return tryReadString(text, 0, length(text));
+    }
+
+    /**
+     * What {@link #readString(CharSequence, int, int)} would answer, or empty where it would refuse the text. The
+     * refusal is not called.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public Optional<String> tryReadString(CharSequence text, int from, int to) {
+        return judged(checked(text, from, to), from, to, ADMITTED, QUIET) == REFUSED ? Optional.empty()
+                : Optional.of(string(text, from, to));
+    }
+
+    /** As {@link #isValid(CharSequence, int, int)}, of the whole of {@code text}. */
+    public boolean isValid(CharSequence text) {
+        return isValid(text, 0, length(text));
+    }
+
+    /**
+     * Whether a read of {@code [from, to)} of {@code text} would answer a media type: no refusal is called, no value
+     * function, and no exception is made.
+     *
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if {@code text} is null
+     */
+    public boolean isValid(CharSequence text, int from, int to) {
+        return judged(checked(text, from, to), from, to, ADMITTED, QUIET) != REFUSED;
+    }
+
+    /**
+     * Appends {@code mediaType}'s canonical text to {@code sink}, {@link MediaType#toString()}, which
+     * {@link #readMediaType} reads back to an equal media type: the names in lowercase, {@code charset}'s value folded,
+     * the parameters sorted by name, each value a token where it is one and quoted otherwise, joined by {@code ;} with
+     * no whitespace. The text is judged as a read of it would be, its length first and then the options, without being
+     * made.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
+     *         {@link MediaTypeConstraintException}, where the length of the text or an option refuses it
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, MediaType mediaType) {
+        Objects.requireNonNull(sink, "sink");
+        Constraint broken = violated(Objects.requireNonNull(mediaType, "mediaType"));
+        if (broken != null) {
+            throw broken == Constraint.MIN_LENGTH || broken == Constraint.MAX_LENGTH
+                    ? writeRefusal.length(broken, broken == Constraint.MIN_LENGTH ? minLength : maxLength)
+                    : writeRefusal.constraint(broken);
+        }
+        MediaType.appendParameters(sink.append(mediaType.type()).append('/').append(mediaType.subtype()),
+                mediaType.parameters());
+    }
+
+    /**
+     * Appends the media type {@code [from, to)} of {@code text} spells, as given, where its type is
+     * {@code [from, slash)} and its subtype {@code [slash + 1, subtypeEnd)}: the parts a {@link MediaTypeValue} is
+     * handed, which {@link #readValue(CharSequence, MediaTypeValue)} reads back to the same text. It is judged as a read
+     * of the range would be.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
+     *         with the reason and the index, or the constraint, the read gives
+     * @throws IllegalArgumentException if {@code slash} or {@code subtypeEnd} is not where a read finds it, which no
+     *         read hands a value function
+     * @throws IndexOutOfBoundsException if the range is not within {@code text}
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, CharSequence text, int from, int to, int slash, int subtypeEnd) {
+        Objects.requireNonNull(sink, "sink");
+        checked(text, from, to);
+        if (slash != MediaType.slash(text, from, to)
+                || slash < to && subtypeEnd != MediaType.subtypeEnd(text, slash + 1, to)) {
+            throw new IllegalArgumentException("the text over [" + from + ", " + to + ") has no type over [" + from
+                    + ", " + slash + ") and subtype over [" + (slash + 1) + ", " + subtypeEnd + ")");
+        }
+        judged(text, from, to, ADMITTED, WRITE);
+        sink.append(text, from, to);
+    }
+
+    /**
+     * Appends {@code text} to {@code sink} as given, where {@link #readString} reads it.
+     *
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
+     *         with the reason and the index, or the constraint, the read gives
+     * @throws NullPointerException if an argument is null
+     */
+    public void write(StringBuilder sink, String text) {
+        Objects.requireNonNull(sink, "sink");
+        judged(Objects.requireNonNull(text, "text"), 0, text.length(), ADMITTED, WRITE);
+        sink.append(text);
+    }
+
+    /**
+     * What {@link #write(StringBuilder, MediaType)} would refuse {@code mediaType} for, or empty where it would write
+     * it: the length of its canonical text, counted and not made, and then the options, in {@link Constraint}'s order.
+     *
+     * @throws NullPointerException if {@code mediaType} is null
+     */
+    public Optional<Constraint> violation(MediaType mediaType) {
+        return Optional.ofNullable(violated(Objects.requireNonNull(mediaType, "mediaType")));
+    }
+
+    /** The least length of a text, in code points. */
+    public int minLength() {
+        return minLength;
+    }
+
+    /** The greatest length of a text, in code points. */
+    public int maxLength() {
+        return maxLength;
+    }
+
+    public boolean allowParameters() {
+        return allowParameters;
+    }
+
+    /** The top-level types admitted, as given; empty where every type is, no format holding an empty list. */
+    public List<String> types() {
+        return types;
+    }
+
+    /** The structured syntax suffixes admitted, as given; empty where every subtype is, as {@link #types()}. */
+    public List<String> suffixes() {
+        return suffixes;
+    }
+
+    private Constraint violated(MediaType mediaType) {
+        long length = writtenLength(mediaType);
+        if (length < minLength) {
+            return Constraint.MIN_LENGTH;
+        }
+        if (length > maxLength) {
+            return Constraint.MAX_LENGTH;
+        }
+        String type = mediaType.type();
+        String subtype = mediaType.subtype();
+        return judge(!mediaType.parameters().isEmpty(), type, 0, type.length(), subtype, 0, subtype.length());
+    }
+
+    /**
+     * The length of the canonical text, in code points, which are its UTF-16 units: every character a media type holds
+     * is ASCII.
+     */
+    static long writtenLength(MediaType mediaType) {
+        long length = mediaType.type().length() + 1L + mediaType.subtype().length();
+        return length + parametersLength(mediaType.parameters());
+    }
+
+    /** The length of {@code parameters} as {@link MediaType#appendParameters} writes them. */
+    static long parametersLength(Map<String, String> parameters) {
+        if (parameters.isEmpty()) {
+            return 0;
+        }
+        long length = 0;
+        for (Map.Entry<String, String> parameter : parameters.entrySet()) {
+            length += 2L + parameter.getKey().length() + FieldGrammar.tokenOrQuotedLength(parameter.getValue());
+        }
+        return length;
+    }
+
+    /**
+     * The one scan and the one judgement behind every read and the write of a text: a read throws what the read
+     * refusal answers, a write what the write refusal answers, and a quiet read answers {@link #REFUSED}, so that it
+     * makes no exception.
+     */
+    private Object judged(CharSequence text, int from, int to, MediaTypeValue<?> value, int mode) {
+        if (CodePoints.isShorterThan(text, from, to, minLength)) {
+            return length(text, from, to, Constraint.MIN_LENGTH, minLength, mode);
+        }
+        if (CodePoints.isLongerThan(text, from, to, maxLength)) {
+            return length(text, from, to, Constraint.MAX_LENGTH, maxLength, mode);
+        }
+        int slash = MediaType.slash(text, from, to);
+        if (slash == to) {
+            return syntax(text, from, to, Reason.NO_SLASH, -1, mode);
+        }
+        int subtypeEnd = MediaType.subtypeEnd(text, slash + 1, to);
+        if (MediaTypeParser.isStar(text, from, slash) || MediaTypeParser.isStar(text, slash + 1, subtypeEnd)) {
+            return syntax(text, from, to, Reason.MEDIA_RANGE, MediaTypeParser.isStar(text, from, slash) ? from
+                    : slash + 1, mode);
+        }
+        if (!MediaType.isNameLength(text, from, slash)) {
+            return syntax(text, from, to, Reason.TYPE_LENGTH, from, mode);
+        }
+        int refused = MediaType.nameCharacterRefused(text, from, slash);
+        if (refused >= 0) {
+            return syntax(text, from, to, Reason.TYPE_CHARACTER, refused, mode);
+        }
+        if (!MediaType.isNameLength(text, slash + 1, subtypeEnd)) {
+            return syntax(text, from, to, Reason.SUBTYPE_LENGTH, slash + 1, mode);
+        }
+        refused = MediaType.nameCharacterRefused(text, slash + 1, subtypeEnd);
+        if (refused >= 0) {
+            return syntax(text, from, to, Reason.SUBTYPE_CHARACTER, refused, mode);
+        }
+        long parameters = MediaType.parameters(text, to, subtypeEnd, null);
+        if (parameters != MediaType.PASSED) {
+            return syntax(text, from, to, MediaType.reason(parameters), MediaType.index(parameters), mode);
+        }
+        Constraint broken = judge(!allowParameters && MediaType.hasParameters(text, subtypeEnd, to), text, from,
+                slash, text, slash + 1, subtypeEnd);
+        if (broken == null) {
+            return value.of(text, from, to, slash, subtypeEnd);
+        }
+        if (mode == QUIET) {
+            return REFUSED;
+        }
+        throw mode == READ ? readRefusal.constraint(text, from, to, broken, slash, subtypeEnd)
+                : writeRefusal.constraint(broken);
+    }
+
+    private Object length(CharSequence text, int from, int to, Constraint constraint, int bound, int mode) {
+        if (mode == QUIET) {
+            return REFUSED;
+        }
+        throw mode == READ ? readRefusal.length(text, from, to, constraint, bound)
+                : writeRefusal.length(constraint, bound);
+    }
+
+    private Object syntax(CharSequence text, int from, int to, Reason reason, int index, int mode) {
+        if (mode == QUIET) {
+            return REFUSED;
+        }
+        throw mode == READ ? readRefusal.syntax(text, from, to, reason, index)
+                : writeRefusal.syntax(text, from, to, reason, index);
+    }
+
+    /**
+     * Judged on the components in place, so that a media type the options refuse is never built to be judged.
+     * {@code parameters} is whether it has any, which need not be found where {@code allowParameters} is true.
+     */
+    private Constraint judge(boolean parameters, CharSequence type, int typeFrom, int typeTo, CharSequence subtype,
+            int subtypeFrom, int subtypeTo) {
+        if (!allowParameters && parameters) {
+            return Constraint.ALLOW_PARAMETERS;
+        }
+        if (foldedTypes.length > 0 && !isOneOf(type, typeFrom, typeTo, foldedTypes)) {
+            return Constraint.TYPES;
+        }
+        if (foldedSuffixes.length == 0) {
+            return null;
+        }
+        for (String suffix : foldedSuffixes) {
+            int plus = subtypeTo - suffix.length() - 1;
+            if (MediaTypeParser.isFolded(subtype, subtypeFrom, subtypeTo, suffix)
+                    || plus >= subtypeFrom && MediaType.charAt(subtype, plus) == '+'
+                    && MediaTypeParser.isFolded(subtype, plus + 1, subtypeTo, suffix)) {
+                return null;
+            }
+        }
+        return Constraint.SUFFIXES;
+    }
+
+    private static boolean isOneOf(CharSequence text, int from, int to, String[] folded) {
+        for (String name : folded) {
+            if (MediaTypeParser.isFolded(text, from, to, name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int length(CharSequence text) {
+        return Objects.requireNonNull(text, "text").length();
+    }
+
+    static CharSequence checked(CharSequence text, int from, int to) {
+        Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
+        return text;
+    }
+
+    /** The range as a {@code String}: a whole {@code String} is itself, and nothing is copied twice. */
+    static String string(CharSequence text, int from, int to) {
+        if (text instanceof String string) {
+            return string.substring(from, to);
+        }
+        return new StringBuilder(to - from).append(text, from, to).toString();
+    }
+
+    /** What a quiet read answered, empty where it is refused or the caller's function answered null. */
+    @SuppressWarnings("unchecked")
+    private static <T> Optional<T> optional(Object answer) {
+        return answer == REFUSED ? Optional.empty() : Optional.ofNullable((T) answer);
+    }
+
+    /**
+     * What a read of a {@link MediaTypeFormat} throws in place of a media type it refuses: the format is built with
+     * one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given
+     * what the read was, the sequence and the range, and why it refused, and answers the exception to throw, which must
+     * not be null. It is called only where a read refuses, and never by a {@code tryRead} or {@link #isValid}. The
+     * sequence must not be retained past the call. No method has a default, so that a refusal answers each kind
+     * itself: every format has a bound on a text's length, so one that answered only {@link #syntax} would be reached
+     * for a long text.
+     */
+    public interface ReadRefusal {
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, which is not a media type.
+         * {@link MediaTypeSyntaxException#detail(CharSequence, int, int, Reason, int)} words it.
+         *
+         * @param reason what was wrong, as {@link MediaTypeSyntaxException#reason()} says it
+         * @param index the index into {@code text}, not into the range, that {@code reason} names, or -1 where it
+         *        names none
+         */
+        RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, whose length breaks {@code constraint},
+         * {@link Constraint#MIN_LENGTH} or {@link Constraint#MAX_LENGTH}. It is judged before anything else of the
+         * text, which may be no media type.
+         *
+         * @param bound the format's {@code minLength} or {@code maxLength}, the one {@code constraint} names
+         */
+        RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound);
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, a media type whose components lie as
+         * {@link MediaTypeValue#of} receives them, which breaks {@code constraint}, the first option in judging order
+         * it breaks, and none on its length.
+         */
+        RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
+                int subtypeEnd);
+
+        /**
+         * The refusal a format reads with where it is given none: a {@link MediaTypeSyntaxException} or a
+         * {@link MediaTypeConstraintException}, with what its method is given and nothing of the text.
+         */
+        static ReadRefusal throwing() {
+            return ThrowingRefusals.MEDIA_TYPE_READ;
+        }
+    }
+
+    /**
+     * What a write of a {@link MediaTypeFormat} throws in place of a value it refuses: the format is built with one,
+     * and throws what it answers. A write refuses where the format's read would refuse the text it would write. Each
+     * method answers the exception to throw, which must not be null; it is called only where a write refuses, and the
+     * sink is then as it was. No method has a default.
+     */
+    public interface WriteRefusal {
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, a text written as given, which the format's read
+         * refuses for {@code reason} at {@code index}, an index into {@code text}, or -1.
+         */
+        RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
+
+        /**
+         * The exception for a value, or a text, whose text's length breaks {@code constraint},
+         * {@link Constraint#MIN_LENGTH} or {@link Constraint#MAX_LENGTH}, of {@code bound} code points.
+         */
+        RuntimeException length(Constraint constraint, int bound);
+
+        /** The exception for a value, or a text, that breaks {@code constraint}, an option on the value. */
+        RuntimeException constraint(Constraint constraint);
+
+        /**
+         * The refusal a format writes with where it is given none: a {@link MediaTypeSyntaxException} or a
+         * {@link MediaTypeConstraintException}, holding nothing of the value.
+         */
+        static WriteRefusal throwing() {
+            return ThrowingRefusals.MEDIA_TYPE_WRITE;
+        }
+    }
+
+    /**
+     * The options of a {@link MediaTypeFormat} and its refusals, each at its default until given; one given twice is
+     * the second. A list is the set it holds, so an empty one admits no media type and is refused, where an unset one
+     * admits every media type.
+     */
+    public static final class Builder {
+
+        private int minLength;
+        private int maxLength = DEFAULT_MAX_LENGTH;
+        private boolean allowParameters = true;
+        /** Each null where unset. */
+        private List<String> types;
+        private List<String> suffixes;
+        private ReadRefusal readRefusal = ReadRefusal.throwing();
+        private WriteRefusal writeRefusal = WriteRefusal.throwing();
+
+        private Builder() {
+        }
+
+        /**
+         * The greatest length of a text, in code points, its parameters and whitespace included: 1,024 unless it is
+         * given, and 1 to 8,192.
+         */
+        public Builder maxLength(int maxLength) {
+            this.maxLength = maxLength;
+            return this;
+        }
+
+        /** The least length of a text, in code points: 0 unless it is given, which is none. */
+        public Builder minLength(int minLength) {
+            this.minLength = minLength;
+            return this;
+        }
+
+        /** Whether a media type may carry parameters; true, the default, admits them. */
+        public Builder allowParameters(boolean allow) {
+            allowParameters = allow;
+            return this;
+        }
+
+        /**
+         * The top-level types admitted, each an RFC 6838 {@code restricted-name}, compared without case; unset, every
+         * type is.
+         */
+        public Builder types(Collection<String> types) {
+            this.types = List.copyOf(types);
+            return this;
+        }
+
+        /** The top-level types admitted, as {@link #types(Collection)} takes them. */
+        public Builder types(String... types) {
+            return types(Arrays.asList(types));
+        }
+
+        /**
+         * The RFC 6839 structured syntax suffixes admitted, each an RFC 6838 {@code restricted-name} without a
+         * {@code +}, compared without case; unset, every subtype is. A suffix admits a subtype that ends {@code +} and
+         * the suffix, and the subtype that is the suffix itself: {@code json} admits {@code application/ld+json} and
+         * {@code application/json}.
+         */
+        public Builder suffixes(Collection<String> suffixes) {
+            this.suffixes = List.copyOf(suffixes);
+            return this;
+        }
+
+        /** The suffixes admitted, as {@link #suffixes(Collection)} takes them. */
+        public Builder suffixes(String... suffixes) {
+            return suffixes(Arrays.asList(suffixes));
+        }
+
+        /** What a read throws in place of a media type it refuses: {@link ReadRefusal#throwing()} until given. */
+        public Builder readRefusal(ReadRefusal refusal) {
+            readRefusal = Objects.requireNonNull(refusal, "refusal");
+            return this;
+        }
+
+        /** What a write throws in place of a value it refuses: {@link WriteRefusal#throwing()} until given. */
+        public Builder writeRefusal(WriteRefusal refusal) {
+            writeRefusal = Objects.requireNonNull(refusal, "refusal");
+            return this;
+        }
+
+        /**
+         * The format of these options and refusals.
+         *
+         * @throws IllegalArgumentException naming the option, where {@code minLength} is negative, {@code maxLength} is
+         *         less than 1 or greater than 8,192, or {@code minLength} is greater than {@code maxLength}, given or
+         *         by default; or where {@code types} or {@code suffixes} is empty, {@code suffixes} holds a {@code +},
+         *         or {@code types} or {@code suffixes} a name that is not an RFC 6838 {@code restricted-name}
+         */
+        public MediaTypeFormat build() {
+            checkLengths(minLength, maxLength, GREATEST_MAX_LENGTH);
+            refuseEmpty("types", types);
+            refuseEmpty("suffixes", suffixes);
+            for (String type : types == null ? List.<String>of() : types) {
+                if (!MediaType.isRestrictedName(type)) {
+                    throw new IllegalArgumentException("types holds " + Quote.of(type)
+                            + ", which is not an RFC 6838 name");
+                }
+            }
+            for (String suffix : suffixes == null ? List.<String>of() : suffixes) {
+                if (suffix.indexOf('+') >= 0) {
+                    throw new IllegalArgumentException("suffixes holds " + Quote.of(suffix) + ", and a suffix is the "
+                            + "text after a subtype's last '+'");
+                }
+                if (!MediaType.isRestrictedName(suffix)) {
+                    throw new IllegalArgumentException("suffixes holds " + Quote.of(suffix) + ", which is not an "
+                            + "RFC 6838 name");
+                }
+            }
+            return new MediaTypeFormat(this);
+        }
+
+        private static void refuseEmpty(String option, List<String> names) {
+            if (names != null && names.isEmpty()) {
+                throw new IllegalArgumentException(option + " is empty, so the format would admit nothing");
+            }
+        }
+    }
+
+    /** The checks every format's builder makes of {@code minLength} and {@code maxLength}. */
+    static void checkLengths(int minLength, int maxLength, int greatest) {
+        if (minLength < 0) {
+            throw new IllegalArgumentException("minLength is negative: " + minLength);
+        }
+        if (maxLength < 1 || maxLength > greatest) {
+            throw new IllegalArgumentException("maxLength is " + maxLength + ", and is from 1 to " + greatest);
+        }
+        if (minLength > maxLength) {
+            throw new IllegalArgumentException("minLength, " + minLength + ", is greater than maxLength, "
+                    + maxLength);
+        }
+    }
+}

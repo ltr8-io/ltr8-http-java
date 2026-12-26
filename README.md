@@ -256,6 +256,70 @@ if (!valid.parse(buffer, from, to)) {
 }
 ```
 
+## The formats
+
+`MediaTypeFormat` and `AcceptFormat` each read and write their values under one set of options, built once by
+`builder()...build()`: an experiment of the design issue ltr8-io/ltr8-io-standards#99, beside the parsers. The builder
+states what is valid, with the parsers' options under their names, and the two refusals, `readRefusal` and
+`writeRefusal`. `STANDARD` is the format of no option set. A format is immutable, and as safe to share between threads
+as its refusals are.
+
+```java
+MediaTypeFormat json = MediaTypeFormat.builder().allowParameters(false).types("application").suffixes("json")
+        .build();
+MediaType read = json.readMediaType("Application/LD+JSON");             // MediaTypeConstraintException if refused
+json.readString("Application/LD+JSON");                                 // "Application/LD+JSON", judged and as given
+json.readValue(text, HeldMediaTypes.COMMON);                            // the caller's value function, at the read
+json.tryReadMediaType(text);                                            // Optional.empty() where a read refuses
+json.isValid(buffer, from, to);                                         // no exception made, no refusal called
+StringBuilder sink = new StringBuilder();
+json.write(sink, read);                                                 // "application/ld+json"
+json.violation(MediaTypeFormat.STANDARD.readMediaType("text/html"));    // Optional[TYPES]
+
+Accept accept = AcceptFormat.STANDARD.readAccept("text/html,*/*;Q=0.8");
+AcceptFormat.STANDARD.write(sink.append(' '), accept);                  // "text/html, */*;q=0.8"
+AcceptFormat.STANDARD.readMediaRange("text/*;q=0.5");                   // one element alone
+```
+
+**A read** takes a whole text or a range `[from, to)` of one, and is named for what it answers: `readMediaType`,
+`readAccept` and `readMediaRange`; `readString`, the text as given, judged by every option; and, on `MediaTypeFormat`,
+`readValue(text, value)`, what the caller's `MediaTypeValue` makes of where the components stand. The value function is
+given at the read and not on the builder: it is called once, after the text and the options are judged, and never for
+a refused text. `tryRead` and each name answer empty in place of refusing; `isValid`, and `AcceptFormat`'s
+`isValidMediaRange`, answer whether a read would succeed. Neither calls a refusal, and neither makes an exception, a
+value or a range. No read takes octets: the library reads characters (the hub's `docs/differences.md`).
+
+**A refusal** answers the exception to throw, and never a value. `ReadRefusal` is handed what `MediaTypeRefusal` is
+handed, the sequence, the range and why, and `throwing()` answers the library's own exceptions. A write's refusal,
+`WriteRefusal`, is handed the text, the range, the reason and the index where a text written as given is refused, and
+otherwise the constraint and, of a length, its bound: a write of a value has no text to index. Neither interface has a
+default or a factory of lambdas, so that each kind of refusal is answered by the caller. Each format has its own pair,
+nested in it, since a media type's and `Accept`'s reasons and constraints are of different types.
+
+**A write** appends to a `StringBuilder` the text that the same format's read gives back as the same value, and
+refuses where that read would refuse the text, appending nothing. Nothing is rounded or changed beyond the canonical
+spelling. Its length is counted, not made, and judged as a read's: a value read under `maxLength(8_192)` and written
+under the default bound is refused for its length if its text has more than 1,024 code points.
+
+| Write | Text | Refused for | The same value means |
+|---|---|---|---|
+| `MediaTypeFormat.write(sink, MediaType)` | the canonical text, `toString()` | its length, then `allowParameters`, `types` and `suffixes` | `MediaType.equals` |
+| `MediaTypeFormat.write(sink, text, from, to, slash, subtypeEnd)` | the range as given | what a read of the range refuses; parts a read would not hand are an `IllegalArgumentException` | the same text, so the same parts |
+| `MediaTypeFormat.write(sink, String)` | the text as given | what `readString` refuses | the same text |
+| `AcceptFormat.write(sink, Accept)` | the canonical text, `toString()` | its length | `Accept.equals` |
+| `AcceptFormat.write(sink, MediaRange)` | the canonical text, `toString()` | its length | `MediaRange.equals` |
+| `AcceptFormat.write(sink, String)` | the text as given | what `readString` refuses | the same text |
+
+The canonical text of a media type chooses each spelling the value does not hold, and no option changes it: the type,
+subtype and parameter names in lowercase; `charset`'s value in lowercase; the parameters in the order of their names;
+each value a token where it is one and otherwise a quoted string, with a backslash before each `"` and `\` and before
+nothing else; `;` with no whitespace either side; and no empty parameter. `Accept` joins its ranges with `", "`, as
+RFC 9110 section 5.3 advises, and a range writes its weight last, as `;q=` and the fewest digits, and not at all where
+it is 1. The text of a caller's own spelling is kept by the write of a `String` or of the parts.
+
+`violation(value)` is what a write of the value would be refused for, its length included, or empty where it would be
+written; the parser's `violation` names no length. A format's option accessors answer what it was built with.
+
 ## The field grammar
 
 `FieldGrammar` asks of a text what RFC 9110 section 5 says of a field. Each question takes a whole
@@ -583,6 +647,25 @@ ranged, and over a `StringBuilder`; each other row whole:
 | `parseFieldValue` of `max-age=0, no-cache` | `String` (64), none where the text is a whole `String` | 0 | 2,920, a CR and an LF within | |
 | `tryParseFieldValue` | `Optional<String>` | 16 | | 0 |
 | `tokenOrQuotedString` of a token | `String`, the one given where it is a `String` | 0 | | |
+
+The formats, `FormatParseAllocationTest`. A format's read allocates what the parser's read of the same text does, and
+a refusal thrown by the default refusal what the parser's does. A write is into a `StringBuilder` with room:
+
+| Entry point | Allocates |
+|---|---|
+| `MediaTypeFormat.STANDARD.readMediaType` of `text/html;charset=utf-8` | the `MediaType` (288), nothing beyond |
+| `readValue` with a function returning a held value; `readString` of a whole `String`; `isValid`, refused or not; `tryRead` refused | 0 |
+| `tryReadValue` with a function returning a held value | 16: the `Optional` |
+| `write` of `application/json`, configured or not; `write` of a `String`; `violation` of `application/json` | 0 |
+| `write` of `text/html;charset=utf-8` | 88: the walks of the map of parameters, to count the text and then to write it |
+| a write refused, thrown, `text/html;charset=utf-8` under no parameters | 2,976 |
+| `AcceptFormat.STANDARD.isValid` of `text/html, application/xml;q=0.9, */*;q=0.8`, and `readString` and `write` of it as a `String` | 48: an array of two `int`s a range with parameters, where its weight stands |
+| `isValid` refused, `text/html, application/xml;q=2`; `isValidMediaRange` of `application/xml;q=0.9` | 24 |
+| `write` of the `Accept` of that text | 64: the walks of its list of ranges |
+| `write` of a range of no parameter | 0 |
+
+These rows were measured on JDK 21.0.12 (Oracle HotSpot, arm64) in the interpreter, in the layout below, and are held
+as ceilings on JDK 21 and 27; the rows above them on JDK 25.0.2.
 
 The text is read by index, judged in place, and copied only into the strings of the value built, so a whole text, a
 range `[from, to)` and a `CharSequence` that is not a `String` cost the same. Text already in lowercase, quoted or

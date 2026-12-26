@@ -51,7 +51,10 @@ class PublicSurfaceTest {
                 "MediaTypeRefusal$ConstraintFunction", "HeldMediaTypes", "FieldGrammar", "FieldSyntaxException",
                 "FieldSyntaxException$Reason", "Accept", "MediaRange", "AcceptParser", "AcceptParser$Builder",
                 "AcceptParserException", "AcceptSyntaxException", "AcceptSyntaxException$Reason",
-                "AcceptConstraintException", "AcceptConstraintException$Constraint"), exported);
+                "AcceptConstraintException", "AcceptConstraintException$Constraint", "MediaTypeFormat",
+                "MediaTypeFormat$Builder", "MediaTypeFormat$ReadRefusal", "MediaTypeFormat$WriteRefusal",
+                "AcceptFormat", "AcceptFormat$Builder", "AcceptFormat$ReadRefusal", "AcceptFormat$WriteRefusal"),
+                exported);
     }
 
     @Test

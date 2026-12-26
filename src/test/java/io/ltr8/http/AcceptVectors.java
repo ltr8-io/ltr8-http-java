@@ -67,6 +67,15 @@ final class AcceptVectors {
     }
 
     /**
+     * How many a case asks of a format of its options, beside its parser: {@code readMediaRange} or {@code readAccept}
+     * of the two whole and three ranged, {@code tryRead} of the same whole and of three ranged, and the check whole
+     * and ranged; and of a field, {@code readString} and the write of the text. The text of {@code accept-text} adds
+     * the write of the value read, and {@code accept-weight} the weight of a format's read.
+     */
+    private static final int FORMAT_RANGE = 11;
+    private static final int FORMAT_FIELD = 13;
+
+    /**
      * How many questions a case of each format asks where it sets no option. {@code list-elements}: a walk of the whole
      * text and of a {@code StringBuilder}, and of a range in three sequences. {@code media-range}: a parser's
      * {@code parseRange} of the two whole and three ranged, {@code tryParseRange} whole and of three ranged, and
@@ -76,14 +85,15 @@ final class AcceptVectors {
      * ranged. {@code accept-weight}: the weight of the field read whole and of three ranged. A case that asks fewer, or
      * more, fails, so that a format read and not asked is seen.
      */
-    static final Map<String, Integer> QUESTIONS = Map.of("list-elements", 5, "media-range", 13, "accept", 10,
-            "accept-text", 5, "accept-weight", 4);
+    static final Map<String, Integer> QUESTIONS = Map.of("list-elements", 5, "media-range", 13 + FORMAT_RANGE,
+            "accept", 10 + FORMAT_FIELD, "accept-text", 6, "accept-weight", 5);
 
     /**
      * How many a case that sets options asks: the parser's questions alone. A case that refuses its options asks one,
      * the building of the parser.
      */
-    static final Map<String, Integer> QUESTIONS_UNDER_OPTIONS = Map.of("media-range", 10, "accept", 7);
+    static final Map<String, Integer> QUESTIONS_UNDER_OPTIONS = Map.of("media-range", 10 + FORMAT_RANGE,
+            "accept", 7 + FORMAT_FIELD);
 
     /** What a case differs in, and how many questions it asked of the library. */
     private static final class Report extends ArrayList<String> {
@@ -198,15 +208,34 @@ final class AcceptVectors {
         if (c.option("max_length") != null) {
             builder.maxLength(HubSuite.integer(c.option("max_length")));
         }
+        AcceptFormat.Builder formatBuilder = AcceptFormat.builder();
+        if (c.option("min_length") != null) {
+            formatBuilder.minLength(HubSuite.integer(c.option("min_length")));
+        }
+        if (c.option("max_length") != null) {
+            formatBuilder.maxLength(HubSuite.integer(c.option("max_length")));
+        }
         boolean optionsRefused = c.refused() != null && c.refused().options();
+        AcceptFormat format;
+        try {
+            format = formatBuilder.build();
+        } catch (IllegalArgumentException e) {
+            format = null;
+        }
         AcceptParser parser;
         try {
             parser = builder.build();
         } catch (IllegalArgumentException e) {
             differences.asked++;
-            if (!optionsRefused) {
-                differences.add("building the parser was refused: " + e.getMessage());
+            if (!optionsRefused || format != null) {
+                differences.add("building the parser was refused: " + e.getMessage() + ", and the format "
+                        + (format == null ? "too" : "was built"));
             }
+            return 1;
+        }
+        if (format == null) {
+            differences.asked++;
+            differences.add("building the format was refused, and the parser was built");
             return 1;
         }
         if (optionsRefused) {
@@ -231,6 +260,7 @@ final class AcceptVectors {
             }
         }
         same(asks.isValidName(), asks.isValid().ask(parser, text), c.accepted() != null, differences);
+        formatted(c, format, field, value, differences);
         if (field && c.options() == null && c.accepted() != null) {
             // The README's lenient reading gives what a strict read gives of a field it accepts: a check of the
             // README's example, and no question of the format, so it is not counted.
@@ -252,6 +282,67 @@ final class AcceptVectors {
         }
         return QUESTIONS_UNDER_OPTIONS.get(c.format());
     }
+
+    /** The case through a format of its options, as {@link #FORMAT_RANGE} and {@link #FORMAT_FIELD} count it. */
+    private static void formatted(Case c, AcceptFormat format, boolean field, Function<Object, Object> value,
+                                  Report differences) {
+        String text = c.input();
+        String read = field ? "format.readAccept" : "format.readMediaRange";
+        raising(read, text, () -> field ? format.readAccept(text) : format.readMediaRange(text), 0, c, value,
+                differences);
+        raising(read + "(StringBuilder)", text, () -> field ? format.readAccept(new StringBuilder(text))
+                : format.readMediaRange(new StringBuilder(text)), 0, c, value, differences);
+        for (Buffer b : Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER)) {
+            raising(read + b.range(), text, () -> field ? format.readAccept(b.text(), b.from(), b.to())
+                    : format.readMediaRange(b.text(), b.from(), b.to()), b.from(), c, value, differences);
+        }
+        quiet("format.tryRead", field ? format.tryReadAccept(text) : format.tryReadMediaRange(text), c, value,
+                differences);
+        for (Buffer b : Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER)) {
+            quiet("format.tryRead" + b.range(), field ? format.tryReadAccept(b.text(), b.from(), b.to())
+                    : format.tryReadMediaRange(b.text(), b.from(), b.to()), c, value, differences);
+        }
+        boolean accepts = c.accepted() != null;
+        same("format.isValid", field ? format.isValid(text) : format.isValidMediaRange(text), accepts, differences);
+        Buffer ranged = Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER).get(1);
+        same("format.isValid" + ranged.range(), field ? format.isValid(ranged.text(), ranged.from(), ranged.to())
+                : format.isValidMediaRange(ranged.text(), ranged.from(), ranged.to()), accepts, differences);
+        if (accepts) {
+            // The canonical text written reads back to the value: no question of the case, so it is not counted.
+            StringBuilder sink = new StringBuilder();
+            Object again;
+            if (field) {
+                Accept accept = format.readAccept(text);
+                WIDEST_FORMAT.write(sink, accept);
+                again = WIDEST_FORMAT.readAccept(sink).equals(accept);
+            } else {
+                MediaRange range = format.readMediaRange(text);
+                WIDEST_FORMAT.write(sink, range);
+                again = WIDEST_FORMAT.readMediaRange(sink).equals(range);
+            }
+            if (!Boolean.TRUE.equals(again)) {
+                differences.add("the format's write of the value read wrote " + sink + ", which reads to another");
+            }
+        }
+        if (!field) {
+            return;
+        }
+        raising("format.readString", text, () -> {
+            String string = format.readString(text);
+            return string.equals(text) ? format.readAccept(text) : "the text " + string;
+        }, 0, c, value, differences);
+        StringBuilder sink = new StringBuilder("x");
+        raising("format.write(String)", text, () -> {
+            format.write(sink, text);
+            return sink.toString().equals("x" + text) ? format.readAccept(text) : "the text " + sink;
+        }, 0, c, value, differences);
+        if (!accepts && !sink.toString().equals("x")) {
+            differences.add("format.write(String) appended to the sink where it refused");
+        }
+    }
+
+    /** Writes and reads a value again, whatever the length the case read it under. */
+    private static final AcceptFormat WIDEST_FORMAT = AcceptFormat.builder().maxLength(8_192).build();
 
     private interface Whole<T> {
         T ask(AcceptParser parser, CharSequence text);
@@ -344,6 +435,17 @@ final class AcceptVectors {
             written("parser.parse" + b.range(), () -> AcceptParser.ANY.parse(b.text(), b.from(), b.to()), c,
                     differences);
         }
+        differences.asked++;
+        StringBuilder sink = new StringBuilder("x");
+        try {
+            AcceptFormat.STANDARD.write(sink, AcceptFormat.STANDARD.readAccept(text));
+        } catch (RuntimeException e) {
+            differences.add("format.write of the value read raised " + e);
+            return;
+        }
+        if (!sink.substring(1).equals(c.accepted())) {
+            differences.add(HubSuite.differs("format.write", c.accepted(), sink.substring(1)));
+        }
     }
 
     private static void written(String name, Supplier<Accept> call, Case c, Report differences) {
@@ -381,6 +483,7 @@ final class AcceptVectors {
             return;
         }
         weighed("Accept.parse", () -> Accept.parse(field), mediaType, c, differences);
+        weighed("format.readAccept", () -> AcceptFormat.STANDARD.readAccept(field), mediaType, c, differences);
         for (Buffer b : Buffer.about(field, NAME_CHARACTER, NAME_CHARACTER)) {
             weighed("parser.parse" + b.range(), () -> AcceptParser.ANY.parse(b.text(), b.from(), b.to()), mediaType,
                     c, differences);

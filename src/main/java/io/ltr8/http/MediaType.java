@@ -171,8 +171,10 @@ public final class MediaType {
      * one and a quoted-string otherwise: a media range's text writes its parameters as a media type's.
      */
     static StringBuilder appendParameters(StringBuilder text, Map<String, String> parameters) {
-        parameters.forEach((name, value) -> FieldGrammar.appendTokenOrQuoted(text.append(';').append(name).append('='),
-                value));
+        if (!parameters.isEmpty()) {
+            parameters.forEach((name, value) -> FieldGrammar.appendTokenOrQuoted(text.append(';').append(name)
+                    .append('='), value));
+        }
         return text;
     }
 
@@ -275,9 +277,9 @@ public final class MediaType {
     }
 
     /**
-     * {@link #parameters(CharSequence, int, int, Map)}, but that where {@code weight} is not null, and then
-     * {@code into} is not null either, a parameter named {@code q} in any case is a media range's weight (RFC 9110
-     * §12.5.1): it is put not into {@code into} but into {@code weight}, its value's start at 0 and end at 1, as
+     * {@link #parameters(CharSequence, int, int, Map)}, but that where {@code weight} is not null, with a map or
+     * none, a parameter named {@code q} in any case is a media range's weight (RFC 9110 §12.5.1): it is put not into
+     * {@code into} but into {@code weight}, its value's start at 0 and end at 1, as
      * written, quotes and all, and a second one is a {@link Reason#DUPLICATE_PARAMETER}. {@code weight[0]} is -1 where
      * none has been read. Its value is judged by the caller, which knows the grammar of a {@code qvalue}.
      */

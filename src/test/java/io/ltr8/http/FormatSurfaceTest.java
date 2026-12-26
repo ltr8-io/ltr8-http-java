@@ -8,9 +8,11 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -52,8 +54,30 @@ class FormatSurfaceTest {
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
                 "constraint(CharSequence,int,int,Constraint,int,int)", "throwing()"),
                 publicMembers(MediaTypeFormat.ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(Constraint,int)",
-                "constraint(Constraint)", "throwing()"), publicMembers(MediaTypeFormat.WriteRefusal.class));
+        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
+                "constraint(CharSequence,int,int,Constraint,int,int)", "length(MediaType,Constraint,int)",
+                "constraint(MediaType,Constraint)", "throwing()"), publicMembers(MediaTypeFormat.WriteRefusal.class));
+    }
+
+    /**
+     * A caller that binds by signature finds, for each host type {@code T}, exactly one read {@code (CharSequence)T}
+     * and exactly one write {@code (StringBuilder,T)void}, so that no name is needed to choose between them.
+     */
+    @Test
+    void eachHostTypeHasOneReadAndOneWriteOfTheTiesShape() {
+        for (Class<?> type : List.of(MediaType.class, String.class)) {
+            assertEquals(1, shaped(MediaTypeFormat.class, type, CharSequence.class), type::toString);
+            assertEquals(1, shaped(MediaTypeFormat.class, void.class, StringBuilder.class, type), type::toString);
+        }
+        for (Class<?> type : List.of(Accept.class, MediaRange.class, String.class)) {
+            assertEquals(1, shaped(AcceptFormat.class, type, CharSequence.class), type::toString);
+            assertEquals(1, shaped(AcceptFormat.class, void.class, StringBuilder.class, type), type::toString);
+        }
+    }
+
+    private static long shaped(Class<?> format, Class<?> returned, Class<?>... parameters) {
+        return Stream.of(format.getMethods()).filter(m -> !Modifier.isStatic(m.getModifiers())
+                && m.getReturnType() == returned && Arrays.equals(m.getParameterTypes(), parameters)).count();
     }
 
     @Test
@@ -72,7 +96,8 @@ class FormatSurfaceTest {
                 "writeRefusal(WriteRefusal)", "build()"), publicMembers(AcceptFormat.Builder.class));
         assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
                 "throwing()"), publicMembers(AcceptFormat.ReadRefusal.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(Constraint,int)", "throwing()"),
+        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)", "length(CharSequence,int,int,Constraint,int)",
+                "length(Accept,Constraint,int)", "length(MediaRange,Constraint,int)", "throwing()"),
                 publicMembers(AcceptFormat.WriteRefusal.class));
     }
 

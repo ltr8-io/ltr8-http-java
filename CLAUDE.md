@@ -12,8 +12,9 @@ The JDK has no type for a media type, so the library defines its own, `MediaType
 parameter map, its `toString()` the canonical text. `MediaTypeFormat` reads and writes one: `MediaTypeFormat.STANDARD`
 has no option set, and `MediaTypeFormat.builder()` builds one that also judges a media type against its options (no
 parameters, the top-level types listed, the RFC 6839 suffixes listed) and refuses one it does not admit with a
-`MediaTypeConstraintException`. Its builder takes a `ReadRefusal` and a `WriteRefusal`, which answer the exception a
-read or a write throws and no value; a read takes the caller's `MediaTypeValue`, which makes the result (`readValue`).
+`MediaTypeConstraintException`. Its builder takes a `ReadRefusal` and a `WriteRefusal`, handed what was read or what a
+write was asked to write, which answer the exception a read or a write throws and no value; a read takes the caller's
+`MediaTypeValue`, which makes the result (`readValue`).
 `HeldMediaTypes` is a value function that returns the instance it holds where the text spells a media type equal to it.
 `FieldGrammar` answers RFC 9110 section 5's grammar of a field as static questions, a token, a field name, a quoted
 string, a field value and the elements of a list, and refuses with `FieldSyntaxException`, the field grammar's one kind

@@ -289,7 +289,58 @@ final class AcceptVectors {
         if (!accepts && !sink.toString().equals("x")) {
             differences.add("format.write(String) appended to the sink where it refused");
         }
+        if (!accepts) {
+            // The caller's write refusal is handed the text and its range: no question of the case, not counted.
+            AcceptFormat handing = AcceptFormat.builder().minLength(format.minLength()).maxLength(format.maxLength())
+                    .writeRefusal(HANDING).build();
+            try {
+                handing.write(sink, text);
+                differences.add("format.write(String) wrote a text the case refuses, with the caller's refusal");
+            } catch (Handed handed) {
+                if (handed.text != text || handed.from != 0 || handed.to != text.length()) {
+                    differences.add("the write refusal of a String was not handed the text and its range");
+                }
+            }
+        }
     }
+
+    /** What a write refusal was handed: the text and its range, or the value with no range. */
+    private static final class Handed extends RuntimeException {
+        final Object text;
+        final int from;
+        final int to;
+
+        Handed(Object text, int from, int to) {
+            super(null, null, false, false);
+            this.text = text;
+            this.from = from;
+            this.to = to;
+        }
+    }
+
+    private static final AcceptFormat.WriteRefusal HANDING = new AcceptFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
+                int index) {
+            return new Handed(text, from, to);
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to,
+                AcceptConstraintException.Constraint constraint, int bound) {
+            return new Handed(text, from, to);
+        }
+
+        @Override
+        public RuntimeException length(Accept accept, AcceptConstraintException.Constraint constraint, int bound) {
+            return new Handed(accept, -1, -1);
+        }
+
+        @Override
+        public RuntimeException length(MediaRange range, AcceptConstraintException.Constraint constraint, int bound) {
+            return new Handed(range, -1, -1);
+        }
+    };
 
     /** Writes and reads a value again, whatever the length the case read it under. */
     private static final AcceptFormat WIDEST_FORMAT = AcceptFormat.builder().maxLength(8_192).build();

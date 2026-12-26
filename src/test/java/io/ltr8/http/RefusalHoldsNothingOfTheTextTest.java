@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.ltr8.http.MediaTypeConstraintException.Constraint;
 import io.ltr8.http.MediaTypeSyntaxException.Reason;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
@@ -93,6 +95,66 @@ class RefusalHoldsNothingOfTheTextTest {
         assertEquals(EnumSet.allOf(AcceptSyntaxException.Reason.class), reasons);
         assertEquals(EnumSet.allOf(AcceptConstraintException.Constraint.class), constraints);
         assertEquals(REFUSALS_OF_ACCEPT, refusals);
+    }
+
+    /**
+     * A write refused by the library's own refusal holds nothing of what it was asked to write: the text of a write of a
+     * {@code String} or by parts, and the value of a write of a value, its canonical text included, though the refusal
+     * is handed them.
+     */
+    @Test
+    void noWriteRefusalHoldsAPieceOfTheTextOrTheValue() throws Exception {
+        MediaTypeFormat wide = MediaTypeFormat.builder().maxLength(8_192).build();
+        int texts = 0;
+        int values = 0;
+        for (Map.Entry<String, MediaTypeFormat.Builder> each : REFUSED.entrySet()) {
+            String text = each.getKey();
+            MediaTypeFormat format = each.getValue().build();
+            StringBuilder sink = new StringBuilder();
+            assertWriteHoldsNothing(text, assertThrows(RuntimeException.class, () -> format.write(sink, text)));
+            texts++;
+            Optional<MediaType> read = wide.tryReadMediaType(text);
+            if (read.isPresent()) {
+                MediaType value = read.get();
+                RuntimeException refused = assertThrows(RuntimeException.class, () -> format.write(sink, value));
+                assertWriteHoldsNothing(text, refused);
+                assertWriteHoldsNothing(value.toString(), refused);
+                int slash = text.indexOf('/');
+                String buffer = "xy" + text + "z";
+                RuntimeException byParts = assertThrows(RuntimeException.class, () -> format.write(sink, buffer, 2,
+                        2 + text.length(), 2 + slash, 2 + MediaType.subtypeEnd(text, slash + 1, text.length())));
+                assertWriteHoldsNothing(text, byParts);
+                values++;
+            }
+            assertEquals("", sink.toString());
+        }
+        AcceptFormat narrow = AcceptFormat.builder().maxLength(5).build();
+        for (Map.Entry<String, AcceptFormat.Builder> each : ACCEPT_REFUSED.entrySet()) {
+            String text = each.getKey();
+            AcceptFormat format = each.getValue().build();
+            StringBuilder sink = new StringBuilder();
+            assertWriteHoldsNothing(text, assertThrows(RuntimeException.class, () -> format.write(sink, text)));
+            texts++;
+            Optional<Accept> read = AcceptFormat.builder().maxLength(8_192).build().tryReadAccept(text);
+            if (read.isPresent() && !read.get().ranges().isEmpty()) {
+                Accept value = read.get();
+                RuntimeException refused = assertThrows(RuntimeException.class, () -> narrow.write(sink, value));
+                assertWriteHoldsNothing(value.toString(), refused);
+                MediaRange range = value.ranges().get(0);
+                assertWriteHoldsNothing(range.toString(), assertThrows(RuntimeException.class,
+                        () -> narrow.write(sink, range)));
+                values++;
+            }
+            assertEquals("", sink.toString());
+        }
+        assertTrue(texts > 40 && values > 5, texts + " texts, " + values + " values");
+    }
+
+    private static void assertWriteHoldsNothing(String written, RuntimeException refused) throws Exception {
+        assertNull(refused.getCause(), refused::getMessage);
+        for (String said : said(refused)) {
+            assertHoldsNoPiece(written, said);
+        }
     }
 
     /** Every option that builds no parser of {@code Accept} is refused with no cause, naming only the figure given. */

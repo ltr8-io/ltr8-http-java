@@ -195,12 +195,22 @@ a refused text. `tryRead` and each name answer empty in place of refusing; `isVa
 `isValidMediaRange`, answer whether a read would succeed. Neither calls a refusal, and neither makes an exception, a
 value or a range. No read takes octets: the library reads characters (the hub's `docs/differences.md`).
 
-**A refusal** answers the exception to throw, and never a value. `ReadRefusal` is handed the sequence, the range and why,
-and `throwing()` answers the library's own exceptions. A write's refusal,
-`WriteRefusal`, is handed the text, the range, the reason and the index where a text written as given is refused, and
-otherwise the constraint and, of a length, its bound: a write of a value has no text to index. Neither interface has a
-default or a factory of lambdas, so that each kind of refusal is answered by the caller. Each format has its own pair,
-nested in it, since a media type's and `Accept`'s reasons and constraints are of different types.
+**A refusal** answers the exception to throw, and never a value. `ReadRefusal` is handed the sequence, the range and
+why, and `throwing()` answers the library's own exceptions. A write's refusal, `WriteRefusal`, is handed what the
+write was asked to write beside why: the text and its range of a write of a `String` or by parts, with the reason and
+the index, or the constraint and its bound, or the constraint and the parts; and the `MediaType`, the `Accept` or the
+`MediaRange` of a write of a value, with the constraint and, of a length, its bound. So a caller that binds a write as
+a handle `(StringBuilder, T)void`, and gives its refusal to the builder, can word a message that names the value. The
+library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value.
+`MediaTypeFormat.WriteRefusal` has five methods, three for a text, of `ReadRefusal`'s shapes, and two for a value, which
+breaks no syntax; `AcceptFormat.WriteRefusal` has four, two for a text and one for each type of value, whose only
+refusal is its length. No interface has a default or a factory of lambdas, so that each kind of refusal is answered by
+the caller. Each format has its own pair, nested in it, since a media type's and `Accept`'s reasons and constraints are
+of different types.
+
+Each format has exactly one read `(CharSequence)T` and one write `(StringBuilder,T)void` of each type it reads, so a
+caller binds them by their shape alone: `MediaType` and `String` on `MediaTypeFormat`, and `Accept`, `MediaRange` and
+`String` on `AcceptFormat`.
 
 **A write** appends to a `StringBuilder` the text that the same format's read gives back as the same value, and
 refuses where that read would refuse the text, appending nothing. Nothing is rounded or changed beyond the canonical
@@ -645,6 +655,9 @@ The other reads and the writes, `FormatParseAllocationTest`. A write is into a `
 | `write` of `application/json`, configured or not; `write` of a `String`; `violation` of `application/json` | 0 |
 | `write` of `text/html;charset=utf-8` | 88: the walks of the map of parameters, to count the text and then to write it |
 | a write refused, thrown, `text/html;charset=utf-8` under no parameters | 2,976 |
+| the same write refused through a refusal that answers an exception it holds | 72: the walk of the map that counts the text, as `violation` makes it; nothing to hand the value over |
+| a write of a `String`, or by parts, refused through such a refusal, for its syntax, its length or an option | 0 |
+| an `Accept` write refused for its length through such a refusal: of the field above, of a range, of a `String`, of `a/b;q=2` | 32, the walk that counts the list; 0; 0; 24 |
 | `AcceptFormat.STANDARD.isValid` of `text/html, application/xml;q=0.9, */*;q=0.8`, and `readString` and `write` of it as a `String` | 48: an array of two `int`s a range with parameters, where its weight stands |
 | `isValid` refused, `text/html, application/xml;q=2`; `isValidMediaRange` of `application/xml;q=0.9` | 24 |
 | `write` of the `Accept` of that text | 64: the walks of its list of ranges |

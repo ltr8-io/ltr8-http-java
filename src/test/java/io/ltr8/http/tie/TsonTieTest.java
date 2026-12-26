@@ -45,7 +45,13 @@ class TsonTieTest {
     // The facets made into one configured format.
 
     static MediaTypeFormat configure(MediaTypeType facets) {
-        MediaTypeFormat.Builder builder = MediaTypeFormat.builder().allowParameters(facets.allowParameters());
+        return configure(facets, MediaTypeFormat.WriteRefusal.throwing());
+    }
+
+    /** The facets made into a format whose write refuses in the caller's words, as TSON's diagnostics would. */
+    static MediaTypeFormat configure(MediaTypeType facets, MediaTypeFormat.WriteRefusal refusal) {
+        MediaTypeFormat.Builder builder = MediaTypeFormat.builder().allowParameters(facets.allowParameters())
+                .writeRefusal(refusal);
         facets.types().ifPresent(builder::types);
         facets.suffixes().ifPresent(builder::suffixes);
         return builder.build();
@@ -81,6 +87,36 @@ class TsonTieTest {
         MethodHandle write = PUBLIC.findVirtual(of, "write", methodType(void.class, StringBuilder.class, type))
                 .bindTo(format);
         return new Tie(read, write);
+    }
+
+    /**
+     * The read and the write of {@code type} on {@code format}, found by their shape alone, as TSON's tie finds them:
+     * the one public method {@code (CharSequence)T} and the one {@code (StringBuilder,T)void}. A shape found twice, or
+     * not at all, is refused here.
+     */
+    static Tie tieByShape(Object format, Class<?> type) throws ReflectiveOperationException {
+        Method read = null;
+        Method write = null;
+        for (Method method : format.getClass().getMethods()) {
+            Class<?>[] parameters = method.getParameterTypes();
+            if (method.getReturnType() == type && parameters.length == 1 && parameters[0] == CharSequence.class) {
+                read = only(read, method);
+            } else if (method.getReturnType() == void.class && parameters.length == 2
+                    && parameters[0] == StringBuilder.class && parameters[1] == type) {
+                write = only(write, method);
+            }
+        }
+        if (read == null || write == null) {
+            throw new NoSuchMethodException(format.getClass().getSimpleName() + " has no read or write of " + type);
+        }
+        return new Tie(PUBLIC.unreflect(read).bindTo(format), PUBLIC.unreflect(write).bindTo(format));
+    }
+
+    private static Method only(Method found, Method method) throws NoSuchMethodException {
+        if (found != null) {
+            throw new NoSuchMethodException("two methods of one shape: " + found + " and " + method);
+        }
+        return method;
     }
 
     /**
@@ -140,6 +176,89 @@ class TsonTieTest {
         assertThrows(NoSuchMethodException.class, () -> tie(configure(MEDIA_TYPE), Accept.class),
                 "a type the format does not read is refused at configuration");
         assertThrows(NoSuchMethodException.class, () -> tie(configure(ANY_ACCEPT), MediaType.class));
+    }
+
+    /** Found by shape, each tie is the one found by name. */
+    @Test
+    void aTieFoundByShapeIsTheTieFoundByName() throws Throwable {
+        MediaTypeFormat format = configure(MEDIA_TYPE);
+        AcceptFormat accept = configure(ANY_ACCEPT);
+        for (Object[] each : new Object[][] {{format, MediaType.class}, {format, String.class},
+                {accept, Accept.class}, {accept, MediaRange.class}, {accept, String.class}}) {
+            Tie byShape = tieByShape(each[0], (Class<?>) each[1]);
+            Tie byName = tie(each[0], (Class<?>) each[1]);
+            assertEquals(byName.read().type(), byShape.read().type());
+            assertEquals(byName.write().type(), byShape.write().type());
+        }
+        Tie tie = tieByShape(format, MediaType.class);
+        MediaType read = (MediaType) tie.read().invokeExact((CharSequence) "Text/HTML");
+        StringBuilder sink = new StringBuilder();
+        tie.write().invokeExact(sink, read);
+        assertEquals("text/html", sink.toString());
+    }
+
+    /**
+     * The caller's write refusal is handed the value a bound write was asked to write, so it words a message that names
+     * it, as TSON's diagnostics would; the library's own refusal holds nothing of it.
+     */
+    @Test
+    void aWriteRefusalWordsItsMessageFromTheValue() throws Throwable {
+        final class Worded extends RuntimeException {
+            Worded(String message) {
+                super(message, null, false, false);
+            }
+        }
+        MediaTypeFormat.WriteRefusal worded = new MediaTypeFormat.WriteRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
+                    int index) {
+                return new Worded(text.subSequence(from, to) + " is no media type: it "
+                        + MediaTypeSyntaxException.detail(text, from, to, reason, index));
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to,
+                    MediaTypeConstraintException.Constraint constraint, int bound) {
+                return new Worded("a media type of " + (to - from) + " characters is past " + bound);
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to,
+                    MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
+                return new Worded(text.subSequence(from, to) + " is refused by " + constraint);
+            }
+
+            @Override
+            public RuntimeException length(MediaType mediaType, MediaTypeConstraintException.Constraint constraint,
+                    int bound) {
+                return new Worded(mediaType + " is longer than " + bound + " code points");
+            }
+
+            @Override
+            public RuntimeException constraint(MediaType mediaType,
+                    MediaTypeConstraintException.Constraint constraint) {
+                return new Worded(mediaType + " is not a type of " + mediaType.type() + " this field takes");
+            }
+        };
+        MediaTypeType facets = new MediaTypeType(true, Optional.of(List.of("application")), Optional.empty());
+        Tie tie = tieByShape(configure(facets, worded), MediaType.class);
+        MediaType html = MediaTypeFormat.STANDARD.readMediaType("text/html;charset=utf-8");
+        assertEquals("text/html;charset=utf-8 is not a type of text this field takes",
+                assertThrows(Worded.class, () -> {
+                    tie.write().invokeExact(new StringBuilder(), html);
+                }).getMessage());
+        Tie text = tieByShape(configure(facets, worded), String.class);
+        assertEquals("text/* is no media type: it is a media range, Accept's pattern over media types, and not a "
+                + "media type",
+                assertThrows(Worded.class, () -> {
+                    text.write().invokeExact(new StringBuilder(), "text/*");
+                }).getMessage());
+        Tie plain = tieByShape(configure(facets), MediaType.class);
+        MediaTypeConstraintException own = assertThrows(MediaTypeConstraintException.class,
+                () -> {
+                    plain.write().invokeExact(new StringBuilder(), html);
+                });
+        assertEquals("the media type has a type that is not admitted", own.getMessage(), "nothing of the value");
     }
 
     @Test

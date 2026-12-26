@@ -221,13 +221,16 @@ public final class AcceptFormat {
      * reads back to an equal value: each range's canonical text, in order, joined by {@code ", "}, and nothing for an
      * {@code Accept} of no range. Its length is judged as a read of it would judge it, without the text being made.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default an
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code accept}, by default an
      *         {@link AcceptConstraintException}, where the length of the text is one the options refuse
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, Accept accept) {
         Objects.requireNonNull(sink, "sink");
-        refuseLength(writtenLength(Objects.requireNonNull(accept, "accept")));
+        Constraint broken = violated(writtenLength(Objects.requireNonNull(accept, "accept")));
+        if (broken != null) {
+            throw writeRefusal.length(accept, broken, bound(broken));
+        }
         boolean first = true;
         for (MediaRange range : accept.ranges()) {
             range.write(first ? sink : sink.append(", "));
@@ -240,13 +243,16 @@ public final class AcceptFormat {
      * {@link #readMediaRange} reads back to an equal range. Its length is judged as {@link #write(StringBuilder,
      * Accept)} judges one.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default an
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code range}, by default an
      *         {@link AcceptConstraintException}, where the length of the text is one the options refuse
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, MediaRange range) {
         Objects.requireNonNull(sink, "sink");
-        refuseLength(Objects.requireNonNull(range, "range").writtenLength());
+        Constraint broken = violated(Objects.requireNonNull(range, "range").writtenLength());
+        if (broken != null) {
+            throw writeRefusal.length(range, broken, bound(broken));
+        }
         range.write(sink);
     }
 
@@ -254,15 +260,15 @@ public final class AcceptFormat {
      * Appends {@code text} to {@code sink} as given, where {@link #readString} reads it.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
-     *         with the reason and the index, or the constraint, the read gives
+     *         handed the text and its range with the reason and the index, or the constraint, the read gives
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, String text) {
         Objects.requireNonNull(sink, "sink");
         long refused = scan(Objects.requireNonNull(text, "text"), 0, text.length(), true, null);
         if (refused != MediaType.PASSED) {
-            throw refused == TOO_SHORT ? writeRefusal.length(Constraint.MIN_LENGTH, minLength)
-                    : refused == TOO_LONG ? writeRefusal.length(Constraint.MAX_LENGTH, maxLength)
+            throw refused == TOO_SHORT ? writeRefusal.length(text, 0, text.length(), Constraint.MIN_LENGTH, minLength)
+                    : refused == TOO_LONG ? writeRefusal.length(text, 0, text.length(), Constraint.MAX_LENGTH, maxLength)
                     : writeRefusal.syntax(text, 0, text.length(), MediaRange.reason(refused), MediaRange.index(refused));
         }
         sink.append(text);
@@ -310,11 +316,8 @@ public final class AcceptFormat {
         return length < minLength ? Constraint.MIN_LENGTH : length > maxLength ? Constraint.MAX_LENGTH : null;
     }
 
-    private void refuseLength(long length) {
-        Constraint broken = violated(length);
-        if (broken != null) {
-            throw writeRefusal.length(broken, broken == Constraint.MIN_LENGTH ? minLength : maxLength);
-        }
+    private int bound(Constraint broken) {
+        return broken == Constraint.MIN_LENGTH ? minLength : maxLength;
     }
 
     /**
@@ -388,9 +391,13 @@ public final class AcceptFormat {
     }
 
     /**
-     * What a write of an {@link AcceptFormat} throws in place of a value it refuses: the format is built with one, and
+     * What a write of an {@link AcceptFormat} throws in place of what it refuses: the format is built with one, and
      * throws what it answers. A write refuses where the format's read would refuse the text it would write. Each method
-     * answers the exception to throw, which must not be null; the sink is then as it was. No method has a default.
+     * is handed what the write was asked to write, so that a caller binding the write by its signature can word a
+     * message that names it: the {@link Accept} or the {@link MediaRange} of a write of a value, and the text and its
+     * range of a write of a {@code String}. Each answers the exception to throw, which must not be null; the sink is
+     * then as it was. No method has a default: four methods, two for a text and one for each type of value, whose only
+     * refusal is its length.
      */
     public interface WriteRefusal {
 
@@ -400,8 +407,17 @@ public final class AcceptFormat {
          */
         RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
 
-        /** The exception for a value, or a text, whose text's length breaks {@code constraint}, of {@code bound}. */
-        RuntimeException length(Constraint constraint, int bound);
+        /**
+         * The exception for {@code [from, to)} of {@code text}, a text written as given, whose length breaks
+         * {@code constraint}, of {@code bound} code points.
+         */
+        RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound);
+
+        /** The exception for {@code accept}, whose canonical text's length breaks {@code constraint}, of {@code bound}. */
+        RuntimeException length(Accept accept, Constraint constraint, int bound);
+
+        /** The exception for {@code range}, whose canonical text's length breaks {@code constraint}, of {@code bound}. */
+        RuntimeException length(MediaRange range, Constraint constraint, int bound);
 
         /**
          * The refusal a format writes with where it is given none: an {@link AcceptSyntaxException} or an

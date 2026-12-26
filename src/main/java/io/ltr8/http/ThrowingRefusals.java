@@ -37,12 +37,25 @@ final class ThrowingRefusals {
         }
 
         @Override
-        public RuntimeException length(MediaTypeConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to,
+                MediaTypeConstraintException.Constraint constraint, int bound) {
             return new MediaTypeConstraintException(constraint, bound);
         }
 
         @Override
-        public RuntimeException constraint(MediaTypeConstraintException.Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, int from, int to,
+                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
+            return new MediaTypeConstraintException(constraint);
+        }
+
+        @Override
+        public RuntimeException length(MediaType mediaType, MediaTypeConstraintException.Constraint constraint,
+                int bound) {
+            return new MediaTypeConstraintException(constraint, bound);
+        }
+
+        @Override
+        public RuntimeException constraint(MediaType mediaType, MediaTypeConstraintException.Constraint constraint) {
             return new MediaTypeConstraintException(constraint);
         }
     };
@@ -71,7 +84,18 @@ final class ThrowingRefusals {
         }
 
         @Override
-        public RuntimeException length(AcceptConstraintException.Constraint constraint, int bound) {
+        public RuntimeException length(CharSequence text, int from, int to,
+                AcceptConstraintException.Constraint constraint, int bound) {
+            return new AcceptConstraintException(constraint, bound);
+        }
+
+        @Override
+        public RuntimeException length(Accept accept, AcceptConstraintException.Constraint constraint, int bound) {
+            return new AcceptConstraintException(constraint, bound);
+        }
+
+        @Override
+        public RuntimeException length(MediaRange range, AcceptConstraintException.Constraint constraint, int bound) {
             return new AcceptConstraintException(constraint, bound);
         }
     };

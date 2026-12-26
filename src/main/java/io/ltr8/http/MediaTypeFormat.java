@@ -203,7 +203,7 @@ public final class MediaTypeFormat {
      * no whitespace. The text is judged as a read of it would be, its length first and then the options, without being
      * made.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code mediaType}, by default a
      *         {@link MediaTypeConstraintException}, where the length of the text or an option refuses it
      * @throws NullPointerException if an argument is null
      */
@@ -212,8 +212,8 @@ public final class MediaTypeFormat {
         Constraint broken = violated(Objects.requireNonNull(mediaType, "mediaType"));
         if (broken != null) {
             throw broken == Constraint.MIN_LENGTH || broken == Constraint.MAX_LENGTH
-                    ? writeRefusal.length(broken, broken == Constraint.MIN_LENGTH ? minLength : maxLength)
-                    : writeRefusal.constraint(broken);
+                    ? writeRefusal.length(mediaType, broken, broken == Constraint.MIN_LENGTH ? minLength : maxLength)
+                    : writeRefusal.constraint(mediaType, broken);
         }
         MediaType.appendParameters(sink.append(mediaType.type()).append('/').append(mediaType.subtype()),
                 mediaType.parameters());
@@ -226,7 +226,7 @@ public final class MediaTypeFormat {
      * of the range would be.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
-     *         with the reason and the index, or the constraint, the read gives
+     *         handed the text and its range with the reason and the index, or the constraint, the read gives
      * @throws IllegalArgumentException if {@code slash} or {@code subtypeEnd} is not where a read finds it, which no
      *         read hands a value function
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
@@ -248,7 +248,7 @@ public final class MediaTypeFormat {
      * Appends {@code text} to {@code sink} as given, where {@link #readString} reads it.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
-     *         with the reason and the index, or the constraint, the read gives
+     *         handed the text and its range with the reason and the index, or the constraint, the read gives
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, String text) {
@@ -373,7 +373,7 @@ public final class MediaTypeFormat {
             return REFUSED;
         }
         throw mode == READ ? readRefusal.constraint(text, from, to, broken, slash, subtypeEnd)
-                : writeRefusal.constraint(broken);
+                : writeRefusal.constraint(text, from, to, broken, slash, subtypeEnd);
     }
 
     private Object length(CharSequence text, int from, int to, Constraint constraint, int bound, int mode) {
@@ -381,7 +381,7 @@ public final class MediaTypeFormat {
             return REFUSED;
         }
         throw mode == READ ? readRefusal.length(text, from, to, constraint, bound)
-                : writeRefusal.length(constraint, bound);
+                : writeRefusal.length(text, from, to, constraint, bound);
     }
 
     private Object syntax(CharSequence text, int from, int to, Reason reason, int index, int mode) {
@@ -498,10 +498,14 @@ public final class MediaTypeFormat {
     }
 
     /**
-     * What a write of a {@link MediaTypeFormat} throws in place of a value it refuses: the format is built with one,
-     * and throws what it answers. A write refuses where the format's read would refuse the text it would write. Each
-     * method answers the exception to throw, which must not be null; it is called only where a write refuses, and the
-     * sink is then as it was. No method has a default.
+     * What a write of a {@link MediaTypeFormat} throws in place of what it refuses: the format is built with one, and
+     * throws what it answers. A write refuses where the format's read would refuse the text it would write. Each method
+     * is handed what the write was asked to write, so that a caller binding the write by its signature can word a
+     * message that names it: the {@link MediaType} of a write of a value, and the text and its range of a write of a
+     * {@code String} or by parts, with the parts as the read's refusal is handed them. Each answers the exception to
+     * throw, which must not be null; it is called only where a write refuses, and the sink is then as it was. No
+     * method has a default: five methods, three for a text, as {@link ReadRefusal}'s, and two for a value, which can
+     * break no syntax.
      */
     public interface WriteRefusal {
 
@@ -512,13 +516,27 @@ public final class MediaTypeFormat {
         RuntimeException syntax(CharSequence text, int from, int to, Reason reason, int index);
 
         /**
-         * The exception for a value, or a text, whose text's length breaks {@code constraint},
+         * The exception for {@code [from, to)} of {@code text}, a text written as given, whose length breaks
+         * {@code constraint}, {@link Constraint#MIN_LENGTH} or {@link Constraint#MAX_LENGTH}, of {@code bound} code
+         * points.
+         */
+        RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound);
+
+        /**
+         * The exception for {@code [from, to)} of {@code text}, a text written as given, a media type whose components
+         * lie as {@link MediaTypeValue#of} receives them, which breaks {@code constraint}, an option on the value.
+         */
+        RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
+                int subtypeEnd);
+
+        /**
+         * The exception for {@code mediaType}, whose canonical text's length breaks {@code constraint},
          * {@link Constraint#MIN_LENGTH} or {@link Constraint#MAX_LENGTH}, of {@code bound} code points.
          */
-        RuntimeException length(Constraint constraint, int bound);
+        RuntimeException length(MediaType mediaType, Constraint constraint, int bound);
 
-        /** The exception for a value, or a text, that breaks {@code constraint}, an option on the value. */
-        RuntimeException constraint(Constraint constraint);
+        /** The exception for {@code mediaType}, which breaks {@code constraint}, an option on the value. */
+        RuntimeException constraint(MediaType mediaType, Constraint constraint);
 
         /**
          * The refusal a format writes with where it is given none: a {@link MediaTypeSyntaxException} or a

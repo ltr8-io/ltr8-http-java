@@ -207,6 +207,15 @@ class HubVectorsTest {
         }
         Refused refusedWrite = written;
         new Read("format.write(String)", true, () -> refusedWrite, 0).judge(c, text, differences);
+        MediaTypeFormat handing = builder.writeRefusal(HANDING).build();
+        try {
+            handing.write(sink, text);
+            differences.add("format.write(String) wrote a text the case refuses, with the caller's refusal");
+        } catch (Handed handed) {
+            if (handed.what != text || handed.from != 0 || handed.to != text.length()) {
+                differences.add("the write refusal of a String was not handed the text and its range");
+            }
+        }
         if (c.refused().constraint() != null && !c.refused().constraint().endsWith("_length")) {
             MediaType read = MediaTypeFormat.STANDARD.readMediaType(text);
             Optional<Constraint> broken = format.violation(read);
@@ -219,6 +228,14 @@ class HubVectorsTest {
             } catch (MediaTypeConstraintException e) {
                 if (!named(e.constraint(), c.refused().constraint()) || !sink.toString().equals("x")) {
                     differences.add("format.write refused " + e.constraint() + ", or appended");
+                }
+            }
+            try {
+                handing.write(sink, read);
+                differences.add("format.write wrote a media type the case refuses, with the caller's refusal");
+            } catch (Handed handed) {
+                if (handed.what != read) {
+                    differences.add("the write refusal of a value was not handed the value");
                 }
             }
         }
@@ -253,6 +270,49 @@ class HubVectorsTest {
         public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
                                            int subtypeEnd) {
             return new Answered(new Refused(null, -1, constraint));
+        }
+    };
+
+    /** What a write refusal was handed: the value, or the text and its range. */
+    private static final class Handed extends RuntimeException {
+        final Object what;
+        final int from;
+        final int to;
+
+        Handed(Object what, int from, int to) {
+            super(null, null, false, false);
+            this.what = what;
+            this.from = from;
+            this.to = to;
+        }
+    }
+
+    private static final MediaTypeFormat.WriteRefusal HANDING = new MediaTypeFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
+                int index) {
+            return new Handed(text, from, to);
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to, Constraint constraint, int bound) {
+            return new Handed(text, from, to);
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
+                int subtypeEnd) {
+            return new Handed(text, from, to);
+        }
+
+        @Override
+        public RuntimeException length(MediaType mediaType, Constraint constraint, int bound) {
+            return new Handed(mediaType, -1, -1);
+        }
+
+        @Override
+        public RuntimeException constraint(MediaType mediaType, Constraint constraint) {
+            return new Handed(mediaType, -1, -1);
         }
     };
 

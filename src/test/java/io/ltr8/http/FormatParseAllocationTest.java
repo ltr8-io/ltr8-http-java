@@ -38,8 +38,12 @@ class FormatParseAllocationTest {
     private static final long WRITE_REFUSAL = 2_976;
     /** The walk of a map of parameters, to count the text and then to write it. */
     private static final long WRITE_PARAMETERS = 88;
+    /** Of those, the walk that counts the text, which a judgement of the value makes alone. */
+    private static final long COUNT_PARAMETERS = 72;
     /** The walk of the list of ranges, to count the text and then to write it. */
     private static final long WRITE_ACCEPT = 64;
+    /** Of those, the walk that counts the text, which a write refused for its length makes alone. */
+    private static final long WRITE_ACCEPT_COUNTED = WRITE_ACCEPT / 2;
     /** Where a range's weight stands, held while its parameters are read: one array a range with parameters. */
     private static final long WEIGHT_READ = 24;
     private static final long CHECK_ACCEPT = 2 * WEIGHT_READ;
@@ -89,7 +93,96 @@ class FormatParseAllocationTest {
         ledger.none("STANDARD.violation \"" + JSON + "\"", () -> sink = MediaTypeFormat.STANDARD.violation(JSON_VALUE));
         ledger.throwsAtMost("no parameters, types(application), suffixes(json) .write refused",
                 MediaTypeConstraintException.class, () -> JSON_ONLY.write(SINK, HTML_VALUE), WRITE_REFUSAL);
+        // A write refusal is handed what the write was asked to write, and that costs nothing: through a refusal that
+        // answers an exception it holds, a refused write allocates what judging it does, which is what violation
+        // allocates of the same value but its Optional, and nothing more.
+        String json = "no parameters, types(application), suffixes(json), a held write refusal: ";
+        ledger.atMost("no parameters, types(application), suffixes(json) .violation \"" + HTML + "\"",
+                () -> sink = JSON_ONLY.violation(HTML_VALUE), COUNT_PARAMETERS + OPTIONAL);
+        ledger.throwsAtMost(json + ".write \"" + HTML + "\" refused", Held.class,
+                () -> HELD_JSON.write(SINK, HTML_VALUE), COUNT_PARAMETERS);
+        ledger.throwsAtMost(json + ".write \"text/html\" refused", Held.class,
+                () -> HELD_JSON.write(SINK, "text/html"), 0);
+        ledger.throwsAtMost(json + ".write \"" + REFUSED + "\" refused", Held.class,
+                () -> HELD_JSON.write(SINK, REFUSED), 0);
+        ledger.throwsAtMost(json + ".write a long String refused", Held.class, () -> HELD_JSON.write(SINK, LONG), 0);
+        ledger.throwsAtMost(json + ".write by parts refused", Held.class,
+                () -> HELD_JSON.write(SINK, "text/html", 0, 9, 4, 9), 0);
+        ledger.throwsAtMost("maxLength(10), a held write refusal: .write \"" + HTML + "\" refused", Held.class,
+                () -> HELD_SHORT.write(SINK, HTML_VALUE), COUNT_PARAMETERS);
     }
+
+    /** An exception a refusal holds, with no stack trace: throwing it allocates nothing. */
+    private static final class Held extends RuntimeException {
+        Held() {
+            super(null, null, false, false);
+        }
+    }
+
+    private static final Held HELD_REFUSED = new Held();
+
+    private static final MediaTypeFormat.WriteRefusal HELD_WRITE = new MediaTypeFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason,
+                int index) {
+            return HELD_REFUSED;
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to,
+                MediaTypeConstraintException.Constraint constraint, int bound) {
+            return HELD_REFUSED;
+        }
+
+        @Override
+        public RuntimeException constraint(CharSequence text, int from, int to,
+                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
+            return HELD_REFUSED;
+        }
+
+        @Override
+        public RuntimeException length(MediaType mediaType, MediaTypeConstraintException.Constraint constraint,
+                int bound) {
+            return HELD_REFUSED;
+        }
+
+        @Override
+        public RuntimeException constraint(MediaType mediaType, MediaTypeConstraintException.Constraint constraint) {
+            return HELD_REFUSED;
+        }
+    };
+
+    private static final MediaTypeFormat HELD_JSON = MediaTypeFormat.builder().allowParameters(false)
+            .types("application").suffixes("json").writeRefusal(HELD_WRITE).build();
+    private static final MediaTypeFormat HELD_SHORT = MediaTypeFormat.builder().maxLength(10).writeRefusal(HELD_WRITE)
+            .build();
+
+    private static final AcceptFormat.WriteRefusal HELD_ACCEPT_WRITE = new AcceptFormat.WriteRefusal() {
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, AcceptSyntaxException.Reason reason,
+                int index) {
+            return HELD_REFUSED;
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to,
+                AcceptConstraintException.Constraint constraint, int bound) {
+            return HELD_REFUSED;
+        }
+
+        @Override
+        public RuntimeException length(Accept accept, AcceptConstraintException.Constraint constraint, int bound) {
+            return HELD_REFUSED;
+        }
+
+        @Override
+        public RuntimeException length(MediaRange range, AcceptConstraintException.Constraint constraint, int bound) {
+            return HELD_REFUSED;
+        }
+    };
+
+    private static final AcceptFormat HELD_ACCEPT = AcceptFormat.builder().maxLength(10)
+            .writeRefusal(HELD_ACCEPT_WRITE).build();
 
     @Test
     void acceptFormat() {
@@ -112,5 +205,15 @@ class FormatParseAllocationTest {
             SINK.setLength(0);
             AcceptFormat.STANDARD.write(SINK, FIELD);
         }, CHECK_ACCEPT);
+        // Refused through a held exception, a write allocates what its count of the text does, and nothing to hand
+        // the value or the text to the refusal.
+        String held = "maxLength(10), a held write refusal: ";
+        ledger.throwsAtMost(held + ".write \"" + FIELD + "\" refused", Held.class,
+                () -> HELD_ACCEPT.write(SINK, FIELD_VALUE), WRITE_ACCEPT_COUNTED);
+        ledger.throwsAtMost(held + ".write a range refused", Held.class, () -> HELD_ACCEPT.write(SINK, RANGE_VALUE),
+                0);
+        ledger.throwsAtMost(held + ".write a String refused", Held.class, () -> HELD_ACCEPT.write(SINK, FIELD), 0);
+        ledger.throwsAtMost(held + ".write \"a/b;q=2\" refused", Held.class,
+                () -> HELD_ACCEPT.write(SINK, "a/b;q=2"), WEIGHT_READ);
     }
 }

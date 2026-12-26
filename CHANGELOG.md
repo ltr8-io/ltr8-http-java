@@ -38,7 +38,9 @@ is this port's own.
   `readMediaType`, `readAccept`, `readMediaRange`, `readString` and `MediaTypeFormat.readValue(text, value)`, each whole
   or over a range, with `tryRead` beside each and `isValid`; `write(sink, value)` of a `MediaType`, an `Accept`, a
   `MediaRange`, a `String` and the parts a `MediaTypeValue` is handed; and `violation`, which names a length too.
-  `STANDARD` has no option set. A refusal answers the exception to throw, and no value.
+  `STANDARD` has no option set. A refusal answers the exception to throw, and no value. A write's refusal is handed
+  what the write was asked to write: the `MediaType`, `Accept` or `MediaRange` of a write of a value, and the text and
+  its range of a write of a `String` or by parts. The library's own exceptions hold nothing of it.
 - Breaking: the formats replace the parsers. `MediaTypeParser`, its `Builder` and `reading(value, refusal)`,
   `MediaTypeRefusal` and its functions, and `MediaType.parse`, `tryParse`, `isValid` and `parser()` are removed, as
   are the unreleased `AcceptParser`, `Accept.parse`, `tryParse`, `isValid` and `parser()`, and `MediaRange.parse`,

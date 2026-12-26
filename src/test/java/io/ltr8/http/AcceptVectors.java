@@ -20,8 +20,8 @@ import java.util.function.Supplier;
  * The hub's cases of {@code Accept} and of RFC 9110 section 5.6.1's list rule, each judged through every entry point
  * that asks it: the whole text, over a {@code String} and a {@code StringBuilder}, and a range of it inside text chosen
  * so that a read past either end of the range changes the answer, over a {@code String}, a {@code StringBuilder} and a
- * {@code CharBuffer}; and {@code parse}, {@code tryParse} and {@code isValid} alike, of a parser of the case's options
- * and, where it sets none, of {@link Accept} and {@link MediaRange} themselves. An index the library answers counts
+ * {@code CharBuffer}; and {@code read}, {@code tryRead} and the check alike, of a format of the case's options
+ * of each. An index the library answers counts
  * UTF-16 units, and is converted to the code points a case states.
  */
 final class AcceptVectors {
@@ -44,8 +44,6 @@ final class AcceptVectors {
     private static final String LIST_BEFORE = "a,";
     private static final String LIST_AFTER = ",a";
 
-    /** Reads a canonical text again, whatever the length the case read it under. */
-    private static final AcceptParser WIDEST = Accept.parser().maxLength(8_192).build();
 
     private AcceptVectors() {
     }
@@ -67,33 +65,30 @@ final class AcceptVectors {
     }
 
     /**
-     * How many a case asks of a format of its options, beside its parser: {@code readMediaRange} or {@code readAccept}
-     * of the two whole and three ranged, {@code tryRead} of the same whole and of three ranged, and the check whole
-     * and ranged; and of a field, {@code readString} and the write of the text. The text of {@code accept-text} adds
-     * the write of the value read, and {@code accept-weight} the weight of a format's read.
+     * How many a case asks of a format of its options: {@code readMediaRange} or {@code readAccept} of the two whole
+     * and three ranged, {@code tryRead} of the same whole and of three ranged, and the check whole and ranged; and of a
+     * field, {@code readString} and the write of the text.
      */
     private static final int FORMAT_RANGE = 11;
     private static final int FORMAT_FIELD = 13;
 
     /**
      * How many questions a case of each format asks where it sets no option. {@code list-elements}: a walk of the whole
-     * text and of a {@code StringBuilder}, and of a range in three sequences. {@code media-range}: a parser's
-     * {@code parseRange} of the two whole and three ranged, {@code tryParseRange} whole and of three ranged, and
-     * {@code isValidRange}; and {@code MediaRange.parse}, {@code tryParse} and {@code isValid}. {@code accept}: a parser's
-     * {@code parse} of the two whole and three ranged, {@code tryParse} and {@code isValid}; and {@code Accept.parse},
-     * {@code tryParse} and {@code isValid}. {@code accept-text}: the canonical text of the two whole reads and of three
-     * ranged. {@code accept-weight}: the weight of the field read whole and of three ranged. A case that asks fewer, or
-     * more, fails, so that a format read and not asked is seen.
+     * text and of a {@code StringBuilder}, and of a range in three sequences. {@code media-range} and {@code accept}:
+     * the format's, {@link #FORMAT_RANGE} and {@link #FORMAT_FIELD}. {@code accept-text}: the canonical text of the two
+     * whole reads and of three ranged, and the write of the value read. {@code accept-weight}: the weight of the field
+     * read whole and of three ranged. A case that asks fewer, or more, fails, so that a format read and not asked is
+     * seen.
      */
-    static final Map<String, Integer> QUESTIONS = Map.of("list-elements", 5, "media-range", 13 + FORMAT_RANGE,
-            "accept", 10 + FORMAT_FIELD, "accept-text", 6, "accept-weight", 5);
+    static final Map<String, Integer> QUESTIONS = Map.of("list-elements", 5, "media-range", FORMAT_RANGE,
+            "accept", FORMAT_FIELD, "accept-text", 6, "accept-weight", 4);
 
     /**
-     * How many a case that sets options asks: the parser's questions alone. A case that refuses its options asks one,
-     * the building of the parser.
+     * How many a case that sets options asks: the format's questions. A case that refuses its options asks one, the
+     * building of the format.
      */
-    static final Map<String, Integer> QUESTIONS_UNDER_OPTIONS = Map.of("media-range", 10 + FORMAT_RANGE,
-            "accept", 7 + FORMAT_FIELD);
+    static final Map<String, Integer> QUESTIONS_UNDER_OPTIONS = Map.of("media-range", FORMAT_RANGE,
+            "accept", FORMAT_FIELD);
 
     /** What a case differs in, and how many questions it asked of the library. */
     private static final class Report extends ArrayList<String> {
@@ -200,66 +195,31 @@ final class AcceptVectors {
 
     /** Judges a case of {@code media-range} or {@code accept}, answering the number of questions it must ask. */
     private static int read(Case c, boolean field, Report differences) {
-        Asks asks = field ? FIELD : RANGE;
-        AcceptParser.Builder builder = Accept.parser();
+        AcceptFormat.Builder builder = AcceptFormat.builder();
         if (c.option("min_length") != null) {
             builder.minLength(HubSuite.integer(c.option("min_length")));
         }
         if (c.option("max_length") != null) {
             builder.maxLength(HubSuite.integer(c.option("max_length")));
         }
-        AcceptFormat.Builder formatBuilder = AcceptFormat.builder();
-        if (c.option("min_length") != null) {
-            formatBuilder.minLength(HubSuite.integer(c.option("min_length")));
-        }
-        if (c.option("max_length") != null) {
-            formatBuilder.maxLength(HubSuite.integer(c.option("max_length")));
-        }
         boolean optionsRefused = c.refused() != null && c.refused().options();
         AcceptFormat format;
         try {
-            format = formatBuilder.build();
-        } catch (IllegalArgumentException e) {
-            format = null;
-        }
-        AcceptParser parser;
-        try {
-            parser = builder.build();
+            format = builder.build();
         } catch (IllegalArgumentException e) {
             differences.asked++;
-            if (!optionsRefused || format != null) {
-                differences.add("building the parser was refused: " + e.getMessage() + ", and the format "
-                        + (format == null ? "too" : "was built"));
+            if (!optionsRefused) {
+                differences.add("building the format was refused: " + e.getMessage());
             }
-            return 1;
-        }
-        if (format == null) {
-            differences.asked++;
-            differences.add("building the format was refused, and the parser was built");
             return 1;
         }
         if (optionsRefused) {
             differences.asked++;
-            differences.add("the parser was built, and the case refuses its options");
+            differences.add("the format was built, and the case refuses its options");
             return 1;
         }
         String text = c.input();
         Function<Object, Object> value = field ? AcceptVectors::ranges : AcceptVectors::range;
-        raising(asks.parseName(), text, () -> asks.parse().ask(parser, text), 0, c, value, differences);
-        raising(asks.parseName() + "(StringBuilder)", text, () -> asks.parse().ask(parser, new StringBuilder(text)),
-                0, c, value, differences);
-        for (Buffer b : Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER)) {
-            raising(asks.parseName() + b.range(), text,
-                    () -> asks.parseRange().ask(parser, b.text(), b.from(), b.to()), b.from(), c, value, differences);
-        }
-        quiet(asks.tryParseName(), asks.tryParse().ask(parser, text), c, value, differences);
-        if (!field) {
-            for (Buffer b : Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER)) {
-                quiet("parser.tryParseRange" + b.range(), parser.tryParseRange(b.text(), b.from(), b.to()), c, value,
-                        differences);
-            }
-        }
-        same(asks.isValidName(), asks.isValid().ask(parser, text), c.accepted() != null, differences);
         formatted(c, format, field, value, differences);
         if (field && c.options() == null && c.accepted() != null) {
             // The README's lenient reading gives what a strict read gives of a field it accepts: a check of the
@@ -270,17 +230,7 @@ final class AcceptVectors {
                         ranges(new Accept(lenient))));
             }
         }
-        if (c.options() == null) {
-            String type = field ? "Accept" : "MediaRange";
-            raising(type + ".parse", text, () -> field ? Accept.parse(text) : MediaRange.parse(text), 0, c, value,
-                    differences);
-            quiet(type + ".tryParse", field ? Accept.tryParse(text) : MediaRange.tryParse(text), c, value,
-                    differences);
-            same(type + ".isValid", field ? Accept.isValid(text) : MediaRange.isValid(text), c.accepted() != null,
-                    differences);
-            return QUESTIONS.get(c.format());
-        }
-        return QUESTIONS_UNDER_OPTIONS.get(c.format());
+        return field ? FORMAT_FIELD : FORMAT_RANGE;
     }
 
     /** The case through a format of its options, as {@link #FORMAT_RANGE} and {@link #FORMAT_FIELD} count it. */
@@ -343,26 +293,6 @@ final class AcceptVectors {
 
     /** Writes and reads a value again, whatever the length the case read it under. */
     private static final AcceptFormat WIDEST_FORMAT = AcceptFormat.builder().maxLength(8_192).build();
-
-    private interface Whole<T> {
-        T ask(AcceptParser parser, CharSequence text);
-    }
-
-    private interface Ranged<T> {
-        T ask(AcceptParser parser, CharSequence text, int from, int to);
-    }
-
-    /** A parser's reads of one format, of a field or of a range alone, and their names. */
-    private record Asks(String parseName, Whole<Object> parse, Ranged<Object> parseRange, String tryParseName,
-                        Whole<Optional<?>> tryParse, String isValidName, Whole<Boolean> isValid) {
-    }
-
-    private static final Asks FIELD = new Asks("parser.parse", AcceptParser::parse, AcceptParser::parse,
-            "parser.tryParse", AcceptParser::tryParse, "parser.isValid", AcceptParser::isValid);
-
-    private static final Asks RANGE = new Asks("parser.parseRange", AcceptParser::parseRange,
-            AcceptParser::parseRange, "parser.tryParseRange", AcceptParser::tryParseRange, "parser.isValidRange",
-            AcceptParser::isValidRange);
 
     private static void raising(String name, String text, Supplier<Object> call, int offset, Case c,
                                 Function<Object, Object> value, Report differences) {
@@ -429,10 +359,11 @@ final class AcceptVectors {
 
     private static void text(Case c, Report differences) {
         String text = c.input();
-        written("Accept.parse", () -> Accept.parse(text), c, differences);
-        written("parser.parse(StringBuilder)", () -> AcceptParser.ANY.parse(new StringBuilder(text)), c, differences);
+        written("Accept.parse", () -> AcceptFormat.STANDARD.readAccept(text), c, differences);
+        written("STANDARD.readAccept(StringBuilder)", () -> AcceptFormat.STANDARD.readAccept(new StringBuilder(text)), c,
+                differences);
         for (Buffer b : Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER)) {
-            written("parser.parse" + b.range(), () -> AcceptParser.ANY.parse(b.text(), b.from(), b.to()), c,
+            written("STANDARD.readAccept" + b.range(), () -> AcceptFormat.STANDARD.readAccept(b.text(), b.from(), b.to()), c,
                     differences);
         }
         differences.asked++;
@@ -460,7 +391,7 @@ final class AcceptVectors {
         String text = read.toString();
         if (!text.equals(c.accepted())) {
             differences.add(HubSuite.differs(name + " then toString", c.accepted(), text));
-        } else if (!read.equals(WIDEST.tryParse(text).orElse(null))) {
+        } else if (!read.equals(WIDEST_FORMAT.tryReadAccept(text).orElse(null))) {
             differences.add(name + " then toString wrote a text that does not read back to the same ranges");
         }
     }
@@ -477,15 +408,15 @@ final class AcceptVectors {
         }
         MediaType mediaType;
         try {
-            mediaType = MediaType.parse(type);
+            mediaType = MediaTypeFormat.STANDARD.readMediaType(type);
         } catch (RuntimeException e) {
             differences.add("MediaType.parse of the media type raised " + e);
             return;
         }
-        weighed("Accept.parse", () -> Accept.parse(field), mediaType, c, differences);
-        weighed("format.readAccept", () -> AcceptFormat.STANDARD.readAccept(field), mediaType, c, differences);
+        weighed("Accept.parse", () -> AcceptFormat.STANDARD.readAccept(field), mediaType, c, differences);
         for (Buffer b : Buffer.about(field, NAME_CHARACTER, NAME_CHARACTER)) {
-            weighed("parser.parse" + b.range(), () -> AcceptParser.ANY.parse(b.text(), b.from(), b.to()), mediaType,
+            weighed("STANDARD.readAccept" + b.range(), () -> AcceptFormat.STANDARD.readAccept(b.text(), b.from(), b.to()),
+                    mediaType,
                     c, differences);
         }
     }

@@ -178,8 +178,9 @@ class FieldListTest {
 
     /**
      * The README's lenient reading of an {@code Accept}: over each text {@code AcceptTest.ACCEPTED} holds it gives
-     * exactly what {@link Accept#parse} gives, and over one with a malformed element it keeps the others. The suite's
-     * reader, {@code AcceptVectors}, holds it to every accepted {@code accept} case of the hub that sets no option.
+     * exactly what {@link AcceptFormat#readAccept} gives, and over one with a malformed element it keeps the others.
+     * The suite's reader, {@code AcceptVectors}, holds it to every accepted {@code accept} case of the hub that sets no
+     * option.
      */
     @Test
     void theReadmesLenientReadingIsAcceptsWhereNoElementIsMalformed() throws Exception {
@@ -188,18 +189,19 @@ class FieldListTest {
                 "for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;"));
         assertTrue(readme.contains("        from = FieldGrammar.listElementStart(text, to, n)) {"));
         assertTrue(readme.contains("    to = FieldGrammar.listElementEnd(text, from, n);"));
-        assertTrue(readme.contains("    AcceptParser.ANY.tryParseRange(text, from, to).ifPresent(ranges::add);"));
+        assertTrue(readme.contains("    AcceptFormat.STANDARD.tryReadMediaRange(text, from, to).ifPresent(ranges::add);"));
         for (String text : AcceptTest.ACCEPTED.keySet()) {
             List<MediaRange> lenient = lenient(text);
-            assertEquals(Accept.parse(text).ranges(), lenient, text);
+            assertEquals(AcceptFormat.STANDARD.readAccept(text).ranges(), lenient, text);
             for (int i = 0; i < lenient.size(); i++) {
-                assertEquals(Accept.parse(text).ranges().get(i).weight(), lenient.get(i).weight(), text);
+                assertEquals(AcceptFormat.STANDARD.readAccept(text).ranges().get(i).weight(), lenient.get(i).weight(), text);
             }
         }
         List<MediaRange> kept = lenient("text/html, a/b;q=2, */*;q=0.1, texthtml");
-        assertEquals(Accept.parse("text/html, */*;q=0.1").ranges(), kept);
-        Accept joined = Accept.parse(String.join(", ", kept.stream().map(MediaRange::toString).toList()));
-        assertEquals(100, joined.weight(MediaType.parse("image/png")));
+        assertEquals(AcceptFormat.STANDARD.readAccept("text/html, */*;q=0.1").ranges(), kept);
+        Accept joined = AcceptFormat.STANDARD.readAccept(String.join(", ", kept.stream().map(MediaRange::toString)
+                .toList()));
+        assertEquals(100, joined.weight(MediaTypeFormat.STANDARD.readMediaType("image/png")));
     }
 
     /** The README's lenient reading, as it is written there. */
@@ -209,7 +211,7 @@ class FieldListTest {
         for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;
                 from = FieldGrammar.listElementStart(text, to, n)) {
             to = FieldGrammar.listElementEnd(text, from, n);
-            AcceptParser.ANY.tryParseRange(text, from, to).ifPresent(ranges::add);
+            AcceptFormat.STANDARD.tryReadMediaRange(text, from, to).ifPresent(ranges::add);
         }
         return ranges;
     }

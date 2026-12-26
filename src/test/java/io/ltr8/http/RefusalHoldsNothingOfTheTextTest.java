@@ -29,18 +29,18 @@ import org.junit.jupiter.api.function.Executable;
 class RefusalHoldsNothingOfTheTextTest {
 
     /**
-     * Each refused text with the options of the parser that refuses it. The texts are of upper-case letters no message
+     * Each refused text with the options of the format that refuses it. The texts are of upper-case letters no message
      * spells, so that any three characters of one in a message are a piece of it.
      */
-    private static final MediaTypeParser.Builder<MediaType> ANY = MediaType.parser();
-    private static final Map<String, MediaTypeParser.Builder<MediaType>> REFUSED = refused();
+    private static final MediaTypeFormat.Builder ANY = MediaTypeFormat.builder();
+    private static final Map<String, MediaTypeFormat.Builder> REFUSED = refused();
 
     @Test
     void noRefusalHoldsAPieceOfTheTextOrACause() throws Exception {
         Set<Reason> reasons = EnumSet.noneOf(Reason.class);
         Set<Constraint> constraints = EnumSet.noneOf(Constraint.class);
         int refusals = 0;
-        for (Map.Entry<String, MediaTypeParser.Builder<MediaType>> each : REFUSED.entrySet()) {
+        for (Map.Entry<String, MediaTypeFormat.Builder> each : REFUSED.entrySet()) {
             String text = each.getKey();
             for (RuntimeException refused : refusals(each.getValue(), text)) {
                 assertNull(refused.getCause(), refused::getMessage);
@@ -58,15 +58,15 @@ class RefusalHoldsNothingOfTheTextTest {
         }
         assertEquals(EnumSet.allOf(Reason.class), reasons);
         assertEquals(EnumSet.allOf(Constraint.class), constraints);
-        assertEquals(287, refusals);
+        assertEquals(268, refusals);
     }
 
     /**
-     * Each refused text of {@code Accept} with the options of the parser that refuses it, of upper-case letters as
+     * Each refused text of {@code Accept} with the options of the format that refuses it, of upper-case letters as
      * above: every reason and both constraints, in a field and in a range alone.
      */
-    private static final AcceptParser.Builder ACCEPT_ANY = Accept.parser();
-    private static final Map<String, AcceptParser.Builder> ACCEPT_REFUSED = acceptRefused();
+    private static final AcceptFormat.Builder ACCEPT_ANY = AcceptFormat.builder();
+    private static final Map<String, AcceptFormat.Builder> ACCEPT_REFUSED = acceptRefused();
 
     @Test
     void noRefusalOfAcceptHoldsAPieceOfTheTextOrACause() throws Exception {
@@ -74,7 +74,7 @@ class RefusalHoldsNothingOfTheTextTest {
         Set<AcceptConstraintException.Constraint> constraints =
                 EnumSet.noneOf(AcceptConstraintException.Constraint.class);
         int refusals = 0;
-        for (Map.Entry<String, AcceptParser.Builder> each : ACCEPT_REFUSED.entrySet()) {
+        for (Map.Entry<String, AcceptFormat.Builder> each : ACCEPT_REFUSED.entrySet()) {
             String text = each.getKey();
             for (RuntimeException refused : acceptRefusals(each.getValue(), text)) {
                 assertNull(refused.getCause(), refused::getMessage);
@@ -98,17 +98,17 @@ class RefusalHoldsNothingOfTheTextTest {
     /** Every option that builds no parser of {@code Accept} is refused with no cause, naming only the figure given. */
     @Test
     void optionsOfAcceptThatBuildNoParserAreRefusedWithNoCause() {
-        for (Executable build : List.<Executable>of(() -> Accept.parser().maxLength(0).build(),
-                () -> Accept.parser().maxLength(8_193).build(), () -> Accept.parser().minLength(-1).build(),
-                () -> Accept.parser().minLength(2_000).build())) {
+        for (Executable build : List.<Executable>of(() -> AcceptFormat.builder().maxLength(0).build(),
+                () -> AcceptFormat.builder().maxLength(8_193).build(), () -> AcceptFormat.builder().minLength(-1).build(),
+                () -> AcceptFormat.builder().minLength(2_000).build())) {
             IllegalArgumentException refused = assertThrows(IllegalArgumentException.class, build);
             assertNull(refused.getCause());
             assertEquals(0, refused.getSuppressed().length);
         }
         assertEquals("the text is longer than maxLength, 5 code points",
-                message(() -> Accept.parser().maxLength(5).build().parse("QZX/WVK")));
+                message(() -> AcceptFormat.builder().maxLength(5).build().readAccept("QZX/WVK")));
         assertEquals("the text is shorter than minLength, 100 code points",
-                message(() -> Accept.parser().minLength(100).build().parseRange("QZX/WVK")));
+                message(() -> AcceptFormat.builder().minLength(100).build().readMediaRange("QZX/WVK")));
     }
 
     /**
@@ -118,29 +118,29 @@ class RefusalHoldsNothingOfTheTextTest {
     private static final int REFUSALS_OF_ACCEPT = 19 * 13 + 3 * 9;
 
     /**
-     * {@code text} refused by every path of {@code Accept}: a parser of the options reading a field whole over a
+     * {@code text} refused by every path of {@code Accept}: a format of the options reading a field whole over a
      * {@code String}, a {@code StringBuilder} and a {@code CharBuffer}, and ranged in a longer buffer over two kinds;
-     * reading a range alone whole, and ranged over two kinds; and with no option, {@link Accept#parse} and
-     * {@link MediaRange#parse}, and {@link AcceptParser#ANY}'s whole reads. A text with a comma is refused as a range
-     * alone for that comma.
+     * reading a range alone whole, and ranged over two kinds; and with no option, {@link AcceptFormat#STANDARD}'s whole
+     * reads. A text with a comma is refused as a range alone for that comma.
      */
-    private static List<RuntimeException> acceptRefusals(AcceptParser.Builder options, String text) {
+    private static List<RuntimeException> acceptRefusals(AcceptFormat.Builder options, String text) {
         String buffer = "xy" + text + "z";
         int to = 2 + text.length();
-        AcceptParser parser = options.build();
+        AcceptFormat parser = options.build();
         List<Executable> parses = new ArrayList<>(List.of(
-                () -> parser.parse(text),
-                () -> parser.parse(new StringBuilder(text)),
-                () -> parser.parse(CharBuffer.wrap(text)),
-                () -> parser.parse(buffer, 2, to),
-                () -> parser.parse(CharBuffer.wrap(buffer), 2, to),
-                () -> parser.parseRange(text),
-                () -> parser.parseRange(new StringBuilder(text)),
-                () -> parser.parseRange(buffer, 2, to),
-                () -> parser.parseRange(new StringBuilder(buffer), 2, to)));
+                () -> parser.readAccept(text),
+                () -> parser.readAccept(new StringBuilder(text)),
+                () -> parser.readAccept(CharBuffer.wrap(text)),
+                () -> parser.readAccept(buffer, 2, to),
+                () -> parser.readAccept(CharBuffer.wrap(buffer), 2, to),
+                () -> parser.readMediaRange(text),
+                () -> parser.readMediaRange(new StringBuilder(text)),
+                () -> parser.readMediaRange(buffer, 2, to),
+                () -> parser.readMediaRange(new StringBuilder(buffer), 2, to)));
         if (options == ACCEPT_ANY) {
-            parses.addAll(List.of(() -> Accept.parse(text), () -> MediaRange.parse(text),
-                    () -> AcceptParser.ANY.parse(text), () -> AcceptParser.ANY.parseRange(text)));
+            parses.addAll(List.of(() -> AcceptFormat.STANDARD.readAccept(text), () ->
+                    AcceptFormat.STANDARD.readMediaRange(text),
+                    () -> AcceptFormat.STANDARD.readAccept(text), () -> AcceptFormat.STANDARD.readMediaRange(text)));
         }
         List<RuntimeException> refused = new ArrayList<>();
         for (Executable parse : parses) {
@@ -149,8 +149,8 @@ class RefusalHoldsNothingOfTheTextTest {
         return refused;
     }
 
-    private static Map<String, AcceptParser.Builder> acceptRefused() {
-        AcceptParser.Builder any = ACCEPT_ANY;
+    private static Map<String, AcceptFormat.Builder> acceptRefused() {
+        AcceptFormat.Builder any = ACCEPT_ANY;
         return Map.ofEntries(
                 Map.entry("QZXWV", any),
                 Map.entry("QZX/WVK, QZXWV", any),
@@ -171,9 +171,9 @@ class RefusalHoldsNothingOfTheTextTest {
                 Map.entry("QZX/WVK;Q=2", any),
                 Map.entry("QZX/WVK;Q=\"0\"", any),
                 Map.entry("QZX/" + "W".repeat(2_000), any),
-                Map.entry("QZX/WVKJ", Accept.parser().minLength(100)),
-                Map.entry("QZX/WVKX", Accept.parser().maxLength(5)),
-                Map.entry("QZX/WVKXJ;QZ=VK", Accept.parser().maxLength(5)));
+                Map.entry("QZX/WVKJ", AcceptFormat.builder().minLength(100)),
+                Map.entry("QZX/WVKX", AcceptFormat.builder().maxLength(5)),
+                Map.entry("QZX/WVKXJ;QZ=VK", AcceptFormat.builder().maxLength(5)));
     }
 
     /** A caller's own misuse of {@link MediaType#of} is told by its ranges, and holds nothing of the text either. */
@@ -206,18 +206,19 @@ class RefusalHoldsNothingOfTheTextTest {
 
     @Test
     void aMessageStatesTheReasonTheIndexAndTheLengthAlone() {
-        assertEquals("the text has no '/', and a media type is a type and a subtype", message(() -> MediaType.parse(
+        assertEquals("the text has no '/', and a media type is a type and a subtype", message(() ->
+                MediaTypeFormat.STANDARD.readMediaType(
                 "QZXWV")));
         assertEquals("at index 3, the text has a type beginning with a character other than a letter or digit "
-                + "(RFC 6838 §4.2)", message(() -> MediaTypeParser.ANY.parse("xyz@QZ/ZXW", 3, 10)));
+                + "(RFC 6838 §4.2)", message(() -> MediaTypeFormat.STANDARD.readMediaType("xyz@QZ/ZXW", 3, 10)));
         assertEquals("at index 0, the text has a type of 128 characters, and a type is 1 to 127 (RFC 6838 §4.2)",
-                message(() -> MediaType.parse("Q".repeat(128) + "/ZXW")));
+                message(() -> MediaTypeFormat.STANDARD.readMediaType("Q".repeat(128) + "/ZXW")));
         assertEquals("at index 13, the text has a parameter whose name an earlier one has, and parameters are a map",
-                message(() -> MediaType.parse("QZX/WVK;JQ=V;JQ=K")));
+                message(() -> MediaTypeFormat.STANDARD.readMediaType("QZX/WVK;JQ=V;JQ=K")));
         assertEquals("the text is longer than maxLength, 5 code points",
-                message(() -> MediaType.parser().maxLength(5).build().parse("QZX/WVK")));
+                message(() -> MediaTypeFormat.builder().maxLength(5).build().readMediaType("QZX/WVK")));
         assertEquals("the media type has a type that is not admitted",
-                message(() -> MediaType.parser().types("text").build().parse("QZX/WVK")));
+                message(() -> MediaTypeFormat.builder().types("text").build().readMediaType("QZX/WVK")));
     }
 
     private static String message(Executable parse) {
@@ -256,26 +257,25 @@ class RefusalHoldsNothingOfTheTextTest {
 
     /**
      * {@code text} refused by every path: whole over a {@code String}, a {@code StringBuilder} and a
-     * {@code CharBuffer}, ranged in a longer buffer, by a parser of the options built without functions and with the
-     * held media types' value function, and by the held media types' own parse.
+     * {@code CharBuffer}, ranged in a longer buffer, by a format of the options reading a media type and reading the
+     * held media types' value, and by the held media types' own parse.
      */
-    private static List<RuntimeException> refusals(MediaTypeParser.Builder<MediaType> options, String text) {
+    private static List<RuntimeException> refusals(MediaTypeFormat.Builder options, String text) {
         String buffer = "xy" + text + "z";
         int to = 2 + text.length();
-        MediaTypeParser<MediaType> parser = options.build();
-        MediaTypeParser<MediaType> held = options.reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing()).build();
+        MediaTypeFormat parser = options.build();
         List<Executable> parses = new ArrayList<>(List.of(
-                () -> parser.parse(text),
-                () -> parser.parse(new StringBuilder(text)),
-                () -> parser.parse(CharBuffer.wrap(text)),
-                () -> parser.parse(buffer, 2, to),
-                () -> parser.parse(CharBuffer.wrap(buffer), 2, to),
-                () -> held.parse(text),
-                () -> held.parse(new StringBuilder(buffer), 2, to),
-                () -> held.parse(CharBuffer.wrap(buffer), 2, to)));
+                () -> parser.readMediaType(text),
+                () -> parser.readMediaType(new StringBuilder(text)),
+                () -> parser.readMediaType(CharBuffer.wrap(text)),
+                () -> parser.readMediaType(buffer, 2, to),
+                () -> parser.readMediaType(CharBuffer.wrap(buffer), 2, to),
+                () -> parser.readValue(text, HeldMediaTypes.COMMON),
+                () -> parser.readValue(new StringBuilder(buffer), 2, to, HeldMediaTypes.COMMON),
+                () -> parser.readValue(CharBuffer.wrap(buffer), 2, to, HeldMediaTypes.COMMON)));
         if (options == ANY) {
-            parses.addAll(List.of(() -> MediaType.parse(text), () -> MediaTypeParser.ANY.parse(text),
-                    () -> MediaTypeParser.ANY.parse(buffer, 2, to), () -> HeldMediaTypes.COMMON.parse(text),
+            parses.addAll(List.of(() -> MediaTypeFormat.STANDARD.readMediaType(text),
+                    () -> MediaTypeFormat.STANDARD.readMediaType(buffer, 2, to), () -> HeldMediaTypes.COMMON.parse(text),
                     () -> HeldMediaTypes.COMMON.parse(buffer, 2, to)));
         }
         List<RuntimeException> refused = new ArrayList<>();
@@ -285,8 +285,8 @@ class RefusalHoldsNothingOfTheTextTest {
         return refused;
     }
 
-    private static Map<String, MediaTypeParser.Builder<MediaType>> refused() {
-        MediaTypeParser.Builder<MediaType> any = ANY;
+    private static Map<String, MediaTypeFormat.Builder> refused() {
+        MediaTypeFormat.Builder any = ANY;
         return Map.ofEntries(
                 Map.entry("QZXWV", any),
                 Map.entry("QZX/*", any),
@@ -307,10 +307,10 @@ class RefusalHoldsNothingOfTheTextTest {
                 Map.entry("QZX/WVK;JQ=", any),
                 Map.entry("QZX/WVK;JQ=V;JQ=K", any),
                 Map.entry("QZX/" + "W".repeat(2_000), any),
-                Map.entry("QZX/WVKJ", MediaType.parser().minLength(100)),
-                Map.entry("QZX/WVKX", MediaType.parser().maxLength(5)),
-                Map.entry("QZX/WVK;JQ=V", MediaType.parser().allowParameters(false)),
-                Map.entry("QZX/WVK", MediaType.parser().types("text")),
-                Map.entry("QZX/WVK+XQZ", MediaType.parser().suffixes("json")));
+                Map.entry("QZX/WVKJ", MediaTypeFormat.builder().minLength(100)),
+                Map.entry("QZX/WVKX", MediaTypeFormat.builder().maxLength(5)),
+                Map.entry("QZX/WVK;JQ=V", MediaTypeFormat.builder().allowParameters(false)),
+                Map.entry("QZX/WVK", MediaTypeFormat.builder().types("text")),
+                Map.entry("QZX/WVK+XQZ", MediaTypeFormat.builder().suffixes("json")));
     }
 }

@@ -58,17 +58,17 @@ in its message, its accessors or a cause, of which it has none. Its message stat
 name's length is the reason, that length, as
 `at index 0, the text has a type of 128 characters, and a type is 1 to 127 (RFC 6838 §4.2)`. A caller who wants to
 show the text quotes it itself, with ltr8-unicode-units' `Quote.of`. An argument the caller gave, a type or suffix
-listed to a parser's builder, is the caller's own and is quoted in the message that refuses it. Refusals are not
+listed to a format's builder, is the caller's own and is quoted in the message that refuses it. Refusals are not
 meant to be serialized; no serialized form is kept between versions.
 
 A text of more than 1,024 code points is refused for its length, unless the caller sets another bound:
 [below](#the-bound-on-a-texts-length).
 
-A configured parser also refuses a media type its options do not admit: one with parameters, a top-level type not
-listed, or a subtype that neither is nor ends `+` and a structured suffix listed. That refusal is a
+A format built with options also refuses a media type its options do not admit: one with parameters, a top-level
+type not listed, or a subtype that neither is nor ends `+` and a structured suffix listed. That refusal is a
 `MediaTypeConstraintException`, a different type, whose `constraint()` names the option. It holds nothing of the
-text either, the media type refused included; a caller that wants that value parses the text with
-`MediaTypeParser.ANY`.
+text either, the media type refused included; a caller that wants that value reads the text with
+`MediaTypeFormat.STANDARD`.
 A minor version may add a constraint; a caller that matches every constraint keeps a default arm.
 
 Both are a `MediaTypeParserException`, a sealed base that permits these two kinds and no other, and which extends
@@ -77,7 +77,7 @@ Both are a `MediaTypeParserException`, a sealed base that permits these two kind
 
 ```java
 try {
-    return MediaType.parse(text);
+    return MediaTypeFormat.STANDARD.readMediaType(text);
 } catch (MediaTypeParserException e) {
     throw switch (e) {
         case MediaTypeSyntaxException s -> new BadRequest("not a media type: " + s.reason());
@@ -99,8 +99,8 @@ Every read of a media type holds its text to a maximum length:
 
 | What is read | Default `maxLength` | At most | What is counted |
 |---|---|---|---|
-| a media type, by every read of `MediaType`, `MediaTypeParser` and `HeldMediaTypes` | 1,024 | 8,192 | code points of the text |
-| the value of an `Accept` field, by every read of `Accept` and `AcceptParser` | 1,024 | 8,192 | code points of the text |
+| a media type, by every read and write of `MediaTypeFormat`, and by `HeldMediaTypes.parse` | 1,024 | 8,192 | code points of the text |
+| the value of an `Accept` field, by every read and write of `AcceptFormat` | 1,024 | 8,192 | code points of the text |
 
 The bound is this library's: the RFCs give a media type none, but for the 127 characters of a type and of a subtype,
 which stand beside it. It is of the whole text as it is written, parameters, quotes and spaces included, or of the range
@@ -117,23 +117,23 @@ tell which of its own settings refused the text, and its message states it too, 
 `the text is longer than maxLength, 1024 code points`. A constraint judged on the media type has no figure, and its
 `bound()` is -1.
 
-**To tell a text too long from one that is no media type** where `tryParse` is empty or `isValid` false, `parse` the text
-and catch the one exception or the other, or build the parser with a `MediaTypeRefusal`
-([below](#the-callers-functions)): it is called at `length` for the one and at `syntax` for the other, and nothing is
-thrown.
+**To tell a text too long from one that is no media type** where `tryReadMediaType` is empty or `isValid` false,
+read the text and catch the one exception or the other, or build the format with a `ReadRefusal`
+([below](#the-callers-functions)): it is called at `length` for the one and at `syntax` for the other, and answers
+what is thrown.
 
-**To raise it**, a caller makes a parser:
+**To raise it**, a caller makes a format:
 
 ```java
-MediaTypeParser<MediaType> longer = MediaType.parser().maxLength(4_096).build();
-MediaType signed = longer.parse("multipart/signed;micalg=\"" + "a".repeat(2_000) + "\"");   // MediaType.parse refuses it
+MediaTypeFormat longer = MediaTypeFormat.builder().maxLength(4_096).build();
+longer.readMediaType("multipart/signed;micalg=\"" + "a".repeat(2_000) + "\"");   // STANDARD refuses it
 ```
 
 The options are `maxLength`, from 1 to the table's At most, and `minLength`, which is 0 unless it is set. Any
 other `maxLength`, a negative `minLength`, or one greater than `maxLength` is refused by `build()` with an
-`IllegalArgumentException`. There is no way to say no bound: a text longer than 8,192 code points takes a parser of the
-caller's own. **A value is written whatever its length**, so `toString()` may give a text longer than a read takes, and
-no `MediaType` a caller holds is refused by `violation` for a length.
+`IllegalArgumentException`. There is no way to say no bound: a text longer than 8,192 code points takes a reader of the
+caller's own. **A value holds no bound**, so `toString()` may give a text longer than a read takes. A format's write
+holds the text it would write to the format's bound, as its read does, and `violation` names the length it breaks.
 
 `FieldGrammar` holds no text to a length, and each of its questions takes time linear in the text. A question that
 answers whether, or an index, builds nothing and reads each character once at most, but the list's two:
@@ -145,136 +145,42 @@ quoted string that holds a `quoted-pair` a second time to unescape it. `tokenOrQ
 three times and builds a text at most two characters longer than twice the value. A caller that reads a field bounds
 the field.
 
-An `Accept` value is held to its bound in the same way, by `Accept.parser().maxLength(n).build()`, and refused past it
+An `Accept` value is held to its bound in the same way, by `AcceptFormat.builder().maxLength(n).build()`, and refused past it
 with an `AcceptConstraintException` ([below](#accept)).
 
 ## Use
 
 ```java
-MediaType type = MediaType.parse("Text/HTML; Charset=\"UTF-8\"");       // MediaTypeSyntaxException if not
+MediaType type = MediaTypeFormat.STANDARD.readMediaType("Text/HTML; Charset=\"UTF-8\"");   // MediaTypeSyntaxException if not
 type.type();                                                             // "text"
 type.parameters();                                                       // {charset=utf-8}
 type.toString();                                                         // "text/html;charset=utf-8"
-MediaType.parse("application/ld+json").suffix();                         // Optional[json]
-Optional<MediaType> maybe = MediaType.tryParse(text);                    // empty if not
-boolean isOne = MediaType.isValid(text);
-```
-
-A configured parser reads as `MediaType.parse` does and judges what it read against its options:
-
-```java
-MediaTypeParser<MediaType> json = MediaType.parser().allowParameters(false).types("application").suffixes("json")
-        .build();
-json.parse("application/ld+json");                                       // a MediaType
-json.tryParse("application/xml");                                        // Optional.empty(): no json suffix
-json.parse("text/html");                                                 // MediaTypeConstraintException: TYPES
-json.violation(MediaType.parse("application/json;q=1"));                 // Optional[ALLOW_PARAMETERS]
-MediaType.parser().maxLength(8_192).build();                             // a text longer than the default 1,024 code points
-```
-
-`MediaTypeParser.ANY` is the parser with no option set. A list is the set it holds: an unset `types` or `suffixes`
-admits every media type, and an empty one admits none, so `build()` refuses it. A parser is immutable, and safe to share
-between threads where its two functions are, as the library's own are.
-
-## The caller's functions
-
-The library scans and judges; the caller can decide what is built, once, on the parser's builder.
-`reading(value, refusal)` takes a `MediaTypeValue<T>`, which makes the result from the text and the ranges of its
-components (the type is `[from, slash)`, the subtype `[slash + 1, subtypeEnd)`, the parameters `[subtypeEnd, to)`), and
-a `MediaTypeRefusal<T>`, which answers text that is not a media type (with the reason and the index
-`MediaTypeSyntaxException` would carry), text of a length the options refuse (with the constraint and the bound), or a
-media type they refuse (with the constraint and the same ranges), and `build()` gives a `MediaTypeParser<T>`. Its
-`parse(text)` and `parse(text, from, to)` return a `T`. Each function receives the text and the range given, so a
-function that captures nothing serves every call. A refusal returns the result or throws; what it returns is not
-judged again. The text and the options are judged in place before the value function is called, so a refused media
-type is never built.
-
-A builder not given `reading` builds a `MediaTypeParser<MediaType>`, with `MediaType::of` and
-`MediaTypeRefusal.throwing()`. `reading` returns a builder of its own, with the options set so far, and leaves the one
-it is called on as it was. `tryParse` makes its value with the parser's value function and answers a refusal empty
-itself, never calling the parser's refusal; `isValid` and `violation` call neither function, and state what the
-options admit.
-
-`MediaTypeRefusal` has three methods, each the caller's to answer and none throwing unless the caller's does: every
-parser has a bound on a text's length, whatever its options, so a refusal that answered only `syntax` would be thrown
-at for a long text. `MediaTypeRefusal.of(syntax, length, constraint)` makes one of three lambdas, one a kind.
-`MediaTypeSyntaxException.detail`
-words a refusal from the arguments `syntax` receives, for a caller that leads with its own subject and builds no
-exception of the library's. `MediaType.of` judges the components again as it builds, so no arguments a parse would
-not give make a media type.
-
-```java
-// The caller's own exception: one exception per refusal, not two. Built once, immutable, and safe to share where
-// its functions are.
-MediaTypeParser<MediaType> request = MediaType.parser().types("application").suffixes("json")
-        .reading(MediaType::of, MediaTypeRefusal.of(
-                (t, from, to, reason, index) -> {
-                    throw new BadRequest("not a media type: it "
-                            + MediaTypeSyntaxException.detail(t, from, to, reason, index));
-                },
-                (t, from, to, constraint, bound) -> {
-                    throw new BadRequest("a media type is at most " + bound + " code points");
-                },
-                (t, from, to, constraint, slash, subtypeEnd) -> {
-                    throw new BadRequest("not a JSON media type");
-                }))
-        .build();
-MediaType type = request.parse(text);
-MediaType read = request.parse(buffer, from, to);
-```
-
-What a parser returns is the caller's type, so a parser can also validate and say why. A `MediaTypeParser<Boolean>`
-answers `Boolean.TRUE` where `isValid` answers true and `Boolean.FALSE` where it answers false, its refusal first
-keeping the reason and the index where the caller holds them, which `isValid` does not give. Its functions return
-instances held, so a valid text allocates nothing, whole or ranged: the table's row of a held value and a held
-sentinel ([below](#what-a-parse-allocates)). Every refusal writes both of the holder's fields, a constraint's
-index as -1 since it has none, so nothing is left from an earlier refusal, and the parser is one thread's.
-
-```java
-final class Why { Enum<?> code; int index = -1; }   // a MediaTypeSyntaxException.Reason, or a Constraint
-Why why = new Why();
-MediaTypeParser<Boolean> valid = MediaType.parser()
-        .reading((t, from, to, slash, subtypeEnd) -> Boolean.TRUE, MediaTypeRefusal.of(
-                (t, from, to, reason, index) -> {
-                    why.code = reason;
-                    why.index = index;
-                    return Boolean.FALSE;
-                },
-                (t, from, to, constraint, bound) -> {
-                    why.code = constraint;
-                    why.index = -1;
-                    return Boolean.FALSE;
-                },
-                (t, from, to, constraint, slash, subtypeEnd) -> {
-                    why.code = constraint;
-                    why.index = -1;
-                    return Boolean.FALSE;
-                }))
-        .build();
-if (!valid.parse(buffer, from, to)) {
-    report(why.code, why.index);                                         // as MEDIA_RANGE at 6 for "<text/*>", 1, 7
-}
+MediaTypeFormat.STANDARD.readMediaType("application/ld+json").suffix();  // Optional[json]
+Optional<MediaType> maybe = MediaTypeFormat.STANDARD.tryReadMediaType(text);   // empty if not
+boolean isOne = MediaTypeFormat.STANDARD.isValid(text);
 ```
 
 ## The formats
 
 `MediaTypeFormat` and `AcceptFormat` each read and write their values under one set of options, built once by
-`builder()...build()`: an experiment of the design issue ltr8-io/ltr8-io-standards#99, beside the parsers. The builder
-states what is valid, with the parsers' options under their names, and the two refusals, `readRefusal` and
-`writeRefusal`. `STANDARD` is the format of no option set. A format is immutable, and as safe to share between threads
-as its refusals are.
+`builder()...build()`: an experiment of the design issue ltr8-io/ltr8-io-standards#99. The builder states what is
+valid, and the two refusals, `readRefusal` and `writeRefusal`. `STANDARD` is the format of no option set. A list is the
+set it holds: an unset `types` or `suffixes` admits every media type, and an empty one admits none, so `build()`
+refuses it. A format is immutable, and as safe to share between threads as its refusals are; the library's own are.
+A builder may be changed after it builds, and builds another format.
 
 ```java
 MediaTypeFormat json = MediaTypeFormat.builder().allowParameters(false).types("application").suffixes("json")
         .build();
 MediaType read = json.readMediaType("Application/LD+JSON");             // MediaTypeConstraintException if refused
+json.tryReadMediaType("application/xml");                               // Optional.empty(): no json suffix
 json.readString("Application/LD+JSON");                                 // "Application/LD+JSON", judged and as given
 json.readValue(text, HeldMediaTypes.COMMON);                            // the caller's value function, at the read
-json.tryReadMediaType(text);                                            // Optional.empty() where a read refuses
 json.isValid(buffer, from, to);                                         // no exception made, no refusal called
 StringBuilder sink = new StringBuilder();
 json.write(sink, read);                                                 // "application/ld+json"
 json.violation(MediaTypeFormat.STANDARD.readMediaType("text/html"));    // Optional[TYPES]
+MediaTypeFormat.builder().maxLength(8_192).build();                     // a text longer than the default 1,024
 
 Accept accept = AcceptFormat.STANDARD.readAccept("text/html,*/*;Q=0.8");
 AcceptFormat.STANDARD.write(sink.append(' '), accept);                  // "text/html, */*;q=0.8"
@@ -289,8 +195,8 @@ a refused text. `tryRead` and each name answer empty in place of refusing; `isVa
 `isValidMediaRange`, answer whether a read would succeed. Neither calls a refusal, and neither makes an exception, a
 value or a range. No read takes octets: the library reads characters (the hub's `docs/differences.md`).
 
-**A refusal** answers the exception to throw, and never a value. `ReadRefusal` is handed what `MediaTypeRefusal` is
-handed, the sequence, the range and why, and `throwing()` answers the library's own exceptions. A write's refusal,
+**A refusal** answers the exception to throw, and never a value. `ReadRefusal` is handed the sequence, the range and why,
+and `throwing()` answers the library's own exceptions. A write's refusal,
 `WriteRefusal`, is handed the text, the range, the reason and the index where a text written as given is refused, and
 otherwise the constraint and, of a length, its bound: a write of a value has no text to index. Neither interface has a
 default or a factory of lambdas, so that each kind of refusal is answered by the caller. Each format has its own pair,
@@ -318,7 +224,90 @@ RFC 9110 section 5.3 advises, and a range writes its weight last, as `;q=` and t
 it is 1. The text of a caller's own spelling is kept by the write of a `String` or of the parts.
 
 `violation(value)` is what a write of the value would be refused for, its length included, or empty where it would be
-written; the parser's `violation` names no length. A format's option accessors answer what it was built with.
+written. A format's option accessors answer what it was built with.
+
+## The caller's functions
+
+The library scans and judges; the caller can decide what is built, at the read, and what is thrown, on the builder.
+`readValue(text, value)` takes a `MediaTypeValue<T>`, which makes the result from the text and the ranges of its
+components (the type is `[from, slash)`, the subtype `[slash + 1, subtypeEnd)`, the parameters `[subtypeEnd, to)`),
+and returns its `T`, null included. The text and the options are judged in place before the value function is
+called, so a refused media type is never built. `MediaType::of` is one value function and `HeldMediaTypes` another
+([below](#held-media-types)). `tryReadValue` answers a refusal, and a null value, empty.
+
+A `MediaTypeFormat.ReadRefusal`, given to the builder by `readRefusal`, answers the exception a read throws: for text
+that is not a media type, with the reason and the index `MediaTypeSyntaxException` would carry; for text of a length
+the options refuse, with the constraint and the bound; and for a media type they refuse, with the constraint and the
+same ranges. Each method is handed the text and the range given, so a refusal that captures nothing serves every
+call. It answers no value, and has no default: every format has a bound on a text's length, whatever its options,
+so a refusal that answered only `syntax` would be reached for a long text. `tryRead` and `isValid` never call it.
+`MediaTypeSyntaxException.detail` words a refusal from the arguments `syntax` receives, for a caller that leads with its
+own subject and builds no exception of the library's. `MediaType.of` judges the components again as it builds, so no
+arguments a read would not give make a media type.
+
+```java
+// The caller's own exception: one exception per refusal, not two. Built once, immutable, and safe to share.
+MediaTypeFormat request = MediaTypeFormat.builder().types("application").suffixes("json")
+        .readRefusal(new MediaTypeFormat.ReadRefusal() {
+            public RuntimeException syntax(CharSequence t, int from, int to, Reason reason, int index) {
+                return new BadRequest("not a media type: it " + MediaTypeSyntaxException.detail(t, from, to, reason,
+                        index));
+            }
+
+            public RuntimeException length(CharSequence t, int from, int to, Constraint constraint, int bound) {
+                return new BadRequest("a media type is at most " + bound + " code points");
+            }
+
+            public RuntimeException constraint(CharSequence t, int from, int to, Constraint constraint, int slash,
+                    int subtypeEnd) {
+                return new BadRequest("not a JSON media type");
+            }
+        })
+        .build();
+MediaType type = request.readMediaType(text);
+MediaType read = request.readMediaType(buffer, from, to);
+```
+
+A refusal that keeps the reason and the index where the caller holds them, and answers one exception it holds with
+no stack trace, makes a read that allocates nothing on either side ([below](#what-a-read-allocates)).
+
+## What the parsers became
+
+The formats replace the parsers. Each method removed, and what a caller writes in its place:
+
+| Removed | In its place |
+|---|---|
+| `MediaType.parse(text)` | `MediaTypeFormat.STANDARD.readMediaType(text)` |
+| `MediaType.tryParse(text)` | `MediaTypeFormat.STANDARD.tryReadMediaType(text)` |
+| `MediaType.isValid(text)` | `MediaTypeFormat.STANDARD.isValid(text)` |
+| `MediaType.parser()` | `MediaTypeFormat.builder()` |
+| `MediaTypeParser.ANY` | `MediaTypeFormat.STANDARD` |
+| `MediaTypeParser.parse(text)`, `parse(text, from, to)` | `MediaTypeFormat.readMediaType`, or `readValue(text, value)` of a value function |
+| `MediaTypeParser.tryParse(text)` | `MediaTypeFormat.tryReadMediaType`, or `tryReadValue(text, value)` |
+| `MediaTypeParser.isValid(text)` | `MediaTypeFormat.isValid(text)`, also over a range |
+| `MediaTypeParser.violation(mediaType)` | `MediaTypeFormat.violation(mediaType)`, which also names a length |
+| `MediaTypeParser.minLength()`, `maxLength()`, `allowParameters()`, `types()`, `suffixes()` | the same on `MediaTypeFormat` |
+| `MediaTypeParser.Builder`, its options | `MediaTypeFormat.Builder`, the same options under the same names |
+| `MediaTypeParser.Builder.reading(value, refusal)` | `readValue(text, value)` at the read, and `Builder.readRefusal(refusal)` |
+| `MediaTypeRefusal<T>` | `MediaTypeFormat.ReadRefusal`, whose methods answer the exception to throw and no value |
+| `MediaTypeRefusal.throwing()` | `MediaTypeFormat.ReadRefusal.throwing()` |
+| `MediaTypeRefusal.of(syntax, length, constraint)`, `SyntaxFunction`, `LengthFunction`, `ConstraintFunction` | a `ReadRefusal` of the caller's, each method its own |
+| `Accept.parse(text)` | `AcceptFormat.STANDARD.readAccept(text)` |
+| `Accept.tryParse(text)` | `AcceptFormat.STANDARD.tryReadAccept(text)` |
+| `Accept.isValid(text)` | `AcceptFormat.STANDARD.isValid(text)` |
+| `Accept.parser()` | `AcceptFormat.builder()` |
+| `MediaRange.parse(text)` | `AcceptFormat.STANDARD.readMediaRange(text)` |
+| `MediaRange.tryParse(text)` | `AcceptFormat.STANDARD.tryReadMediaRange(text)` |
+| `MediaRange.isValid(text)` | `AcceptFormat.STANDARD.isValidMediaRange(text)` |
+| `AcceptParser.ANY` | `AcceptFormat.STANDARD` |
+| `AcceptParser.parse`, `tryParse`, `isValid` | `AcceptFormat.readAccept`, `tryReadAccept`, `isValid` |
+| `AcceptParser.parseRange`, `tryParseRange`, `isValidRange` | `AcceptFormat.readMediaRange`, `tryReadMediaRange`, `isValidMediaRange` |
+| `AcceptParser.minLength()`, `maxLength()`, `AcceptParser.Builder` | the same on `AcceptFormat` and `AcceptFormat.Builder` |
+
+A refusal function that answered a value, a sentinel or a `Boolean`, has no place: a read answers its value or
+throws, and a caller that wants an answer with no exception asks `tryRead` or `isValid`. The exceptions, their
+reasons and constraints, `MediaType.of`, `MediaType.isRestrictedName`, `MediaTypeValue`, `HeldMediaTypes` and
+`FieldGrammar` are as they were.
 
 ## The field grammar
 
@@ -407,29 +396,29 @@ FieldGrammar.parseFieldValue(line, colon + 2, line.length() - 2);        // a ra
 A library reading the same few media types over and over need not build each one again. `HeldMediaTypes` is a
 `MediaTypeValue<MediaType>` that holds a fixed set of media types: where the media type a text spells is equal to one
 it holds, it returns that instance, compared in place and allocating nothing, and otherwise it builds the value as
-`parse` does.
+`readMediaType` does.
 
 ```java
 MediaType type = HeldMediaTypes.COMMON.parse("Application/JSON");       // the instance held, nothing allocated
 HeldMediaTypes.COMMON.parse(buffer, from, to);                           // the same, over a range
-HeldMediaTypes.COMMON.parse("application/hal+json");                     // held by none: what parse returns
+HeldMediaTypes.COMMON.parse("application/hal+json");                     // held by none: what readMediaType returns
 
-// Through a configured parser it is a value function like any other.
-MediaTypeParser<MediaType> held = MediaType.parser().types("application").suffixes("json")
-        .reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing()).build();
+// Through a format's read it is a value function like any other.
+MediaTypeFormat json = MediaTypeFormat.builder().types("application").suffixes("json").build();
+MediaType held = json.readValue("Application/Problem+JSON", HeldMediaTypes.COMMON);
 
 // The caller's own set, built once.
-HeldMediaTypes mine = HeldMediaTypes.holding(MediaType.parse("application/vnd.example+json"),
-        MediaType.parse("text/plain;format=flowed;charset=utf-8"));
+HeldMediaTypes mine = HeldMediaTypes.holding(MediaTypeFormat.STANDARD.readMediaType("application/vnd.example+json"),
+        MediaTypeFormat.STANDARD.readMediaType("text/plain;format=flowed;charset=utf-8"));
 ```
 
-**What matches.** A text matches a held media type exactly where `equals` would say so of the value `parse` builds
+**What matches.** A text matches a held media type exactly where `equals` would say so of the value a read builds
 from it: the type, subtype and parameter names without case, the parameters as a map whatever their order, spacing
 and empty separators, a quoted value as its token, and `charset`'s value without case. So
 `text/plain; Charset="UTF-8"` returns the held `text/plain;charset=utf-8`, and `text/plain;format=flowed` does not.
 A text with parameters can match, because `charset=utf-8` is the parameter HTTP's `Content-Type` most often carries,
 and building a media type for `text/html; charset=utf-8` on every response is the cost this exists to remove. The
-instance returned is equal to what `parse` returns, with the same `toString()`, components and hash, in every
+instance returned is equal to what a read returns, with the same `toString()`, components and hash, in every
 respect but identity, since a media type holds no trace of how it was spelled.
 
 **What is held.** `HeldMediaTypes.COMMON` holds the media types HTTP APIs and web servers exchange most, each
@@ -452,25 +441,27 @@ A body's `multipart/form-data` carries its own `boundary`, so it matches nothing
 is the value a caller names. `holding` takes the caller's own set, of any media types with up to 64 parameters; of
 two equal, the first is held, and `mediaTypes()` lists them in the order given.
 
-`HeldMediaTypes.parse` reads a held text without the parser's judgement: a match is a media type by construction,
+`HeldMediaTypes.parse` reads a held text without the format's judgement: a match is a media type by construction,
 its type and subtype equal to names held and its parameters read by RFC 9110's grammar, and a text that matches
-none goes to the parser. Given to a parser as a value function, it is called after the judgement, as any value
-function is, so a configured parser's options are judged first.
+none goes to `MediaTypeFormat.STANDARD`. Given to a format's `readValue`, it is called after the judgement, as any
+value function is, so the format's options are judged first.
 
 ## Accept
 
-`Accept.parse(text)` reads the value of an `Accept` field (RFC 9110 §12.5.1): the media ranges it lists, in the order
-it gives them, each with its weight. `accept.weight(mediaType)` is the weight the field gives a media type.
+`AcceptFormat.STANDARD.readAccept(text)` reads the value of an `Accept` field (RFC 9110 §12.5.1): the media ranges it
+lists, in the order it gives them, each with its weight. `accept.weight(mediaType)` is the weight the field gives a
+media type.
 
 ```java
-Accept accept = Accept.parse("text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8");
-accept.weight(MediaType.parse("text/html"));                             // 1000: weight 1
-accept.weight(MediaType.parse("application/xml"));                       // 900: weight 0.9
-accept.weight(MediaType.parse("image/png"));                             // 800, by */*
+Accept accept = AcceptFormat.STANDARD.readAccept("text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8");
+MediaTypeFormat types = MediaTypeFormat.STANDARD;
+accept.weight(types.readMediaType("text/html"));                         // 1000: weight 1
+accept.weight(types.readMediaType("application/xml"));                   // 900: weight 0.9
+accept.weight(types.readMediaType("image/png"));                         // 800, by */*
 accept.ranges().get(3).type();                                           // "*"
 accept.toString();                                                       // "text/html, application/xhtml+xml, ..."
-Optional<Accept> maybe = Accept.tryParse(text);                          // empty if not
-boolean isOne = Accept.isValid(text);
+Optional<Accept> maybe = AcceptFormat.STANDARD.tryReadAccept(text);      // empty if not
+boolean isOne = AcceptFormat.STANDARD.isValid(text);
 ```
 
 **The text is the field's combined value.** A request may carry `Accept` on several field lines. Its value is the
@@ -480,15 +471,15 @@ combined value of one line.
 
 **A media range** is `*/*`, every media type; `type/*`, every subtype of one type; or `type/subtype`, one media type;
 each with parameters. It is a `MediaRange`, a type of its own: a range is a pattern over media types and not one, so
-`MediaType.parse` refuses it, with the reason `MEDIA_RANGE`. Its type and subtype are RFC 6838 names, as a media
-type's are, or `*`; `*/html` is no range. Its parameters are read and compared as a media type's are: names without
-case, a quoted value equal to its token, only `charset`'s value folded, and a name repeated refused. A parameter
+`MediaTypeFormat.readMediaType` refuses it, with the reason `MEDIA_RANGE`. Its type and subtype are RFC 6838 names, as a
+media type's are, or `*`; `*/html` is no range. Its parameters are read and compared as a media type's are: names
+without case, a quoted value equal to its token, only `charset`'s value folded, and a name repeated refused. A parameter
 named `q`, in any case and wherever it stands among them, is the range's weight and no parameter of it, as RFC 9110
-§12.5.1 has a recipient read it: `text/html;q=0.5;level=1` is `text/html;level=1` at 0.5. A second `q` is a
-repeated parameter.
+§12.5.1 has a recipient read it: `text/html;q=0.5;level=1` is `text/html;level=1` at 0.5. A second `q` is a repeated
+parameter.
 
 **A weight** is RFC 9110 §12.4.2's `qvalue`: `0` or `1`, then optionally `.` and up to three digits, all zero after a
-`1`. It is read by that grammar and no parser of floating point, so `NaN`, `.5`, `1e0`, `0.1234`, `1.001`, `2` and
+`1`. It is read by that grammar and no reader of floating point, so `NaN`, `.5`, `1e0`, `0.1234`, `1.001`, `2` and
 the quoted `"0.5"` are refused, and `0.` and `1.` are admitted, as the grammar admits them. `MediaRange.weight()` holds
 it in thousandths, an `int` from 0 to 1,000, 1,000 where the range has no `q`: three decimal places are all a weight
 has, so the `int` holds each exactly, as a `double` does not hold 0.001, and weights compare as integers.
@@ -514,12 +505,12 @@ corrects it, 0.3.
 range, and `ranges()` is empty: §12.5.1's grammar, `#( media-range [ weight ] )`, admits it. Every media type's weight
 is then 0, by RFC 9110 §12.4.3: "If no wildcard is present, values that are not explicitly mentioned in the field are
 considered unacceptable." So **a caller that serves only where `weight(...) > 0` answers every client that sends an
-empty `Accept` with 406 (Not Acceptable).** §12.4.1 lets a server do that or disregard the field, when nothing it has
-is acceptable: "the origin server can either honor the header field by sending a 406 (Not Acceptable) response or
-disregard the header field by treating the response as if it is not subject to content negotiation for that request
-header field." Which to do is the caller's; `accept.ranges().isEmpty()` tells it that it has this case. A request with
-no `Accept` field has no preference (§12.4.1), which is no `Accept` value: a caller with no field treats every media
-type as acceptable at weight 1, and reads no text. `Accept.parse("*/*")` gives every media type that weight.
+empty `Accept` with 406 (Not Acceptable).** §12.4.1 lets a server do that or disregard the field, when nothing it has is
+acceptable: "the origin server can either honor the header field by sending a 406 (Not Acceptable) response or disregard
+the header field by treating the response as if it is not subject to content negotiation for that request header field."
+Which to do is the caller's; `accept.ranges().isEmpty()` tells it that it has this case. A request with no `Accept`
+field has no preference (§12.4.1), which is no `Accept` value: a caller with no field treats every media type as
+acceptable at weight 1, and reads no text. `AcceptFormat.STANDARD.readAccept("*/*")` gives every media type that weight.
 
 `weight` answers one question; choosing what to send among what a server has is the caller's, which ranks its own
 representations by the weights it is given. The library has no method that chooses.
@@ -533,24 +524,23 @@ with an `AcceptConstraintException`, whose `constraint()` is `MAX_LENGTH`, or `M
 `MediaTypeParserException` and not under it, which extends `IllegalArgumentException`; neither read throws the other's
 kinds. A refusal holds nothing of the text: its message states the reason and the index.
 
-**One media range alone.** `MediaRange.parse(text)`, `tryParse` and `isValid` read one element of an `Accept` list,
-the range and its weight, by the same code `Accept.parse` reads each element with, so a caller that splits a list
-itself gets, for each element, the answer `Accept.parse` gives of it. A range alone holds no comma outside a quoted
-string and no whitespace at either end, and the empty text is no range. It is held to 1,024 code points;
-`AcceptParser`'s `parseRange`, `tryParseRange` and `isValidRange` read one to the parser's `minLength` and
-`maxLength`, and `parseRange(text, from, to)` reads one over a range of a larger text, its index counted from the
-text's start. Its refusals are `Accept`'s, with the same reasons.
+**One media range alone.** `AcceptFormat`'s `readMediaRange(text)`, `tryReadMediaRange` and `isValidMediaRange` read
+one element of an `Accept` list, the range and its weight, by the same code `readAccept` reads each element with, so a
+caller that splits a list itself gets, for each element, the answer `readAccept` gives of it. A range alone holds no
+comma outside a quoted string and no whitespace at either end, and the empty text is no range. It is held to the
+format's `minLength` and `maxLength`, 1,024 code points by default, and `readMediaRange(text, from, to)` reads one over
+a range of a larger text, its index counted from the text's start. Its refusals are `Accept`'s, with the same reasons.
 
 ```java
-MediaRange range = MediaRange.parse("text/*;q=0.5");                    // AcceptSyntaxException if not
+MediaRange range = AcceptFormat.STANDARD.readMediaRange("text/*;q=0.5");   // AcceptSyntaxException if not
 range.weight();                                                          // 500
-range.matches(MediaType.parse("text/plain"));                            // true
+range.matches(MediaTypeFormat.STANDARD.readMediaType("text/plain"));     // true
 ```
 
-**A lenient reading.** `Accept.parse` refuses the field for one malformed element, which is strict and the
+**A lenient reading.** `readAccept` refuses the field for one malformed element, which is strict and the
 library's way. A caller that would rather drop such an element and keep the client's other choices walks the list
-with `FieldGrammar`'s list questions and reads each element alone. Over a field `Accept.parse` accepts it gives
-exactly the ranges and weights `Accept.parse` gives; it holds no field to a length, and each element to 1,024 code
+with `FieldGrammar`'s list questions and reads each element alone. Over a field `readAccept` accepts it gives
+exactly the ranges and weights `readAccept` gives; it holds no field to a length, and each element to 1,024 code
 points:
 
 ```java
@@ -559,23 +549,23 @@ List<MediaRange> ranges = new ArrayList<>();
 for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;
         from = FieldGrammar.listElementStart(text, to, n)) {
     to = FieldGrammar.listElementEnd(text, from, n);
-    AcceptParser.ANY.tryParseRange(text, from, to).ifPresent(ranges::add);
+    AcceptFormat.STANDARD.tryReadMediaRange(text, from, to).ifPresent(ranges::add);
 }
 ```
 
 RFC 9110 section 2.4 lets a recipient do so: "Unless noted otherwise, a recipient MAY attempt to recover a usable
 protocol element from an invalid construct." The ranges kept are a `List<MediaRange>` and not an `Accept`, and
 the library makes no `Accept` of ranges a caller holds; a caller that wants `Accept.weight`'s answer over them reads
-their canonical texts joined with `", "` by a parser whose `maxLength` holds the text joined. That text may be longer
-than the field: `Accept.parse` reads `a/b,a/b`, of 7 characters, and its canonical text, `a/b, a/b`, is 8, so a field
-of 1,023 characters may write a text past the 1,024 that `Accept.parse` takes. An `Accept`, like a media type, is
-written whatever its length.
+their canonical texts joined with `", "` by a format whose `maxLength` holds the text joined. That text may be longer
+than the field: `readAccept` reads `a/b,a/b`, of 7 characters, and its canonical text, `a/b, a/b`, is 8, so a field
+of 1,023 characters may write a text past the 1,024 that `STANDARD` takes, and `STANDARD.write` refuses it for its
+length. An `Accept`, like a media type, holds no bound itself.
 
 ```java
-AcceptParser longer = Accept.parser().maxLength(8_192).build();
-Accept many = longer.parse(text);                                        // up to 8,192 code points
-Accept part = longer.parse(buffer, from, to);                            // a range of a larger text
-MediaRange one = longer.parseRange(buffer, from, to);                    // one element, to the same bound
+AcceptFormat longer = AcceptFormat.builder().maxLength(8_192).build();
+Accept many = longer.readAccept(text);                                   // up to 8,192 code points
+Accept part = longer.readAccept(buffer, from, to);                       // a range of a larger text
+MediaRange one = longer.readMediaRange(buffer, from, to);                // one element, to the same bound
 ```
 
 The bound on the length bounds the number of ranges and of empty elements, and the read takes time linear in the
@@ -584,53 +574,50 @@ comma, the comma and each element's first character three times, an element's la
 or a comma follows it, and every other character once. Each element is then read as a media type's text is, a fixed
 number of times a character.
 
-## What a parse allocates
+## What a read allocates
 
 Bytes allocated per call, for the input named. **Beyond the value** is what a successful call allocates and drops:
 its bytes less the bytes of building the same value directly, over fresh copies of the same strings and with the
-empty map and the name `charset` that every value shares. A `tryParse`'s `Optional` (16 bytes) is counted beyond the
+empty map and the name `charset` that every value shares. A `tryRead`'s `Optional` (16 bytes) is counted beyond the
 value. For a form that returns a `boolean`, the figure is everything it allocates. A thrown refusal is the exception,
 its message and its stack trace, most of it the stack trace, which grows with the caller's stack: these were measured
-with the parse called from a frame 103 deep.
+with the read called from a frame 103 deep. `STANDARD` is `MediaTypeFormat.STANDARD`.
 
 | Entry point | Returns | Beyond the value, on success | Refusal, throwing | Refusal, not throwing |
 |---|---|---|---|---|
-| `MediaType.parse` of `text/html;charset=utf-8` | `MediaType` (288) | 0 | 2,920, `text/html;charset` | |
-| `MediaType.parse` of `application/json` | `MediaType` (128) | 0 | | |
-| `MediaType.parse` of `text/html;charset="utf-8"` | `MediaType` (288) | 0 | | |
-| `MediaType.parse` of `Text/HTML; Charset="UTF-8"` | `MediaType` (288) | 144: `Text`, `HTML` and `UTF-8` as read, each copied before it is folded | | |
-| `MediaType.parse` of a `StringBuilder` holding `text/html;charset=utf-8` | `MediaType` (288) | 0 | | |
-| `MediaType.tryParse` | `Optional<MediaType>` | 16: the `Optional` | | 0 |
-| `MediaType.isValid` | `boolean` | 0 | | 0 |
-| `MediaType.isValid` of `text/plain;a=1;b=2` | `boolean` | 304: the names read, held to find a repeat | | 320, `text/plain;a=1;A=2` |
-| `MediaTypeParser.ANY.parse` | `MediaType` (288) | 0 | 2,920 | |
-| `MediaTypeParser.ANY.tryParse` | `Optional<MediaType>` | 16 | | 0 |
-| `MediaTypeParser.ANY.isValid` | `boolean` | 0 | | 0 |
-| no parameters, `types("application")`, `suffixes("json")`: `.parse` of `application/ld+json` | `MediaType` (128) | 0 | 2,920, `text/html;charset`; 2,920, `application/xml`, a `MediaTypeConstraintException` | |
-| the same parser, `.tryParse` | `Optional<MediaType>` | 16 | | 0 |
-| the same parser, `.isValid` | `boolean` | 0 | | 0 |
+| `STANDARD.readMediaType` of `text/html;charset=utf-8` | `MediaType` (288) | 0 | 2,920, `text/html;charset` | |
+| `STANDARD.readMediaType` of `application/json` | `MediaType` (128) | 0 | | |
+| `STANDARD.readMediaType` of `text/html;charset="utf-8"` | `MediaType` (288) | 0 | | |
+| `STANDARD.readMediaType` of `Text/HTML; Charset="UTF-8"` | `MediaType` (288) | 144: `Text`, `HTML` and `UTF-8` as read, each copied before it is folded | | |
+| `STANDARD.readMediaType` of a `StringBuilder` holding `text/html;charset=utf-8` | `MediaType` (288) | 0 | | |
+| `STANDARD.tryReadMediaType` | `Optional<MediaType>` | 16: the `Optional` | | 0 |
+| `STANDARD.isValid` | `boolean` | 0 | | 0 |
+| `STANDARD.isValid` of `text/plain;a=1;b=2` | `boolean` | 304: the names read, held to find a repeat | | 320, `text/plain;a=1;A=2` |
+| no parameters, `types("application")`, `suffixes("json")`: `readMediaType` of `application/ld+json` | `MediaType` (128) | 0 | 2,920, `text/html;charset`; 2,920, `application/xml`, a `MediaTypeConstraintException` | |
+| the same format, `tryReadMediaType` | `Optional<MediaType>` | 16 | | 0 |
+| the same format, `isValid` | `boolean` | 0 | | 0 |
 
-A parser built with the caller's functions, `reading(value, refusal)`, with no option set and with the configured
-parser's, each measured whole, ranged and over a `StringBuilder`; `application/xml` is the constraint refusal. A held
-value or sentinel is a `MediaType` the function holds in a static field, and the functions capture nothing. The
-parser holds them, so a call captures nothing either: its `tryParse` allocates the `Optional` (16) beyond what the
-value function returns, and nothing for a refusal.
+A format's `readValue` with the caller's functions, with no option set and with the configured format's, each
+measured whole, ranged and over a `StringBuilder`; `application/xml` is the constraint refusal. A held value is a
+`MediaType` the value function holds in a static field, a held exception one the refusal holds, made with no stack
+trace, and the functions capture nothing. The value function is held in a field and the refusal by the format, so a
+call captures nothing either: its `tryReadValue` allocates the `Optional` (16) beyond what the value function returns,
+and nothing for a refusal.
 
 | Functions | On success | Refusal of the text | Refusal by a constraint |
 |---|---|---|---|
-| `MediaType::of`, `MediaTypeRefusal.throwing()` | the `MediaType`, nothing beyond | 2,920 | 2,920 |
-| a value function returning a held `MediaType`, a refusal returning a held sentinel | 0 | 0; 320 for `text/plain;a=1;A=2` | 0 |
+| `MediaType::of`, `ReadRefusal.throwing()` | the `MediaType`, nothing beyond | 2,920 | 2,920 |
+| a value function returning a held `MediaType`, a refusal answering a held exception | 0 | 0; 320 for `text/plain;a=1;A=2` | 0 |
 
 `HeldMediaTypes.COMMON`, through its own `parse` (whole, ranged and over a `StringBuilder`) and as the value function
-of a parser built with `reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing())`, with no option set and with the
-configured parser's:
+of a format's `readValue`, with no option set and with the configured format's:
 
 | Input | On success |
 |---|---|
 | a media type held, in any spelling: `application/json`, `Application/Problem+JSON`, `Text/HTML; Charset="UTF-8"` | 0 |
 | a media type held by none: `application/hal+json`, `text/html;charset=iso-8859-1` | the `MediaType` (128, 296), nothing beyond |
 
-A refusal costs what `parse`'s does.
+A refusal costs what `readMediaType`'s does.
 
 A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,896.
 
@@ -648,8 +635,7 @@ ranged, and over a `StringBuilder`; each other row whole:
 | `tryParseFieldValue` | `Optional<String>` | 16 | | 0 |
 | `tokenOrQuotedString` of a token | `String`, the one given where it is a `String` | 0 | | |
 
-The formats, `FormatParseAllocationTest`. A format's read allocates what the parser's read of the same text does, and
-a refusal thrown by the default refusal what the parser's does. A write is into a `StringBuilder` with room:
+The other reads and the writes, `FormatParseAllocationTest`. A write is into a `StringBuilder` with room:
 
 | Entry point | Allocates |
 |---|---|
@@ -671,9 +657,9 @@ The text is read by index, judged in place, and copied only into the strings of 
 range `[from, to)` and a `CharSequence` that is not a `String` cost the same. Text already in lowercase, quoted or
 not, allocates nothing beyond the value. A type, a subtype, a parameter name other than `charset` or a `charset`
 value with a capital in it is copied, then folded into the string kept by `String.toLowerCase`: folding it in an
-array instead drops less, and makes the parse slower. A quoted value with a `quoted-pair` is built in an array the
+array instead drops less, and makes the read slower. A quoted value with a `quoted-pair` is built in an array the
 string is copied from. A media type with no parameters holds the one empty map every such value shares, and the name
-`charset` is one string in any spelling, so a parse builds neither. A media type with a second parameter holds the
+`charset` is one string in any spelling, so a read builds neither. A media type with a second parameter holds the
 names read so far, folded, so that a repeat is found without reading the parameters again.
 
 Measured on JDK 25.0.2 (Oracle HotSpot, 64-bit, arm64), with compressed oops and class pointers and without compact
@@ -681,26 +667,28 @@ object headers, **in the interpreter** (`-Xint`). The interpreter allocates exac
 on every run; compiled code only allocates less, because C2 removes some objects at some call sites and not at
 others. So each figure is the most a call allocates.
 
-`MediaTypeParseAllocationTest` holds each figure here as a ceiling, which each call reaches on JDKs 21 to 27: what a
-call allocates beyond its value, what a refusal that is not thrown allocates, and what a thrown refusal does, its
-caller's stack made up to the same depth on every runner. A call fails the test only by allocating more than its
-figure, since a figure guards against a regression and a JDK that allocates less has made none; a figure of zero is
-held to zero. `./gradlew parseAllocation` runs the test, in the layout above, and `test` runs it. The size of a value
-(288, 128 and 296) is the JDK's layout of it: the test prints it and does not hold it.
+`MediaTypeParseAllocationTest` and `FormatParseAllocationTest` hold each figure here as a ceiling, which each call
+reaches on JDKs 21 to 27: what a call allocates beyond its value, what a refusal that is not thrown allocates, and what
+a thrown refusal does, its caller's stack made up to the same depth on every runner. A call fails the test only by
+allocating more than its figure, since a figure guards against a regression and a JDK that allocates less has made none;
+a figure of zero is held to zero. `./gradlew parseAllocation` runs the tests, in the layout above, and `test` runs them.
+The size of a value (288, 128 and 296) is the JDK's layout of it: the test prints it and does not hold it.
 
 ## Speed
 
 `HeldMediaTypes.parse` finds the slash and the end of the subtype in one pass, hashing the name without case, and
-compares the held candidates in place; a text that matches none is then parsed, so it pays for that pass as well.
-Given to a parser as a value function, it is called after the parser's own scan and judgement, so a match saves only
-the building of the value, and a miss costs little more than the parse.
+compares the held candidates in place; a text that matches none is then read, so it pays for that pass as well.
+Given to a format's `readValue`, it is called after the format's own scan and judgement, so a match saves only the
+building of the value, and a miss costs little more than the read.
 
 Nanoseconds a call, each form in its own JVM, median of 7 timed runs in each of two JVMs, over a range of a larger
 `String`, JDK 25.0.2, Apple M3 Max, JIT warmed. Beside them is the table a caller would otherwise write: a
 `HashMap<String, MediaType>` of the same media types keyed on their canonical text, `get` of the range's substring,
-and `MediaType.parse` of it where that is null.
+and a read of it where that is null. These were measured through the parsers this library had before its formats,
+`MediaTypeParser.ANY.parse` and a parser built with `reading(COMMON, throwing())`; a format reads by the same code,
+and has not been measured again.
 
-| Text | `MediaTypeParser.ANY.parse` | `HeldMediaTypes.COMMON.parse` | a parser `reading(COMMON, throwing())` | `HashMap`, then `parse` |
+| Text | `STANDARD.readMediaType` | `HeldMediaTypes.COMMON.parse` | `STANDARD.readValue(text, COMMON)` | `HashMap`, then a read |
 |---|---|---|---|---|
 | `application/json` | 52 | 24 | 37 | 12 |
 | `Application/JSON` | 66 | 21 | 40 | 71 |
@@ -709,11 +697,11 @@ and `MediaType.parse` of it where that is null.
 | `application/hal+json`, held by none | 70 | 82 | 81 | 83 |
 | `text/html;charset=iso-8859-1`, held by none | 102 | 128 | 128 | 124 |
 
-A match is two to three times quicker than `parse`, in every spelling. A text held by none costs 10 to 25 ns more
-than `parse` through `HeldMediaTypes.parse`, which is the pass that found no match; through a parser, 10 ns more for
+A match is two to three times quicker than a read, in every spelling. A text held by none costs 10 to 25 ns more
+than a read through `HeldMediaTypes.parse`, which is the pass that found no match; through `readValue`, 10 ns more for
 a text with no parameters and some 25 ns for one with a parameter whose subtype is held with other parameters. The
 `HashMap` is quicker on the canonical spelling, even though each lookup allocates its substring, and slower than
-`parse` on any other, which it does not hold: it compares text, and a media type's equality is not the text's.
+a read on any other, which it does not hold: it compares text, and a media type's equality is not the text's.
 
 ## Building
 

@@ -20,9 +20,9 @@ import org.junit.jupiter.api.TestFactory;
 
 /**
  * The hub's conformance suite ({@code .suite/cases/}), every case of a media type judged through each entry point of
- * {@link MediaType}, {@link MediaTypeParser} and {@link MediaTypeFormat}: whole and over a range, through a parser
- * built without functions and with the caller's, with a refusal that throws and one that answers, and the value read
- * held to the case field by field and by its canonical text, which the format's write of it is. A case of the field
+ * {@link MediaTypeFormat} and {@link HeldMediaTypes}: whole and over a range, through a refusal that throws and one that
+ * answers, and the value read held to the case field by field and by its canonical text, which the format's write of it
+ * is. A case of the field
  * grammar is judged by {@link FieldGrammarVectors}, and one of {@code Accept} and the list rule by
  * {@link AcceptVectors}.
  */
@@ -32,8 +32,6 @@ class HubVectorsTest {
             "suffixes");
     private static final Map<String, Format> FORMATS = formats();
 
-    /** Reads a canonical text again, whatever the length the case read it under. */
-    private static final MediaTypeParser<MediaType> WIDEST = MediaType.parser().maxLength(8_192).build();
 
     // Text about a range, so that a refusal's index is seen to count from the start of the caller's buffer.
     private static final String BEFORE = "a/b;";
@@ -86,97 +84,47 @@ class HubVectorsTest {
     }
 
     private static List<String> mediaType(Case c) {
-        MediaTypeParser.Builder<MediaType> builder = MediaType.parser();
-        MediaTypeFormat.Builder formatBuilder = MediaTypeFormat.builder();
+        MediaTypeFormat.Builder builder = MediaTypeFormat.builder();
         if (c.option("min_length") != null) {
             builder.minLength(HubSuite.integer(c.option("min_length")));
-            formatBuilder.minLength(HubSuite.integer(c.option("min_length")));
         }
         if (c.option("max_length") != null) {
             builder.maxLength(HubSuite.integer(c.option("max_length")));
-            formatBuilder.maxLength(HubSuite.integer(c.option("max_length")));
         }
         if (c.option("allow_parameters") != null) {
             builder.allowParameters((Boolean) c.option("allow_parameters"));
-            formatBuilder.allowParameters((Boolean) c.option("allow_parameters"));
         }
         if (c.option("types") != null) {
             builder.types(strings(c.option("types")));
-            formatBuilder.types(strings(c.option("types")));
         }
         if (c.option("suffixes") != null) {
             builder.suffixes(strings(c.option("suffixes")));
-            formatBuilder.suffixes(strings(c.option("suffixes")));
         }
-        boolean optionsRefused = c.refused() != null && c.refused().options();
         MediaTypeFormat format;
         try {
-            format = formatBuilder.build();
+            format = builder.build();
         } catch (IllegalArgumentException e) {
-            format = null;
+            return c.refused() != null && c.refused().options() ? List.of()
+                    : List.of("building the format was refused: " + e.getMessage());
         }
-        if (optionsRefused != (format == null)) {
-            return List.of(optionsRefused ? "the format was built, and the case refuses its options"
-                    : "building the format was refused");
-        }
-        MediaTypeParser<MediaType> parser;
-        try {
-            parser = builder.build();
-        } catch (IllegalArgumentException e) {
-            return optionsRefused ? List.of() : List.of("building the parser was refused: " + e.getMessage());
-        }
-        if (optionsRefused) {
-            return List.of("the parser was built, and the case refuses its options");
+        if (c.refused() != null && c.refused().options()) {
+            return List.of("the format was built, and the case refuses its options");
         }
         List<String> differences = new ArrayList<>();
-        formatted(c, format, formatBuilder, differences);
-        String text = c.input();
-        String buffer = BEFORE + text + AFTER;
-        int from = BEFORE.length();
-        int to = from + text.length();
-        MediaTypeParser<MediaType> bound = builder.reading(MediaType::of, MediaTypeRefusal.throwing()).build();
-        MediaTypeParser<Object> answering = builder.reading(MediaType::of, ANSWERED).build();
-        List<Read> reads = new ArrayList<>(List.of(
-                new Read("parser.parse", true, () -> parser.parse(text), 0),
-                new Read("parser.parse(CharBuffer)", true, () -> parser.parse(CharBuffer.wrap(text)), 0),
-                new Read("parser.parse(from, to)", true, () -> parser.parse(buffer, from, to), from),
-                new Read("reading(of, throwing()).parse", true, () -> bound.parse(text), 0),
-                new Read("reading(of, throwing()).parse(from, to)", true,
-                        () -> bound.parse(new StringBuilder(buffer), from, to), from),
-                new Read("reading(of, answered).parse", false, () -> answering.parse(text), 0),
-                new Read("reading(of, answered).parse(from, to)", false, () -> answering.parse(buffer, from, to), from),
-                new Read("reading(of, answered).parse(StringBuilder, from, to)", false,
-                        () -> answering.parse(new StringBuilder(buffer), from, to), from)));
+        formatted(c, format, builder, differences);
         if (c.options() == null) {
-            reads.add(new Read("MediaType.parse", true, () -> MediaType.parse(text), 0));
-            reads.add(new Read("HeldMediaTypes.parse", true, () -> HeldMediaTypes.COMMON.parse(text), 0));
-            reads.add(new Read("HeldMediaTypes.parse(from, to)", true,
-                    () -> HeldMediaTypes.COMMON.parse(buffer, from, to), from));
+            String text = c.input();
+            String buffer = BEFORE + text + AFTER;
+            int from = BEFORE.length();
+            new Read("HeldMediaTypes.parse", true, () -> HeldMediaTypes.COMMON.parse(text), 0).judge(c, text,
+                    differences);
+            new Read("HeldMediaTypes.parse(from, to)", true, () -> HeldMediaTypes.COMMON.parse(buffer, from,
+                    from + text.length()), from).judge(c, text, differences);
         }
-        for (Read read : reads) {
-            read.judge(c, text, differences);
-        }
-        boolean accepts = c.accepted() != null;
-        quiet("parser.tryParse", parser.tryParse(text), accepts, c, differences);
-        same("parser.isValid", parser.isValid(text), accepts, differences);
-        if (c.options() == null) {
-            quiet("MediaType.tryParse", MediaType.tryParse(text), accepts, c, differences);
-            same("MediaType.isValid", MediaType.isValid(text), accepts, differences);
-        }
-        if (accepts) {
-            MediaType read = parser.parse(text);
-            parser.violation(read).ifPresent(broken -> differences.add("parser.violation answered " + broken));
+        if (c.accepted() != null) {
+            MediaType read = format.readMediaType(c.input());
             if (!read.toString().equals(c.written())) {
                 differences.add(HubSuite.differs("toString", c.written(), read.toString()));
-            }
-            MediaType again = WIDEST.tryParse(read.toString()).orElse(null);
-            if (!read.equals(again)) {
-                differences.add("the canonical text reads to " + again);
-            }
-        } else if (c.refused().constraint() != null && !c.refused().constraint().endsWith("_length")) {
-            Optional<Constraint> broken = parser.violation(MediaType.parse(text));
-            if (broken.map(b -> !named(b, c.refused().constraint())).orElse(true)) {
-                differences.add(HubSuite.differs("parser.violation", c.refused().constraint(), broken));
             }
         }
         return differences;
@@ -260,7 +208,7 @@ class HubVectorsTest {
         Refused refusedWrite = written;
         new Read("format.write(String)", true, () -> refusedWrite, 0).judge(c, text, differences);
         if (c.refused().constraint() != null && !c.refused().constraint().endsWith("_length")) {
-            MediaType read = MediaType.parse(text);
+            MediaType read = MediaTypeFormat.STANDARD.readMediaType(text);
             Optional<Constraint> broken = format.violation(read);
             if (broken.map(b -> !named(b, c.refused().constraint())).orElse(true)) {
                 differences.add(HubSuite.differs("format.violation", c.refused().constraint(), broken));
@@ -311,25 +259,6 @@ class HubVectorsTest {
     /** What a read refused with: the reason and the index, or the constraint. */
     private record Refused(MediaTypeSyntaxException.Reason reason, int index, Constraint constraint) {
     }
-
-    /** Answers a refusal as data, so that what a refusal function is given is held to the case without a throw. */
-    private static final MediaTypeRefusal<Object> ANSWERED = new MediaTypeRefusal<>() {
-        @Override
-        public Object syntax(CharSequence text, int from, int to, MediaTypeSyntaxException.Reason reason, int index) {
-            return new Refused(reason, index, null);
-        }
-
-        @Override
-        public Object length(CharSequence text, int from, int to, Constraint constraint, int bound) {
-            return new Refused(null, -1, constraint);
-        }
-
-        @Override
-        public Object constraint(CharSequence text, int from, int to, Constraint constraint, int slash,
-                                 int subtypeEnd) {
-            return new Refused(null, -1, constraint);
-        }
-    };
 
     /**
      * One entry point that says why it refuses, whether it says so by throwing, and where in its sequence the text

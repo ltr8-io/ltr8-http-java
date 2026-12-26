@@ -20,7 +20,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The formats: a write appends the text the same format's read gives back as the same value, and refuses where that
  * read would refuse, through the write refusal, appending nothing; a read refuses through the read refusal, handed
- * what the parser's refusal is handed; the quiet reads call neither refusal; a value function is given at the read,
+ * the sequence, the range and why; the quiet reads call neither refusal; a value function is given at the read,
  * called once, after everything is judged, and never for a refused text.
  */
 class FormatTest {

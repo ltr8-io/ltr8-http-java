@@ -247,11 +247,11 @@ class FieldGrammarTest {
             for (String quoted : new String[] {"\"" + c + "\"", "\"\\" + c + "\"", "\"a" + c}) {
                 String mediaType = "a/b;p=" + quoted;
                 Optional<String> read = FieldGrammar.tryParseQuotedString(quoted);
-                Optional<MediaType> media = MediaType.tryParse(mediaType);
+                Optional<MediaType> media = MediaTypeFormat.STANDARD.tryReadMediaType(mediaType);
                 assertEquals(media.map(m -> m.parameters().get("p")), read, quoted);
                 if (read.isEmpty() && media.isEmpty()) {
                     MediaTypeSyntaxException m = assertThrows(MediaTypeSyntaxException.class,
-                            () -> MediaType.parse(mediaType));
+                            () -> MediaTypeFormat.STANDARD.readMediaType(mediaType));
                     FieldSyntaxException f = assertThrows(FieldSyntaxException.class,
                             () -> FieldGrammar.parseQuotedString(quoted));
                     // What follows a closing quote is the media type's separator, and the quoted string's end.
@@ -276,7 +276,8 @@ class FieldGrammarTest {
                 String written = FieldGrammar.tokenOrQuotedString(value);
                 assertEquals(FieldGrammar.isToken(value) ? value : FieldGrammar.parseQuotedString(written), value);
                 assertEquals(FieldGrammar.isToken(value), !written.startsWith("\""), value);
-                assertEquals(MediaType.parse("a/b;p=" + written).toString(), "a/b;p=" + written, value);
+                assertEquals(MediaTypeFormat.STANDARD.readMediaType("a/b;p=" + written).toString(), "a/b;p=" + written,
+                        value);
             } else {
                 FieldSyntaxException e = assertThrows(FieldSyntaxException.class,
                         () -> FieldGrammar.tokenOrQuotedString(value));
@@ -518,16 +519,16 @@ class FieldGrammarTest {
             int start = length - 9;
             Computed range = new Computed(length, start, "a/b;c=\"d\\", 'a');
             MediaTypeSyntaxException type = assertThrows(MediaTypeSyntaxException.class,
-                    () -> MediaTypeParser.ANY.parse(range, start, length));
+                    () -> MediaTypeFormat.STANDARD.readMediaType(range, start, length));
             assertEquals(MediaTypeSyntaxException.Reason.QUOTED_PAIR + " " + (length - 1),
                     type.reason() + " " + type.index());
-            for (Executable read : List.<Executable>of(() -> AcceptParser.ANY.parse(range, start, length),
-                    () -> AcceptParser.ANY.parseRange(range, start, length))) {
+            for (Executable read : List.<Executable>of(() -> AcceptFormat.STANDARD.readAccept(range, start, length),
+                    () -> AcceptFormat.STANDARD.readMediaRange(range, start, length))) {
                 AcceptSyntaxException accept = assertThrows(AcceptSyntaxException.class, read);
                 assertEquals(AcceptSyntaxException.Reason.QUOTED_PAIR + " " + (length - 1),
                         accept.reason() + " " + accept.index());
             }
-            assertEquals(Optional.empty(), AcceptParser.ANY.tryParseRange(range, start, length));
+            assertEquals(Optional.empty(), AcceptFormat.STANDARD.tryReadMediaRange(range, start, length));
         }
     }
 

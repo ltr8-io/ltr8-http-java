@@ -7,7 +7,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
- * What a format's read and write allocate. A read allocates what the parser's read of the same text does, and the
+ * What a format's read and write allocate. A read allocates what MediaTypeParseAllocationTest holds, and the
  * check and a refused quiet read nothing; a write into a sink with room allocates nothing for a media type with no
  * parameter and only what walking a map takes for one with some, since its length is counted and not made. The
  * README's table states these figures, and this test holds each as a ceiling.

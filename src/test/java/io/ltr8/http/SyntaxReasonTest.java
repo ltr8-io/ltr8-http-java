@@ -16,8 +16,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Each {@link Reason} with the index it reports, the forms that do not throw agreeing with {@link MediaType#parse},
- * and the sentence a refusal carries. Characters beyond ASCII in the texts parsed are escapes.
+ * Each {@link Reason} with the index it reports, the forms that do not throw agreeing with
+ * {@link MediaTypeFormat#readMediaType}, and the sentence a refusal carries. Characters beyond ASCII in the texts read
+ * are escapes.
  */
 class SyntaxReasonTest {
 
@@ -92,7 +93,8 @@ class SyntaxReasonTest {
     @Test
     void eachRefusalHasItsReasonAndIndex() {
         assertAll(REFUSED.stream().map(r -> () -> {
-            MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse(r.text()),
+            MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class, () ->
+                    MediaTypeFormat.STANDARD.readMediaType(r.text()),
                     r.text());
             assertEquals(r.reason() + " " + r.index(), e.reason() + " " + e.index(), r.text());
             assertEquals((e.index() < 0 ? "" : "at index " + e.index() + ", ") + "the text " + e.detail(),
@@ -108,11 +110,11 @@ class SyntaxReasonTest {
         String after = "/cd";
         assertAll(REFUSED.stream().map(r -> () -> {
             MediaTypeSyntaxException whole = assertThrows(MediaTypeSyntaxException.class,
-                    () -> MediaType.parse(r.text()), r.text());
+                    () -> MediaTypeFormat.STANDARD.readMediaType(r.text()), r.text());
             String padded = before + r.text() + after;
             int from = before.length();
             MediaTypeSyntaxException ranged = assertThrows(MediaTypeSyntaxException.class,
-                    () -> MediaTypeParser.ANY.parse(padded, from, from + r.text().length()), r.text());
+                    () -> MediaTypeFormat.STANDARD.readMediaType(padded, from, from + r.text().length()), r.text());
             assertEquals(whole.reason(), ranged.reason(), r.text());
             assertEquals(whole.index() < 0 ? -1 : whole.index() + from, ranged.index(), r.text());
             assertEquals(whole.detail(), ranged.detail(), r.text());
@@ -122,29 +124,35 @@ class SyntaxReasonTest {
     @Test
     void theFormsThatDoNotThrowAgreeWithParse() {
         assertAll(REFUSED.stream().map(r -> () -> {
-            assertEquals(Optional.empty(), MediaType.tryParse(r.text()), r.text());
-            assertFalse(MediaType.isValid(r.text()), r.text());
+            assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.tryReadMediaType(r.text()), r.text());
+            assertFalse(MediaTypeFormat.STANDARD.isValid(r.text()), r.text());
         }));
         assertAll(ADMITTED.stream().map(text -> () -> {
-            assertEquals(Optional.of(MediaType.parse(text)), MediaType.tryParse(text), text);
-            assertTrue(MediaType.isValid(text), text);
+            assertEquals(Optional.of(MediaTypeFormat.STANDARD.readMediaType(text)),
+                    MediaTypeFormat.STANDARD.tryReadMediaType(text), text);
+            assertTrue(MediaTypeFormat.STANDARD.isValid(text), text);
         }));
     }
 
     @Test
     void aNullTextIsRefusedAtEntry() {
-        assertEquals("text", assertThrows(NullPointerException.class, () -> MediaType.parse(null)).getMessage());
-        assertEquals("text", assertThrows(NullPointerException.class, () -> MediaType.tryParse(null)).getMessage());
-        assertEquals("text", assertThrows(NullPointerException.class, () -> MediaType.isValid(null)).getMessage());
+        assertEquals("text", assertThrows(NullPointerException.class, () -> MediaTypeFormat.STANDARD.readMediaType(null))
+                .getMessage());
+        assertEquals("text", assertThrows(NullPointerException.class, () -> MediaTypeFormat.STANDARD.tryReadMediaType(null))
+                .getMessage());
+        assertEquals("text", assertThrows(NullPointerException.class, () -> MediaTypeFormat.STANDARD.isValid(null))
+                .getMessage());
     }
 
     @Test
     void theDetailCountsANamesCodePoints() {
         assertEquals("has a type of 128 characters, and a type is 1 to 127 (RFC 6838 §4.2)",
-                assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse(PAIR.repeat(128) + "/html"))
+                assertThrows(MediaTypeSyntaxException.class, () -> MediaTypeFormat.STANDARD.readMediaType(PAIR.repeat(128)
+                        + "/html"))
                         .detail());
         assertEquals("has a subtype of 128 characters, and a subtype is 1 to 127 (RFC 6838 §4.2)",
-                assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse("text/" + PAIR + "y".repeat(127)))
+                assertThrows(MediaTypeSyntaxException.class, () -> MediaTypeFormat.STANDARD.readMediaType("text/" + PAIR
+                        + "y".repeat(127)))
                         .detail());
     }
 
@@ -152,15 +160,19 @@ class SyntaxReasonTest {
     void theDetailNamesNoCharacterOfTheText() {
         String emoji = "\uD83D\uDE00";
         assertEquals("has a character in its subtype other than letters, digits and ! # $ & - ^ _ . + (RFC 6838 "
-                + "§4.2)", assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse("text/a" + emoji))
+                + "§4.2)", assertThrows(MediaTypeSyntaxException.class, () ->
+                        MediaTypeFormat.STANDARD.readMediaType("text/a" + emoji))
                 .detail());
         assertEquals("has a type beginning with a character other than a letter or digit (RFC 6838 §4.2)",
-                assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse(emoji + "/html")).detail());
+                assertThrows(MediaTypeSyntaxException.class, () -> MediaTypeFormat.STANDARD.readMediaType(emoji + "/html"))
+                        .detail());
         assertEquals("holds a character a quoted parameter value may not hold",
-                assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse("text/html;a=\"" + emoji + "\""))
+                assertThrows(MediaTypeSyntaxException.class, () -> MediaTypeFormat.STANDARD.readMediaType("text/html;a=\""
+                        + emoji + "\""))
                         .detail());
         assertEquals("has a character other than ';' where ';' or the end belongs",
-                assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse("text/html " + emoji)).detail());
+                assertThrows(MediaTypeSyntaxException.class, () -> MediaTypeFormat.STANDARD.readMediaType("text/html "
+                        + emoji)).detail());
     }
 
     /** The sentences are for reading and may change; these pin that a refusal carries the one {@code parse} words. */
@@ -184,7 +196,8 @@ class SyntaxReasonTest {
                 Set.of("texthtml", "text/*", "text/", "-text/html", "text/h\u00e9tml", "text/html ", "text/ht ml",
                         "text/html;charset", "text/html;title=\"open", "text/html;a=\"x\\",
                         "text/html;a=\"\u0001\"", "text/html;charset=", "text/plain;a=1;A=2").stream()
-                        .map(text -> assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse(text))
+                        .map(text -> assertThrows(MediaTypeSyntaxException.class, () ->
+                                MediaTypeFormat.STANDARD.readMediaType(text))
                                 .detail())
                         .collect(Collectors.toSet()));
     }

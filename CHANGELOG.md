@@ -14,8 +14,8 @@ is this port's own.
 - `FieldSyntaxException`: the field grammar's refusal, an `IllegalArgumentException` with a `reason()` of ten and
   an `index()`, holding nothing of the text. It is not a `MediaTypeParserException`.
 - A media type reads and writes its parameters by `FieldGrammar`'s rules, through the same code. No answer changes.
-- `Accept`: the value of RFC 9110's `Accept` field, read by `Accept.parse`, `tryParse` and `isValid`, or by an
-  `AcceptParser` from `Accept.parser()` with `minLength` and `maxLength`, whole or over a range. It is the list of
+- `Accept`: the value of RFC 9110's `Accept` field, read by an `AcceptFormat`, `STANDARD` or built with `minLength`
+  and `maxLength`, whole or over a range. It is the list of
   `MediaRange`s in the field's order, read by RFC 9110 §5.6.1's list rule for a recipient, and `weight(mediaType)` is
   the weight it gives a media type by §12.5.1, 0 where no range matches. The text is the field's combined value: a
   caller with several lines joins them with `", "`.
@@ -24,9 +24,9 @@ is this port's own.
   the element that begins there ends, a comma in a quoted string separating nothing. The list is split and not
   judged, and is not RFC 9651's List. `Accept` reads its list by them.
 - `MediaRange`: `*/*`, `type/*` or `type/subtype` with parameters, and its weight, RFC 9110 §12.4.2's `qvalue` held in
-  thousandths as an `int` from 0 to 1,000. `matches(mediaType)` says whether it covers a media type. `MediaRange.parse`,
-  `tryParse` and `isValid` read one alone, as one element of a list is read, and an `AcceptParser`'s `parseRange`,
-  `tryParseRange` and `isValidRange` read one to its bound, `parseRange` and `tryParseRange` whole or over a range.
+  thousandths as an `int` from 0 to 1,000. `matches(mediaType)` says whether it covers a media type.
+  `AcceptFormat`'s `readMediaRange`, `tryReadMediaRange` and `isValidMediaRange` read one alone, as one element of a
+  list is read, whole or over a range.
 - An `Accept` value is at most 1,024 code points unless `maxLength` is set, and 8,192 at most.
 - The refusals of `Accept`: `AcceptParserException`, a sealed base beside `MediaTypeParserException` and an
   `IllegalArgumentException`, which permits `AcceptSyntaxException`, with a reason and an index, and
@@ -37,8 +37,12 @@ is this port's own.
   built by `builder()` with the parsers' options and a `readRefusal` and a `writeRefusal`, that reads and writes.
   `readMediaType`, `readAccept`, `readMediaRange`, `readString` and `MediaTypeFormat.readValue(text, value)`, each whole
   or over a range, with `tryRead` beside each and `isValid`; `write(sink, value)` of a `MediaType`, an `Accept`, a
-  `MediaRange`, a `String` and the parts a `MediaTypeValue` is handed; and `violation`. `STANDARD` has no option set.
-  A refusal function answers the exception to throw. The parsers are unchanged.
+  `MediaRange`, a `String` and the parts a `MediaTypeValue` is handed; and `violation`, which names a length too.
+  `STANDARD` has no option set. A refusal answers the exception to throw, and no value.
+- Breaking: the formats replace the parsers. `MediaTypeParser`, its `Builder` and `reading(value, refusal)`,
+  `MediaTypeRefusal` and its functions, and `MediaType.parse`, `tryParse`, `isValid` and `parser()` are removed, as
+  are the unreleased `AcceptParser`, `Accept.parse`, `tryParse`, `isValid` and `parser()`, and `MediaRange.parse`,
+  `tryParse` and `isValid`. The README's table, What the parsers became, gives each one's replacement.
 
 ## 1.0.0 - 2026-12-17
 

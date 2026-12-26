@@ -342,8 +342,8 @@ public final class MediaTypeFormat {
             return syntax(text, from, to, Reason.NO_SLASH, -1, mode);
         }
         int subtypeEnd = MediaType.subtypeEnd(text, slash + 1, to);
-        if (MediaTypeParser.isStar(text, from, slash) || MediaTypeParser.isStar(text, slash + 1, subtypeEnd)) {
-            return syntax(text, from, to, Reason.MEDIA_RANGE, MediaTypeParser.isStar(text, from, slash) ? from
+        if (MediaType.isStar(text, from, slash) || MediaType.isStar(text, slash + 1, subtypeEnd)) {
+            return syntax(text, from, to, Reason.MEDIA_RANGE, MediaType.isStar(text, from, slash) ? from
                     : slash + 1, mode);
         }
         if (!MediaType.isNameLength(text, from, slash)) {
@@ -409,9 +409,9 @@ public final class MediaTypeFormat {
         }
         for (String suffix : foldedSuffixes) {
             int plus = subtypeTo - suffix.length() - 1;
-            if (MediaTypeParser.isFolded(subtype, subtypeFrom, subtypeTo, suffix)
+            if (MediaType.isFolded(subtype, subtypeFrom, subtypeTo, suffix)
                     || plus >= subtypeFrom && MediaType.charAt(subtype, plus) == '+'
-                    && MediaTypeParser.isFolded(subtype, plus + 1, subtypeTo, suffix)) {
+                    && MediaType.isFolded(subtype, plus + 1, subtypeTo, suffix)) {
                 return null;
             }
         }
@@ -420,7 +420,7 @@ public final class MediaTypeFormat {
 
     private static boolean isOneOf(CharSequence text, int from, int to, String[] folded) {
         for (String name : folded) {
-            if (MediaTypeParser.isFolded(text, from, to, name)) {
+            if (MediaType.isFolded(text, from, to, name)) {
                 return true;
             }
         }

@@ -16,59 +16,66 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class MediaTypeTest {
 
     private static String refused(String text) {
-        return assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse(text)).getMessage();
+        return assertThrows(MediaTypeSyntaxException.class, () -> MediaTypeFormat.STANDARD.readMediaType(text)).getMessage();
     }
 
     @Test
     void theParts() {
-        MediaType type = MediaType.parse("application/ld+json");
+        MediaType type = MediaTypeFormat.STANDARD.readMediaType("application/ld+json");
         assertEquals("application", type.type());
         assertEquals("ld+json", type.subtype());
         assertEquals(Optional.of("json"), type.suffix());
         assertEquals(Map.of(), type.parameters());
-        assertEquals(Optional.empty(), MediaType.parse("text/html").suffix());
+        assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.readMediaType("text/html").suffix());
     }
 
     @Test
     void theParametersAreUnmodifiable() {
         for (String text : List.of("text/html", "text/html;a=b")) {
-            assertThrows(UnsupportedOperationException.class, () -> MediaType.parse(text).parameters().put("c", "d"));
+            assertThrows(UnsupportedOperationException.class, () -> MediaTypeFormat.STANDARD.readMediaType(text).parameters()
+                    .put("c", "d"));
         }
     }
 
     /** RFC 9110 §8.3.1's own example: these four are one media type. */
     @Test
     void namesFoldAndAQuotedValueEqualsItsToken() {
-        MediaType canonical = MediaType.parse("text/html;charset=utf-8");
+        MediaType canonical = MediaTypeFormat.STANDARD.readMediaType("text/html;charset=utf-8");
         for (String spelling : new String[] {
                 "text/html;charset=UTF-8", "Text/HTML;Charset=\"utf-8\"", "text/html; charset=\"utf-8\"",
                 "text/html ; charset=utf-8"}) {
-            assertEquals(canonical, MediaType.parse(spelling), spelling);
-            assertEquals(canonical.hashCode(), MediaType.parse(spelling).hashCode(), spelling);
+            assertEquals(canonical, MediaTypeFormat.STANDARD.readMediaType(spelling), spelling);
+            assertEquals(canonical.hashCode(), MediaTypeFormat.STANDARD.readMediaType(spelling).hashCode(), spelling);
         }
-        assertEquals("text/html;charset=utf-8", MediaType.parse("Text/HTML;Charset=\"UTF-8\"").toString());
-        assertEquals(MediaType.parse("text/plain;format=abc"), MediaType.parse("text/plain;FORMAT=\"a\\bc\""));
-        assertNotEquals(MediaType.parse("text/xml"), MediaType.parse("application/xml"));
-        assertNotEquals(MediaType.parse("text/xml"), MediaType.parse("text/html"));
+        assertEquals("text/html;charset=utf-8", MediaTypeFormat.STANDARD.readMediaType("Text/HTML;Charset=\"UTF-8\"")
+                .toString());
+        assertEquals(MediaTypeFormat.STANDARD.readMediaType("text/plain;format=abc"),
+                MediaTypeFormat.STANDARD.readMediaType("text/plain;FORMAT=\"a\\bc\""));
+        assertNotEquals(MediaTypeFormat.STANDARD.readMediaType("text/xml"),
+                MediaTypeFormat.STANDARD.readMediaType("application/xml"));
+        assertNotEquals(MediaTypeFormat.STANDARD.readMediaType("text/xml"),
+                MediaTypeFormat.STANDARD.readMediaType("text/html"));
     }
 
     @Test
     void aValueOtherThanCharsetKeepsItsCase() {
-        assertNotEquals(MediaType.parse("multipart/form-data;boundary=AbC"),
-                MediaType.parse("multipart/form-data;boundary=abc"));
+        assertNotEquals(MediaTypeFormat.STANDARD.readMediaType("multipart/form-data;boundary=AbC"),
+                MediaTypeFormat.STANDARD.readMediaType("multipart/form-data;boundary=abc"));
     }
 
     @Test
     void parametersAreAMap() {
-        assertEquals(MediaType.parse("text/plain;a=1;b=2"), MediaType.parse("text/plain;b=2;a=1"));
-        assertEquals("text/plain;a=1;b=2", MediaType.parse("text/plain;b=2;a=1").toString());
+        assertEquals(MediaTypeFormat.STANDARD.readMediaType("text/plain;a=1;b=2"),
+                MediaTypeFormat.STANDARD.readMediaType("text/plain;b=2;a=1"));
+        assertEquals("text/plain;a=1;b=2", MediaTypeFormat.STANDARD.readMediaType("text/plain;b=2;a=1").toString());
         assertTrue(refused("text/plain;a=1;A=2").contains("an earlier one has"));
     }
 
     @Test
     void aValueThatIsNoTokenIsWrittenQuoted() {
-        assertEquals("text/plain;title=\"a b\\\"c\"", MediaType.parse("text/plain;title=\"a b\\\"c\"").toString());
-        assertEquals("text/plain;title=\"\"", MediaType.parse("text/plain;title=\"\"").toString());
+        assertEquals("text/plain;title=\"a b\\\"c\"", MediaTypeFormat.STANDARD.readMediaType("text/plain;title=\"a b\\\"c\"")
+                .toString());
+        assertEquals("text/plain;title=\"\"", MediaTypeFormat.STANDARD.readMediaType("text/plain;title=\"\"").toString());
     }
 
     @Test
@@ -96,12 +103,12 @@ class MediaTypeTest {
                 assertEquals(expected, outcome(sequence), text + " as " + sequence.getClass().getSimpleName());
             }
         }
-        assertThrows(NullPointerException.class, () -> MediaType.parse(null));
+        assertThrows(NullPointerException.class, () -> MediaTypeFormat.STANDARD.readMediaType(null));
     }
 
     private static Object outcome(CharSequence text) {
         try {
-            return MediaType.parse(text);
+            return MediaTypeFormat.STANDARD.readMediaType(text);
         } catch (MediaTypeSyntaxException e) {
             return e.getMessage();
         }

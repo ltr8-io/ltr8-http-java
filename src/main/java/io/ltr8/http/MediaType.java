@@ -30,10 +30,9 @@ import java.util.TreeMap;
  * by name with each value a token where it is one and a quoted-string otherwise, joined by {@code ;} with no
  * whitespace.
  *
- * <p>{@link #parse}, {@link #tryParse} and {@link #isValid} are {@link MediaTypeParser#ANY}'s, and hold a text to 1,024
- * code points, a bound the RFCs do not give. {@link #parser()} builds a {@link MediaTypeParser}, which may hold it to
- * another, may also refuse a media type its options do not admit, and is built with the caller's functions for what a
- * parse builds. A value is written whatever the length of its text.
+ * <p>A media type is read and written by a {@link MediaTypeFormat}: {@link MediaTypeFormat#STANDARD} holds a text to
+ * 1,024 code points, a bound the RFCs do not give, and a format of its own may hold it to another and refuse a media
+ * type its options do not admit. {@link #toString()} is written whatever the length of its text.
  *
  * <p>Text is any {@link CharSequence}, read by index and copied only into the strings of the value built. It must
  * not change during a call, and nothing retains it after the call returns.
@@ -68,41 +67,10 @@ public final class MediaType {
     }
 
     /**
-     * The media type {@code text} spells, in 1,024 code points or fewer: {@link #parser()} sets another bound.
-     *
-     * @throws MediaTypeConstraintException if the text is longer than that, whether or not it is a media type
-     * @throws MediaTypeSyntaxException if it is not a media type
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static MediaType parse(CharSequence text) {
-        return MediaTypeParser.ANY.parse(text);
-    }
-
-    /** The media type {@code text} spells, or empty where {@link #parse} would refuse it. */
-    public static Optional<MediaType> tryParse(CharSequence text) {
-        return MediaTypeParser.ANY.tryParse(text);
-    }
-
-    /** Whether {@link #parse} would return a media type. */
-    public static boolean isValid(CharSequence text) {
-        return MediaTypeParser.ANY.isValid(text);
-    }
-
-    /**
-     * A builder of a parser of media types that may hold a text to another length, or refuse parameters, or a type or
-     * suffix not listed, and may make another value or answer a refusal otherwise
-     * ({@link MediaTypeParser.Builder#reading}). Unless it is told otherwise, its parser makes a value with
-     * {@link #of(CharSequence, int, int, int, int)} and refuses with {@link MediaTypeRefusal#throwing()}.
-     */
-    public static MediaTypeParser.Builder<MediaType> parser() {
-        return new MediaTypeParser.Builder<>(MediaType::of, MediaTypeRefusal.throwing());
-    }
-
-    /**
      * The media type {@code text} spells over {@code [from, to)}, whose type is {@code [from, slash)}, subtype
-     * {@code [slash + 1, subtypeEnd)} and parameters {@code [subtypeEnd, to)}: the {@link MediaTypeValue} of a parser
-     * built without {@link MediaTypeParser.Builder#reading}. Each component is judged again as it is read,
-     * so that no arguments a parse would not give make a media type.
+     * {@code [slash + 1, subtypeEnd)} and parameters {@code [subtypeEnd, to)}: the {@link MediaTypeValue} of
+     * {@link MediaTypeFormat#readMediaType}. Each component is judged again as it is read, so that no arguments a read
+     * would not give make a media type.
      *
      * @throws IllegalArgumentException if those are not the components of a media type
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
@@ -181,7 +149,7 @@ public final class MediaType {
     /**
      * Whether {@code name} is RFC 6838 §4.2's {@code restricted-name}: 1 to 127 characters, the first an ASCII letter
      * or digit and each other a letter, a digit or one of {@code ! # $ & - ^ _ . +}. A type and a subtype are each
-     * one, and so is a structured syntax suffix, which {@link MediaTypeParser.Builder#suffixes} also requires to hold
+     * one, and so is a structured syntax suffix, which {@link MediaTypeFormat.Builder#suffixes} also requires to hold
      * no {@code +}.
      *
      * @throws NullPointerException if {@code name} is null
@@ -201,6 +169,25 @@ public final class MediaType {
     static boolean isNameLength(CharSequence text, int from, int to) {
         int length = to - from;
         return length >= 1 && (length <= MAX_NAME || !CodePoints.isLongerThan(text, from, to, MAX_NAME));
+    }
+
+    /** Whether the name over {@code [from, to)} is {@code *}, a media range's wildcard. */
+    static boolean isStar(CharSequence text, int from, int to) {
+        return to - from == 1 && charAt(text, from) == '*';
+    }
+
+    /** Whether the name over {@code [from, to)}, which is ASCII, is {@code folded} without case. */
+    static boolean isFolded(CharSequence text, int from, int to, String folded) {
+        if (to - from != folded.length()) {
+            return false;
+        }
+        for (int i = from; i < to; i++) {
+            char c = charAt(text, i);
+            if ((c >= 'A' && c <= 'Z' ? (char) (c + ('a' - 'A')) : c) != charAt(folded, i - from)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The first character of the name over {@code [from, to)}, not empty, that may not stand where it does, or -1. */
@@ -327,12 +314,12 @@ public final class MediaType {
             }
             i = valueEnd;
             boolean repeated;
-            if (weight != null && MediaTypeParser.isFolded(text, nameStart, nameEnd, WEIGHT)) {
+            if (weight != null && isFolded(text, nameStart, nameEnd, WEIGHT)) {
                 repeated = weight[0] >= 0;
                 weight[0] = valueStart;
                 weight[1] = valueEnd;
             } else if (into != null) {
-                boolean charset = MediaTypeParser.isFolded(text, nameStart, nameEnd, CHARSET);
+                boolean charset = isFolded(text, nameStart, nameEnd, CHARSET);
                 String value = !quoted ? text.subSequence(valueStart, valueEnd).toString()
                         : escaped ? FieldGrammar.unquoted(text, valueStart + 1, valueEnd - 1)
                         : text.subSequence(valueStart + 1, valueEnd - 1).toString();

@@ -1,7 +1,8 @@
 package io.ltr8.http;
 
 /**
- * Thrown when text is not the value of an {@code Accept} field, by {@link Accept#parse} and {@link AcceptParser#parse}.
+ * Thrown when text is not the value of an {@code Accept} field, by the refusals of an {@link AcceptFormat} built without
+ * its own.
  * {@link #reason()} and {@link #index()} say what was wrong and where; {@link #detail()} and the message are for
  * reading, and may change. The exception holds nothing of the text, no character of it and nothing made from it, so
  * that it is safe to log: its message states the reason and the index.

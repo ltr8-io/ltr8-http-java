@@ -1,9 +1,9 @@
 package io.ltr8.http;
 
 /**
- * Each format's {@code throwing()} refusals: with {@link ThrowingRefusal}, the one place the library's exceptions are
- * built, so that their constructors stay out of the public surface and a caller wanting them passes these refusals.
- * None holds anything of what it refused.
+ * Each format's {@code throwing()} refusals: the one place the library's exceptions are built, so that their
+ * constructors stay out of the public surface and a caller wanting them passes these refusals. None holds anything of
+ * what it refused.
  */
 final class ThrowingRefusals {
 

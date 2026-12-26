@@ -1,8 +1,8 @@
 package io.ltr8.http;
 
 /**
- * Thrown by {@link MediaTypeParser#parse}, and by {@link MediaTypeRefusal#throwing()} in any parser built with it, when the
- * parser's options refuse a text for its length, or the media type it spells: a different type from
+ * Thrown by the refusals of a {@link MediaTypeFormat} built without its own, when the format's options refuse a text for
+ * its length, or the media type it spells or a write is given: a different type from
  * {@link MediaTypeSyntaxException}, so that text not of the grammar and what is outside the options are told apart.
  * {@link #constraint()} names the option, and {@link #bound()} the bound a length was held to; the message is for
  * reading, and may change. Like a syntax exception, it holds nothing of the text, the media type refused included: its

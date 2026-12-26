@@ -47,6 +47,19 @@ final class QualityValue {
         return i == to ? weight : ~i;
     }
 
+    /** The length of {@link #write}'s text of {@code weight}. */
+    static int writtenLength(int weight) {
+        if (weight == ONE || weight == 0) {
+            return 1;
+        }
+        int digits = 0;
+        for (int place = 100; weight > 0; place /= 10) {
+            digits++;
+            weight %= place;
+        }
+        return 2 + digits;
+    }
+
     /** Writes {@code weight}, in thousandths, as the shortest {@code qvalue} that reads as it: 0.5, not 0.500. */
     static StringBuilder write(StringBuilder text, int weight) {
         if (weight == ONE || weight == 0) {

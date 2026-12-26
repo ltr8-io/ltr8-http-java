@@ -19,7 +19,7 @@ import java.util.Set;
  * {@code text/plain; Charset="UTF-8"} match the held {@code application/json} and {@code text/plain;charset=utf-8}.
  *
  * <p>The text is compared in place, so a match allocates nothing, and a text that matches none allocates what
- * {@link MediaType#parse} does. Immutable, and safe to share between threads.
+ * {@link MediaTypeFormat#readMediaType} does. Immutable, and safe to share between threads.
  */
 public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
 
@@ -39,7 +39,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
             "image/jpeg", "image/png", "image/svg+xml", "image/webp", "multipart/form-data", "multipart/mixed",
             "multipart/related", "text/css", "text/csv", "text/event-stream", "text/html", "text/html;charset=utf-8",
             "text/javascript", "text/markdown", "text/plain", "text/plain;charset=utf-8", "text/xml").stream()
-            .map(MediaType::parse).toList());
+            .map(MediaTypeFormat.STANDARD::readMediaType).toList());
 
     private final Set<MediaType> mediaTypes;
     /** Open addressing by the folded {@code type/subtype}, at most half full, so that a probe ends at a null. */
@@ -98,8 +98,8 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
     }
 
     /**
-     * {@link MediaType#parse(CharSequence)}, returning the instance held where the media type {@code text} spells is
-     * equal to one.
+     * {@link MediaTypeFormat#STANDARD}'s {@code readMediaType}, returning the instance held where the media type
+     * {@code text} spells is equal to one.
      *
      * @throws MediaTypeConstraintException if the text is longer than 1,024 code points
      * @throws MediaTypeSyntaxException if the text is not a media type
@@ -119,11 +119,11 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
      */
     public MediaType parse(CharSequence text, int from, int to) {
         Objects.checkFromToIndex(from, to, Objects.requireNonNull(text, "text").length());
-        // A text that matches is ASCII, a code point a unit. A longer one is the parser's to judge by its code points.
-        if (to - from > MediaTypeParser.DEFAULT_MAX_LENGTH) {
-            return MediaTypeParser.ANY.parse(text, from, to);
+        // A text that matches is ASCII, a code point a unit. A longer one is the format's to judge by its code points.
+        if (to - from > MediaTypeFormat.DEFAULT_MAX_LENGTH) {
+            return MediaTypeFormat.STANDARD.readMediaType(text, from, to);
         }
-        // The slash and the subtype's end are the parser's, so that a miss, which would miss again in of, goes to it
+        // The slash and the subtype's end are the format's, so that a miss, which would miss again in of, goes to it
         // with MediaType::of.
         int slash = -1;
         int hash = 0;
@@ -144,7 +144,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
                 return held;
             }
         }
-        return MediaTypeParser.ANY.parse(text, from, to);
+        return MediaTypeFormat.STANDARD.readMediaType(text, from, to);
     }
 
     /**
@@ -166,13 +166,13 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
     /**
      * The media type held that the components equal, or null. A match is a media type by construction: the type and
      * subtype equal names held and the parameters are read by RFC 9110's grammar, so {@link #parse} returns a match
-     * without the parser's judgement, and a text that matches none goes to the parser, whose components are these.
+     * without the format's judgement, and a text that matches none goes to the format, whose components are these.
      */
     private MediaType held(CharSequence text, int from, int to, int slash, int subtypeEnd, int hash) {
         for (int i = hash & mask; table[i] != null; i = (i + 1) & mask) {
             Subtype subtype = table[i];
             if (subtype.hash == hash && subtype.typeLength == slash - from
-                    && MediaTypeParser.isFolded(text, from, subtypeEnd, subtype.name)) {
+                    && MediaType.isFolded(text, from, subtypeEnd, subtype.name)) {
                 for (Held held : subtype.held) {
                     if (held.hasParameters(text, subtypeEnd, to)) {
                         return held.mediaType;
@@ -278,7 +278,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
         private int nameAt(CharSequence text, int i, int to) {
             for (int p = 0; p < names.length; p++) {
                 int end = i + names[p].length();
-                if (end < to && MediaType.charAt(text, end) == '=' && MediaTypeParser.isFolded(text, i, end, names[p])) {
+                if (end < to && MediaType.charAt(text, end) == '=' && MediaType.isFolded(text, i, end, names[p])) {
                     return p;
                 }
             }

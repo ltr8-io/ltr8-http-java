@@ -1,7 +1,8 @@
 package io.ltr8.http;
 
 /**
- * Thrown by {@link AcceptParser#parse} when the parser's options refuse a text for its length, whether or not it is an
+ * Thrown by the refusals of an {@link AcceptFormat} built without its own, when the format's options refuse a text for
+ * its length, whether or not it is an
  * {@code Accept} value: a different type from {@link AcceptSyntaxException}, so that text not of the grammar and a text
  * the options decline are told apart. {@link #constraint()} names the option and {@link #bound()} its figure; the
  * message is for reading, and may change. It holds nothing of the text.

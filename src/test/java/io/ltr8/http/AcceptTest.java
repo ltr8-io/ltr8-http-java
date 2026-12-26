@@ -99,7 +99,8 @@ class AcceptTest {
     void eachRefusalHasItsReasonAndIndex() {
         Set<Reason> seen = EnumSet.noneOf(Reason.class);
         assertAll(REFUSED.stream().map(refused -> () -> {
-            AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () -> Accept.parse(refused.text()),
+            AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () ->
+                    AcceptFormat.STANDARD.readAccept(refused.text()),
                     refused.text());
             assertEquals(refused.reason() + " " + refused.index(), e.reason() + " " + e.index(), refused.text());
             seen.add(e.reason());
@@ -110,12 +111,13 @@ class AcceptTest {
     @Test
     void theFormsThatDoNotThrowAgreeWithParse() {
         for (Refused refused : REFUSED) {
-            assertEquals(Optional.empty(), Accept.tryParse(refused.text()), refused.text());
-            assertFalse(Accept.isValid(refused.text()), refused.text());
+            assertEquals(Optional.empty(), AcceptFormat.STANDARD.tryReadAccept(refused.text()), refused.text());
+            assertFalse(AcceptFormat.STANDARD.isValid(refused.text()), refused.text());
         }
         for (String text : ACCEPTED.keySet()) {
-            assertEquals(Optional.of(Accept.parse(text)), Accept.tryParse(text), text);
-            assertTrue(Accept.isValid(text), text);
+            assertEquals(Optional.of(AcceptFormat.STANDARD.readAccept(text)), AcceptFormat.STANDARD.tryReadAccept(text),
+                    text);
+            assertTrue(AcceptFormat.STANDARD.isValid(text), text);
         }
     }
 
@@ -166,32 +168,33 @@ class AcceptTest {
     @Test
     void theListRuleAdmitsEmptyElementsAndWhitespaceBesideACommaAlone() {
         assertAll(ACCEPTED.entrySet().stream().map(each -> () ->
-                assertEquals(each.getValue(), Accept.parse(each.getKey()).toString(), each.getKey())));
+                assertEquals(each.getValue(), AcceptFormat.STANDARD.readAccept(each.getKey()).toString(), each.getKey())));
     }
 
     @Test
     void theCanonicalTextReadsAsTheSameValue() {
         for (String text : ACCEPTED.keySet()) {
-            Accept accept = Accept.parse(text);
-            assertEquals(accept, Accept.parse(accept.toString()), text);
-            assertEquals(accept.hashCode(), Accept.parse(accept.toString()).hashCode(), text);
+            Accept accept = AcceptFormat.STANDARD.readAccept(text);
+            assertEquals(accept, AcceptFormat.STANDARD.readAccept(accept.toString()), text);
+            assertEquals(accept.hashCode(), AcceptFormat.STANDARD.readAccept(accept.toString()).hashCode(), text);
         }
     }
 
     @Test
     void aRangeHoldsItsNamesParametersAndWeight() {
-        MediaRange range = Accept.parse("Text/Plain; Format=Flowed; Q=0.25; Charset=\"UTF-8\"").ranges().get(0);
+        MediaRange range = AcceptFormat.STANDARD.readAccept("Text/Plain; Format=Flowed; Q=0.25; Charset=\"UTF-8\"").ranges()
+                .get(0);
         assertEquals("text", range.type());
         assertEquals("plain", range.subtype());
         assertEquals(Map.of("format", "Flowed", "charset", "utf-8"), range.parameters());
         assertEquals(List.of("charset", "format"), List.copyOf(range.parameters().keySet()));
         assertEquals(250, range.weight());
-        MediaRange any = Accept.parse("*/*").ranges().get(0);
+        MediaRange any = AcceptFormat.STANDARD.readAccept("*/*").ranges().get(0);
         assertEquals("* * {} 1000", any.type() + " " + any.subtype() + " " + any.parameters() + " " + any.weight());
-        MediaRange anySubtype = Accept.parse("image/*;q=0").ranges().get(0);
+        MediaRange anySubtype = AcceptFormat.STANDARD.readAccept("image/*;q=0").ranges().get(0);
         assertEquals("image * 0", anySubtype.type() + " " + anySubtype.subtype() + " " + anySubtype.weight());
         assertThrows(UnsupportedOperationException.class, () -> range.parameters().put("a", "b"));
-        assertThrows(UnsupportedOperationException.class, () -> Accept.parse("a/b").ranges().add(any));
+        assertThrows(UnsupportedOperationException.class, () -> AcceptFormat.STANDARD.readAccept("a/b").ranges().add(any));
     }
 
     @Test
@@ -213,8 +216,8 @@ class AcceptTest {
         weights.put("1.00", 1_000);
         weights.put("1.000", 1_000);
         weights.forEach((qvalue, weight) -> assertEquals(weight,
-                Accept.parse("a/b;q=" + qvalue).ranges().get(0).weight(), qvalue));
-        assertEquals(1_000, Accept.parse("a/b").ranges().get(0).weight());
+                AcceptFormat.STANDARD.readAccept("a/b;q=" + qvalue).ranges().get(0).weight(), qvalue));
+        assertEquals(1_000, AcceptFormat.STANDARD.readAccept("a/b").ranges().get(0).weight());
     }
 
     @Test
@@ -231,32 +234,34 @@ class AcceptTest {
     /** RFC 9110 §12.5.1's first two examples. */
     @Test
     void theRfcsExamplesGiveTheirWeights() {
-        Accept audio = Accept.parse("audio/*; q=0.2, audio/basic");
-        assertEquals(1_000, audio.weight(MediaType.parse("audio/basic")));
-        assertEquals(200, audio.weight(MediaType.parse("audio/mpeg")));
-        assertEquals(0, audio.weight(MediaType.parse("text/html")));
-        Accept text = Accept.parse("text/plain; q=0.5, text/html, text/x-dvi; q=0.8, text/x-c");
-        assertEquals(1_000, text.weight(MediaType.parse("text/html")));
-        assertEquals(1_000, text.weight(MediaType.parse("text/x-c")));
-        assertEquals(800, text.weight(MediaType.parse("text/x-dvi")));
-        assertEquals(500, text.weight(MediaType.parse("text/plain")));
+        Accept audio = AcceptFormat.STANDARD.readAccept("audio/*; q=0.2, audio/basic");
+        assertEquals(1_000, audio.weight(MediaTypeFormat.STANDARD.readMediaType("audio/basic")));
+        assertEquals(200, audio.weight(MediaTypeFormat.STANDARD.readMediaType("audio/mpeg")));
+        assertEquals(0, audio.weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
+        Accept text = AcceptFormat.STANDARD.readAccept("text/plain; q=0.5, text/html, text/x-dvi; q=0.8, text/x-c");
+        assertEquals(1_000, text.weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
+        assertEquals(1_000, text.weight(MediaTypeFormat.STANDARD.readMediaType("text/x-c")));
+        assertEquals(800, text.weight(MediaTypeFormat.STANDARD.readMediaType("text/x-dvi")));
+        assertEquals(500, text.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain")));
     }
 
     /** RFC 9110 §12.5.1's ranges in order of precedence, each over all that follow it. */
     @Test
     void theRfcsPrecedenceHoldsEachRangeOverThoseAfterIt() {
-        List<MediaRange> ranges = Accept.parse("text/plain;format=flowed, text/plain, text/*, */*").ranges();
+        List<MediaRange> ranges = AcceptFormat.STANDARD.readAccept("text/plain;format=flowed, text/plain, text/*, */*")
+                .ranges();
         for (int i = 0; i < ranges.size(); i++) {
             for (int j = 0; j < ranges.size(); j++) {
                 assertEquals(i < j, ranges.get(i).precedes(ranges.get(j)), ranges.get(i) + " over " + ranges.get(j));
             }
         }
-        Accept accept = Accept.parse("text/*;q=0.3, text/plain;q=0.4, text/plain;format=flowed;q=0.5, */*;q=0.1");
-        assertEquals(500, accept.weight(MediaType.parse("text/plain;format=flowed")));
-        assertEquals(400, accept.weight(MediaType.parse("text/plain")));
-        assertEquals(400, accept.weight(MediaType.parse("text/plain;format=fixed")));
-        assertEquals(300, accept.weight(MediaType.parse("text/html")));
-        assertEquals(100, accept.weight(MediaType.parse("image/png")));
+        Accept accept = AcceptFormat.STANDARD.readAccept(
+                "text/*;q=0.3, text/plain;q=0.4, text/plain;format=flowed;q=0.5, */*;q=0.1");
+        assertEquals(500, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;format=flowed")));
+        assertEquals(400, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain")));
+        assertEquals(400, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;format=fixed")));
+        assertEquals(300, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
+        assertEquals(100, accept.weight(MediaTypeFormat.STANDARD.readMediaType("image/png")));
     }
 
     /**
@@ -266,7 +271,7 @@ class AcceptTest {
      */
     @Test
     void theRfcsTableOfWeightsHolds() {
-        Accept accept = Accept.parse("text/*;q=0.3, text/plain;q=0.7, text/plain;format=flowed, "
+        Accept accept = AcceptFormat.STANDARD.readAccept("text/*;q=0.3, text/plain;q=0.7, text/plain;format=flowed, "
                 + "text/plain;format=fixed;q=0.4, */*;q=0.5");
         Map<String, Integer> table = new LinkedHashMap<>();
         table.put("text/plain;format=flowed", 1_000);
@@ -276,127 +281,145 @@ class AcceptTest {
         table.put("text/plain;format=fixed", 400);
         table.put("text/html;level=3", 300);
         assertAll(table.entrySet().stream().map(row -> () ->
-                assertEquals(row.getValue(), accept.weight(MediaType.parse(row.getKey())), row.getKey())));
+                assertEquals(row.getValue(), accept.weight(MediaTypeFormat.STANDARD.readMediaType(row.getKey())),
+                        row.getKey())));
     }
 
     @Test
     void aRangesParametersMatchAsAMediaTypesCompare() {
-        Accept accept = Accept.parse("text/plain;charset=\"UTF-8\";q=0.5, text/plain;format=Flowed;q=0.4");
-        assertEquals(500, accept.weight(MediaType.parse("text/plain;charset=utf-8")));
-        assertEquals(500, accept.weight(MediaType.parse("Text/Plain; Charset=utf-8; format=fixed")));
+        Accept accept = AcceptFormat.STANDARD.readAccept(
+                "text/plain;charset=\"UTF-8\";q=0.5, text/plain;format=Flowed;q=0.4");
+        assertEquals(500, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;charset=utf-8")));
+        assertEquals(500, accept.weight(MediaTypeFormat.STANDARD.readMediaType("Text/Plain; Charset=utf-8; format=fixed")));
         // A value other than charset's keeps its case, in the range as in the media type.
-        assertEquals(0, accept.weight(MediaType.parse("text/plain;format=flowed")));
-        assertEquals(400, accept.weight(MediaType.parse("text/plain;format=\"Flowed\"")));
+        assertEquals(0, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;format=flowed")));
+        assertEquals(400, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;format=\"Flowed\"")));
         // A range with a parameter does not match a media type without it.
-        assertEquals(0, accept.weight(MediaType.parse("text/plain")));
-        assertTrue(accept.ranges().get(0).matches(MediaType.parse("text/plain;charset=utf-8;a=b")));
-        assertFalse(accept.ranges().get(0).matches(MediaType.parse("text/html;charset=utf-8")));
+        assertEquals(0, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain")));
+        assertTrue(accept.ranges().get(0).matches(MediaTypeFormat.STANDARD.readMediaType("text/plain;charset=utf-8;a=b")));
+        assertFalse(accept.ranges().get(0).matches(MediaTypeFormat.STANDARD.readMediaType("text/html;charset=utf-8")));
         // A media type's own q is a parameter of it like any other, and no range's.
-        assertEquals(1_000, Accept.parse("application/json").weight(MediaType.parse("application/json;q=0.1")));
+        assertEquals(1_000, AcceptFormat.STANDARD.readAccept("application/json")
+                .weight(MediaTypeFormat.STANDARD.readMediaType("application/json;q=0.1")));
     }
 
     @Test
     void ofTwoRangesOfOneKindMoreParametersAreMoreSpecificAndOfTwoAsSpecificTheFirstDecides() {
-        Accept accept = Accept.parse("text/plain;a=1;q=0.2, text/plain;a=1;b=2;q=0.7, text/plain;b=2;q=0.9");
-        assertEquals(700, accept.weight(MediaType.parse("text/plain;a=1;b=2")));
-        assertEquals(200, accept.weight(MediaType.parse("text/plain;a=1")));
-        assertEquals(900, accept.weight(MediaType.parse("text/plain;b=2")));
-        assertEquals(200, Accept.parse("text/plain;a=1;q=0.2, text/plain;b=2;q=0.7")
-                .weight(MediaType.parse("text/plain;a=1;b=2")));
-        assertEquals(500, Accept.parse("text/html;q=0.5, text/html;q=0.9").weight(MediaType.parse("text/html")));
+        Accept accept = AcceptFormat.STANDARD.readAccept(
+                "text/plain;a=1;q=0.2, text/plain;a=1;b=2;q=0.7, text/plain;b=2;q=0.9");
+        assertEquals(700, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;a=1;b=2")));
+        assertEquals(200, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;a=1")));
+        assertEquals(900, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;b=2")));
+        assertEquals(200, AcceptFormat.STANDARD.readAccept("text/plain;a=1;q=0.2, text/plain;b=2;q=0.7")
+                .weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;a=1;b=2")));
+        assertEquals(500, AcceptFormat.STANDARD.readAccept("text/html;q=0.5, text/html;q=0.9")
+                .weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
         // A range's kind decides before its parameters: a subtype over a star subtype with parameters.
-        Accept kinds = Accept.parse("text/*;charset=utf-8;q=0.6, text/plain;q=0.1");
-        assertEquals(100, kinds.weight(MediaType.parse("text/plain;charset=utf-8")));
-        assertEquals(600, kinds.weight(MediaType.parse("text/html;charset=utf-8")));
-        assertEquals(0, kinds.weight(MediaType.parse("text/html")));
+        Accept kinds = AcceptFormat.STANDARD.readAccept("text/*;charset=utf-8;q=0.6, text/plain;q=0.1");
+        assertEquals(100, kinds.weight(MediaTypeFormat.STANDARD.readMediaType("text/plain;charset=utf-8")));
+        assertEquals(600, kinds.weight(MediaTypeFormat.STANDARD.readMediaType("text/html;charset=utf-8")));
+        assertEquals(0, kinds.weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
     }
 
     @Test
     void aMediaTypeNoRangeMatchesAndEveryOneOfAnEmptyAcceptIsNotAcceptable() {
-        assertEquals(0, Accept.parse("text/html").weight(MediaType.parse("application/json")));
-        assertEquals(0, Accept.parse("").weight(MediaType.parse("text/html")));
-        assertEquals(0, Accept.parse(", ,").weight(MediaType.parse("text/html")));
-        assertEquals(0, Accept.parse("*/*;q=0").weight(MediaType.parse("text/html")));
-        assertEquals(0, Accept.parse("text/html;q=0, */*").weight(MediaType.parse("text/html")));
-        assertEquals(1_000, Accept.parse("text/html;q=0, */*").weight(MediaType.parse("text/plain")));
-        assertEquals(1_000, Accept.parse("*/*").weight(MediaType.parse("application/vnd.example+json;v=2")));
-        assertEquals(List.of(), Accept.parse("").ranges());
-        assertThrows(NullPointerException.class, () -> Accept.parse("*/*").weight(null));
-        assertThrows(NullPointerException.class, () -> Accept.parse("*/*").ranges().get(0).matches(null));
+        assertEquals(0, AcceptFormat.STANDARD.readAccept("text/html")
+                .weight(MediaTypeFormat.STANDARD.readMediaType("application/json")));
+        assertEquals(0, AcceptFormat.STANDARD.readAccept("").weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
+        assertEquals(0, AcceptFormat.STANDARD.readAccept(", ,").weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
+        assertEquals(0, AcceptFormat.STANDARD.readAccept("*/*;q=0")
+                .weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
+        assertEquals(0, AcceptFormat.STANDARD.readAccept("text/html;q=0, */*")
+                .weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
+        assertEquals(1_000, AcceptFormat.STANDARD.readAccept("text/html;q=0, */*")
+                .weight(MediaTypeFormat.STANDARD.readMediaType("text/plain")));
+        assertEquals(1_000, AcceptFormat.STANDARD.readAccept("*/*")
+                .weight(MediaTypeFormat.STANDARD.readMediaType("application/vnd.example+json;v=2")));
+        assertEquals(List.of(), AcceptFormat.STANDARD.readAccept("").ranges());
+        assertThrows(NullPointerException.class, () -> AcceptFormat.STANDARD.readAccept("*/*").weight(null));
+        assertThrows(NullPointerException.class, () -> AcceptFormat.STANDARD.readAccept("*/*").ranges().get(0)
+                .matches(null));
     }
 
     @Test
     void equalityIsOfTheRangesInOrderWhateverTheSpelling() {
-        assertEquals(Accept.parse("text/html;q=1, */*;q=0.1"), Accept.parse("Text/HTML , */*; Q=0.100"));
-        assertNotEquals(Accept.parse("a/b, c/d"), Accept.parse("c/d, a/b"));
-        assertNotEquals(Accept.parse("a/b;q=0.5"), Accept.parse("a/b"));
-        assertNotEquals(Accept.parse("a/b;x=1"), Accept.parse("a/b"));
-        assertEquals(Accept.parse("a/b;x=\"1\""), Accept.parse("a/b;x=1"));
-        assertEquals(Accept.parse("a/b").ranges().get(0), Accept.parse("A/B;q=1").ranges().get(0));
-        assertNotEquals(Accept.parse("text/*").ranges().get(0), Accept.parse("*/*").ranges().get(0));
+        assertEquals(AcceptFormat.STANDARD.readAccept("text/html;q=1, */*;q=0.1"),
+                AcceptFormat.STANDARD.readAccept("Text/HTML , */*; Q=0.100"));
+        assertNotEquals(AcceptFormat.STANDARD.readAccept("a/b, c/d"), AcceptFormat.STANDARD.readAccept("c/d, a/b"));
+        assertNotEquals(AcceptFormat.STANDARD.readAccept("a/b;q=0.5"), AcceptFormat.STANDARD.readAccept("a/b"));
+        assertNotEquals(AcceptFormat.STANDARD.readAccept("a/b;x=1"), AcceptFormat.STANDARD.readAccept("a/b"));
+        assertEquals(AcceptFormat.STANDARD.readAccept("a/b;x=\"1\""), AcceptFormat.STANDARD.readAccept("a/b;x=1"));
+        assertEquals(AcceptFormat.STANDARD.readAccept("a/b").ranges().get(0), AcceptFormat.STANDARD.readAccept("A/B;q=1")
+                .ranges().get(0));
+        assertNotEquals(AcceptFormat.STANDARD.readAccept("text/*").ranges().get(0), AcceptFormat.STANDARD.readAccept("*/*")
+                .ranges().get(0));
     }
 
     @Test
     void aMediaTypeStillRefusesARange() {
-        MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse("text/*"));
+        MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class, () ->
+                MediaTypeFormat.STANDARD.readMediaType("text/*"));
         assertEquals(MediaTypeSyntaxException.Reason.MEDIA_RANGE + " 5", e.reason() + " " + e.index());
         // A media type's parameter named q stays its parameter: only a range's reading takes it as a weight.
-        assertEquals(Map.of("q", "0.5"), MediaType.parse("text/html;q=0.5").parameters());
-        assertThrows(MediaTypeSyntaxException.class, () -> MediaType.parse("text/html;q=1;Q=2"));
+        assertEquals(Map.of("q", "0.5"), MediaTypeFormat.STANDARD.readMediaType("text/html;q=0.5").parameters());
+        assertThrows(MediaTypeSyntaxException.class, () -> MediaTypeFormat.STANDARD.readMediaType("text/html;q=1;Q=2"));
     }
 
     @Test
     void aRangeOfATextIsReadAndAnIndexCountsFromTheStartOfTheText() {
         String buffer = "xx text/html;q=2 yy";
         AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class,
-                () -> AcceptParser.ANY.parse(buffer, 3, 16));
+                () -> AcceptFormat.STANDARD.readAccept(buffer, 3, 16));
         assertEquals(Reason.WEIGHT + " 15", e.reason() + " " + e.index());
-        assertEquals(Accept.parse("text/html, a/b"), AcceptParser.ANY.parse("[text/html, a/b]", 1, 15));
-        assertEquals(Accept.parse(""), AcceptParser.ANY.parse("abc", 1, 1));
-        assertThrows(IndexOutOfBoundsException.class, () -> AcceptParser.ANY.parse("abc", 2, 4));
-        assertThrows(NullPointerException.class, () -> Accept.parse(null));
-        assertEquals(Accept.parse("text/html"), Accept.parse(new StringBuilder("text/html")));
+        assertEquals(AcceptFormat.STANDARD.readAccept("text/html, a/b"),
+                AcceptFormat.STANDARD.readAccept("[text/html, a/b]", 1, 15));
+        assertEquals(AcceptFormat.STANDARD.readAccept(""), AcceptFormat.STANDARD.readAccept("abc", 1, 1));
+        assertThrows(IndexOutOfBoundsException.class, () -> AcceptFormat.STANDARD.readAccept("abc", 2, 4));
+        assertThrows(NullPointerException.class, () -> AcceptFormat.STANDARD.readAccept(null));
+        assertEquals(AcceptFormat.STANDARD.readAccept("text/html"),
+                AcceptFormat.STANDARD.readAccept(new StringBuilder("text/html")));
     }
 
     @Test
     void aTextIsHeldToItsLengthInCodePointsBeforeAnythingElse() {
         String fits = "a/b,".repeat(256);
         assertEquals(1_024, fits.length());
-        assertEquals(256, Accept.parse(fits).ranges().size());
-        AcceptConstraintException e = assertThrows(AcceptConstraintException.class, () -> Accept.parse(fits + ","));
+        assertEquals(256, AcceptFormat.STANDARD.readAccept(fits).ranges().size());
+        AcceptConstraintException e = assertThrows(AcceptConstraintException.class, () ->
+                AcceptFormat.STANDARD.readAccept(fits + ","));
         assertEquals(Constraint.MAX_LENGTH + " 1024", e.constraint() + " " + e.bound());
         assertEquals("the text is longer than maxLength, 1024 code points", e.getMessage());
         // A text past its bound is refused for that, whatever else is wrong with it.
-        assertThrows(AcceptConstraintException.class, () -> Accept.parse("x".repeat(1_025)));
-        assertFalse(Accept.isValid(fits + ","));
-        assertEquals(Optional.empty(), Accept.tryParse(fits + ","));
+        assertThrows(AcceptConstraintException.class, () -> AcceptFormat.STANDARD.readAccept("x".repeat(1_025)));
+        assertFalse(AcceptFormat.STANDARD.isValid(fits + ","));
+        assertEquals(Optional.empty(), AcceptFormat.STANDARD.tryReadAccept(fits + ","));
         // A character beyond U+FFFF counts one: 1,024 of them are within the bound, and refused as no range.
-        assertThrows(AcceptSyntaxException.class, () -> Accept.parse(PAIR.repeat(1_024)));
-        assertThrows(AcceptConstraintException.class, () -> Accept.parse(PAIR.repeat(1_025)));
+        assertThrows(AcceptSyntaxException.class, () -> AcceptFormat.STANDARD.readAccept(PAIR.repeat(1_024)));
+        assertThrows(AcceptConstraintException.class, () -> AcceptFormat.STANDARD.readAccept(PAIR.repeat(1_025)));
 
-        AcceptParser longest = Accept.parser().maxLength(8_192).build();
-        assertEquals(2_048, longest.parse("a/b,".repeat(2_048)).ranges().size());
+        AcceptFormat longest = AcceptFormat.builder().maxLength(8_192).build();
+        assertEquals(2_048, longest.readAccept("a/b,".repeat(2_048)).ranges().size());
         AcceptConstraintException past = assertThrows(AcceptConstraintException.class,
-                () -> longest.parse("a/b,".repeat(2_048) + ","));
+                () -> longest.readAccept("a/b,".repeat(2_048) + ","));
         assertEquals(8_192, past.bound());
 
-        AcceptParser shortest = Accept.parser().minLength(4).build();
-        AcceptConstraintException tooShort = assertThrows(AcceptConstraintException.class, () -> shortest.parse("a/b"));
+        AcceptFormat shortest = AcceptFormat.builder().minLength(4).build();
+        AcceptConstraintException tooShort = assertThrows(AcceptConstraintException.class, () -> shortest.readAccept("a/b"));
         assertEquals(Constraint.MIN_LENGTH + " 4", tooShort.constraint() + " " + tooShort.bound());
         assertEquals("the text is shorter than minLength, 4 code points", tooShort.getMessage());
-        assertEquals(1, shortest.parse("a/b,").ranges().size());
-        assertEquals("0 1024 4 8192", AcceptParser.ANY.minLength() + " " + AcceptParser.ANY.maxLength() + " "
+        assertEquals(1, shortest.readAccept("a/b,").ranges().size());
+        assertEquals("0 1024 4 8192", AcceptFormat.STANDARD.minLength() + " " + AcceptFormat.STANDARD.maxLength() + " "
                 + shortest.minLength() + " " + longest.maxLength());
     }
 
     @Test
     void optionsThatAdmitNothingBuildNoParser() {
-        assertThrows(IllegalArgumentException.class, () -> Accept.parser().maxLength(8_193).build());
-        assertThrows(IllegalArgumentException.class, () -> Accept.parser().maxLength(0).build());
-        assertThrows(IllegalArgumentException.class, () -> Accept.parser().minLength(-1).build());
-        assertThrows(IllegalArgumentException.class, () -> Accept.parser().minLength(5).maxLength(4).build());
-        assertThrows(IllegalArgumentException.class, () -> Accept.parser().minLength(1_025).build());
-        assertEquals(1, Accept.parser().maxLength(1).build().maxLength());
+        assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().maxLength(8_193).build());
+        assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().maxLength(0).build());
+        assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().minLength(-1).build());
+        assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().minLength(5).maxLength(4).build());
+        assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().minLength(1_025).build());
+        assertEquals(1, AcceptFormat.builder().maxLength(1).build().maxLength());
     }
 
     /**
@@ -408,13 +431,15 @@ class AcceptTest {
         Map<Reason, String> details = new EnumMap<>(Reason.class);
         List<RuntimeException> refusals = new ArrayList<>();
         for (Refused refused : REFUSED) {
-            AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () -> Accept.parse(refused.text()));
+            AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () ->
+                    AcceptFormat.STANDARD.readAccept(refused.text()));
             String detail = details.computeIfAbsent(e.reason(), reason -> e.detail());
             assertEquals(detail, e.detail(), refused.text());
             assertEquals("at index " + e.index() + ", the text " + detail, e.getMessage());
             refusals.add(e);
         }
-        refusals.add(assertThrows(AcceptConstraintException.class, () -> Accept.parse("Q".repeat(1_025))));
+        refusals.add(assertThrows(AcceptConstraintException.class, () ->
+                AcceptFormat.STANDARD.readAccept("Q".repeat(1_025))));
         for (RuntimeException e : refusals) {
             assertNull(e.getCause());
             assertEquals(0, e.getSuppressed().length);
@@ -429,48 +454,49 @@ class AcceptTest {
 
     /**
      * A value is written whatever its length: the canonical text of a field within the bound may pass it, since each
-     * comma gains a space, and a parser of a greater bound reads it back to the same value.
+     * comma gains a space, and a format of a greater bound reads it back to the same value.
      */
     @Test
     void aCanonicalTextMayPassTheBoundItsFieldWasReadTo() {
         String field = "a/b,".repeat(255) + "a/b";
         assertEquals(1_023, field.length());
-        Accept read = Accept.parse(field);
+        Accept read = AcceptFormat.STANDARD.readAccept(field);
         String written = read.toString();
         assertEquals(1_278, written.length());
-        assertEquals(Optional.empty(), Accept.tryParse(written));
-        assertEquals(read, Accept.parser().maxLength(8_192).build().parse(written));
+        assertEquals(Optional.empty(), AcceptFormat.STANDARD.tryReadAccept(written));
+        assertEquals(read, AcceptFormat.builder().maxLength(8_192).build().readAccept(written));
     }
 
     /** Work is bounded by the length: a value of the greatest length is read, however it is made up. */
     @Test
     void aValueOfTheGreatestLengthIsReadWhateverItHolds() {
-        AcceptParser longest = Accept.parser().maxLength(8_192).build();
-        assertEquals(0, longest.parse(",".repeat(8_192)).ranges().size());
-        assertEquals(0, longest.parse(" ,".repeat(4_096)).ranges().size());
+        AcceptFormat longest = AcceptFormat.builder().maxLength(8_192).build();
+        assertEquals(0, longest.readAccept(",".repeat(8_192)).ranges().size());
+        assertEquals(0, longest.readAccept(" ,".repeat(4_096)).ranges().size());
         String parameters = "a/b" + ";x=1".repeat(2_000);
-        assertThrows(AcceptSyntaxException.class, () -> longest.parse(parameters));
+        assertThrows(AcceptSyntaxException.class, () -> longest.readAccept(parameters));
         String distinct = "a/b" + java.util.stream.IntStream.range(0, 1_000).mapToObj(i -> ";p" + i + "=1")
                 .reduce("", String::concat);
-        assertEquals(1_000, longest.parse(distinct).ranges().get(0).parameters().size());
-        assertEquals(1, longest.parse("a/b;x=\"" + "\\,".repeat(4_000) + "\"").ranges().size());
+        assertEquals(1_000, longest.readAccept(distinct).ranges().get(0).parameters().size());
+        assertEquals(1, longest.readAccept("a/b;x=\"" + "\\,".repeat(4_000) + "\"").ranges().size());
     }
 
     @Test
     void theReadmesExampleDoesWhatItSays() throws java.io.IOException {
         String readme = java.nio.file.Files.readString(java.nio.file.Path.of("README.md"));
         String text = "text/html, application/xhtml+xml, application/xml;q=0.9, */*;q=0.8";
-        assertTrue(readme.contains("Accept accept = Accept.parse(\"" + text + "\");"));
-        Accept accept = Accept.parse(text);
-        assertEquals(1_000, accept.weight(MediaType.parse("text/html")));
-        assertEquals(900, accept.weight(MediaType.parse("application/xml")));
-        assertEquals(800, accept.weight(MediaType.parse("image/png")));
+        assertTrue(readme.contains("Accept accept = AcceptFormat.STANDARD.readAccept(\"" + text + "\");"));
+        Accept accept = AcceptFormat.STANDARD.readAccept(text);
+        assertEquals(1_000, accept.weight(MediaTypeFormat.STANDARD.readMediaType("text/html")));
+        assertEquals(900, accept.weight(MediaTypeFormat.STANDARD.readMediaType("application/xml")));
+        assertEquals(800, accept.weight(MediaTypeFormat.STANDARD.readMediaType("image/png")));
         assertEquals("*", accept.ranges().get(3).type());
         assertTrue(accept.toString().startsWith("text/html, application/xhtml+xml, "));
-        assertTrue(readme.contains("AcceptParser longer = Accept.parser().maxLength(8_192).build();"));
-        assertTrue(readme.contains("MediaRange range = MediaRange.parse(\"text/*;q=0.5\");"));
-        assertEquals(500, MediaRange.parse("text/*;q=0.5").weight());
-        assertTrue(MediaRange.parse("text/*;q=0.5").matches(MediaType.parse("text/plain")));
+        assertTrue(readme.contains("AcceptFormat longer = AcceptFormat.builder().maxLength(8_192).build();"));
+        assertTrue(readme.contains("MediaRange range = AcceptFormat.STANDARD.readMediaRange(\"text/*;q=0.5\");"));
+        assertEquals(500, AcceptFormat.STANDARD.readMediaRange("text/*;q=0.5").weight());
+        assertTrue(AcceptFormat.STANDARD.readMediaRange("text/*;q=0.5")
+                .matches(MediaTypeFormat.STANDARD.readMediaType("text/plain")));
         assertTrue(readme.contains("**a caller that serves only where `weight(...) > 0` answers every client that sends"));
     }
 
@@ -496,10 +522,11 @@ class AcceptTest {
         for (String text : ACCEPTED.keySet()) {
             List<MediaRange> read = new ArrayList<>();
             for (int[] element : elements(text)) {
-                read.add(AcceptParser.ANY.parseRange(text, element[0], element[1]));
-                assertEquals(read.get(read.size() - 1), MediaRange.parse(text.substring(element[0], element[1])), text);
+                read.add(AcceptFormat.STANDARD.readMediaRange(text, element[0], element[1]));
+                assertEquals(read.get(read.size() - 1), AcceptFormat.STANDARD.readMediaRange(text.substring(element[0],
+                        element[1])), text);
             }
-            assertEquals(Accept.parse(text).ranges(), read, text);
+            assertEquals(AcceptFormat.STANDARD.readAccept(text).ranges(), read, text);
         }
         for (Refused refused : REFUSED) {
             String text = refused.text();
@@ -509,17 +536,19 @@ class AcceptTest {
                 int from = elements.get(i)[0];
                 int to = elements.get(i)[1];
                 String alone = text.substring(from, to);
-                if (MediaRange.isValid(alone)) {
-                    assertEquals(Optional.of(MediaRange.parse(alone)), MediaRange.tryParse(alone), text);
+                if (AcceptFormat.STANDARD.isValidMediaRange(alone)) {
+                    assertEquals(Optional.of(AcceptFormat.STANDARD.readMediaRange(alone)),
+                            AcceptFormat.STANDARD.tryReadMediaRange(alone), text);
                     continue;
                 }
                 AcceptSyntaxException ranged = assertThrows(AcceptSyntaxException.class,
-                        () -> AcceptParser.ANY.parseRange(text, from, to), text);
+                        () -> AcceptFormat.STANDARD.readMediaRange(text, from, to), text);
                 assertEquals(refused.reason() + " " + refused.index(), ranged.reason() + " " + ranged.index(), text);
-                AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () -> MediaRange.parse(alone), text);
+                AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () ->
+                        AcceptFormat.STANDARD.readMediaRange(alone), text);
                 assertEquals(refused.reason() + " " + (refused.index() - from), e.reason() + " " + e.index(), text);
-                assertEquals(Optional.empty(), MediaRange.tryParse(alone), text);
-                assertFalse(AcceptParser.ANY.isValidRange(alone), text);
+                assertEquals(Optional.empty(), AcceptFormat.STANDARD.tryReadMediaRange(alone), text);
+                assertFalse(AcceptFormat.STANDARD.isValidMediaRange(alone), text);
                 seen.add(e.reason());
                 break;
             }
@@ -530,11 +559,13 @@ class AcceptTest {
 
     @Test
     void aRangeReadAloneIsOneElementWithItsWeight() {
-        MediaRange range = MediaRange.parse("Text/HTML; level=1; Q=0.5");
+        MediaRange range = AcceptFormat.STANDARD.readMediaRange("Text/HTML; level=1; Q=0.5");
         assertEquals("text/html;level=1;q=0.5 500", range + " " + range.weight());
-        assertEquals("*/* 1000", MediaRange.parse("*/*") + " " + MediaRange.parse("*/*").weight());
-        assertEquals(MediaRange.parse("a/b;x=\"1,2\""), Accept.parse("a/b;x=\"1,2\"").ranges().get(0));
-        assertTrue(MediaRange.isValid("text/html; "));
+        assertEquals("*/* 1000", AcceptFormat.STANDARD.readMediaRange("*/*") + " "
+                + AcceptFormat.STANDARD.readMediaRange("*/*").weight());
+        assertEquals(AcceptFormat.STANDARD.readMediaRange("a/b;x=\"1,2\""), AcceptFormat.STANDARD.readAccept("a/b;x=\"1,2\"")
+                .ranges().get(0));
+        assertTrue(AcceptFormat.STANDARD.isValidMediaRange("text/html; "));
         Map<String, String> refusals = new LinkedHashMap<>();
         refusals.put("", "NO_SLASH 0");
         refusals.put(",", "NO_SLASH 0");
@@ -543,30 +574,32 @@ class AcceptTest {
         refusals.put("a/b,c/d", "SUBTYPE_CHARACTER 3");
         refusals.put("a/b, ", "SUBTYPE_CHARACTER 3");
         refusals.forEach((text, answer) -> {
-            AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () -> MediaRange.parse(text), text);
+            AcceptSyntaxException e = assertThrows(AcceptSyntaxException.class, () ->
+                    AcceptFormat.STANDARD.readMediaRange(text), text);
             assertEquals(answer, e.reason() + " " + e.index(), text);
-            assertFalse(MediaRange.isValid(text), text);
+            assertFalse(AcceptFormat.STANDARD.isValidMediaRange(text), text);
         });
-        assertThrows(NullPointerException.class, () -> MediaRange.parse(null));
-        assertThrows(IndexOutOfBoundsException.class, () -> AcceptParser.ANY.parseRange("a/b", 2, 4));
-        assertEquals(MediaRange.parse("a/b"), AcceptParser.ANY.parseRange("[a/b]", 1, 4));
+        assertThrows(NullPointerException.class, () -> AcceptFormat.STANDARD.readMediaRange(null));
+        assertThrows(IndexOutOfBoundsException.class, () -> AcceptFormat.STANDARD.readMediaRange("a/b", 2, 4));
+        assertEquals(AcceptFormat.STANDARD.readMediaRange("a/b"), AcceptFormat.STANDARD.readMediaRange("[a/b]", 1, 4));
     }
 
     @Test
     void aRangeReadAloneIsHeldToTheParsersLength() {
         String fits = "a/b;c=" + "d".repeat(1_018);
         assertEquals(1_024, fits.length());
-        assertTrue(MediaRange.isValid(fits));
-        AcceptConstraintException e = assertThrows(AcceptConstraintException.class, () -> MediaRange.parse(fits + "d"));
+        assertTrue(AcceptFormat.STANDARD.isValidMediaRange(fits));
+        AcceptConstraintException e = assertThrows(AcceptConstraintException.class, () ->
+                AcceptFormat.STANDARD.readMediaRange(fits + "d"));
         assertEquals(Constraint.MAX_LENGTH + " 1024", e.constraint() + " " + e.bound());
-        assertEquals(Optional.empty(), MediaRange.tryParse(fits + "d"));
-        assertThrows(AcceptConstraintException.class, () -> MediaRange.parse("x".repeat(1_025)));
-        AcceptParser longer = Accept.parser().maxLength(2_048).build();
-        assertEquals(fits + "d", "a/b;c=" + longer.parseRange(fits + "d").parameters().get("c"));
+        assertEquals(Optional.empty(), AcceptFormat.STANDARD.tryReadMediaRange(fits + "d"));
+        assertThrows(AcceptConstraintException.class, () -> AcceptFormat.STANDARD.readMediaRange("x".repeat(1_025)));
+        AcceptFormat longer = AcceptFormat.builder().maxLength(2_048).build();
+        assertEquals(fits + "d", "a/b;c=" + longer.readMediaRange(fits + "d").parameters().get("c"));
         AcceptConstraintException tooShort = assertThrows(AcceptConstraintException.class,
-                () -> Accept.parser().minLength(4).build().parseRange("a/b"));
+                () -> AcceptFormat.builder().minLength(4).build().readMediaRange("a/b"));
         assertEquals(Constraint.MIN_LENGTH + " 4", tooShort.constraint() + " " + tooShort.bound());
-        assertTrue(Accept.parser().minLength(4).build().isValidRange("a/b;"));
-        assertEquals(Optional.empty(), Accept.parser().minLength(4).build().tryParseRange("a/b"));
+        assertTrue(AcceptFormat.builder().minLength(4).build().isValidMediaRange("a/b;"));
+        assertEquals(Optional.empty(), AcceptFormat.builder().minLength(4).build().tryReadMediaRange("a/b"));
     }
 }

@@ -8,27 +8,29 @@ length in code points, and the quotation of an argument the caller gave in a mes
 and this one holds no copy of them. Where the JDK answers one of those questions alike and faster, ltr8-unicode-units
 takes the JDK's answer itself; this library does not go round it.
 
-The JDK has no type for a media type, so the library defines its own, `MediaType`: immutable, equal by type, subtype
-and parameter map, its `toString()` the canonical text. `MediaType.parse`, `tryParse` and `isValid` read one;
-`MediaType.parser()` builds a `MediaTypeParser`, which also judges a media type against its options (no parameters,
-the top-level types listed, the RFC 6839 suffixes listed) and refuses one it does not admit with a
-`MediaTypeConstraintException`. Its builder binds the caller's functions, a `MediaTypeValue` that makes the result and a
-`MediaTypeRefusal` that answers a refusal (`reading`), and the parser is generic in the value they make: a parser
-takes them nowhere else. `HeldMediaTypes` is a value function that returns the instance it holds where the text spells
-a media type equal to it.
+The JDK has no type for a media type, so the library defines its own, `MediaType`: immutable, equal by type, subtype and
+parameter map, its `toString()` the canonical text. `MediaTypeFormat` reads and writes one: `MediaTypeFormat.STANDARD`
+has no option set, and `MediaTypeFormat.builder()` builds one that also judges a media type against its options (no
+parameters, the top-level types listed, the RFC 6839 suffixes listed) and refuses one it does not admit with a
+`MediaTypeConstraintException`. Its builder takes a `ReadRefusal` and a `WriteRefusal`, which answer the exception a
+read or a write throws and no value; a read takes the caller's `MediaTypeValue`, which makes the result (`readValue`).
+`HeldMediaTypes` is a value function that returns the instance it holds where the text spells a media type equal to it.
 `FieldGrammar` answers RFC 9110 section 5's grammar of a field as static questions, a token, a field name, a quoted
 string, a field value and the elements of a list, and refuses with `FieldSyntaxException`, the field grammar's one kind
 of refusal; the media type reads and writes its parameters through the same code.
 
 `Accept` is the value of RFC 9110's `Accept` field: the `MediaRange`s it lists, each with its weight in thousandths, and
-`weight(mediaType)`, the weight it gives a media type. `Accept.parse`, `tryParse` and `isValid` read one, and
-`Accept.parser()` builds an `AcceptParser` with `minLength` and `maxLength`. `MediaRange.parse`, `tryParse` and
-`isValid`, and the parser's `parseRange` forms, read one element alone, by the code that reads each element of a
-list. Its refusals are a sealed base of their own, `AcceptParserException`, over `AcceptSyntaxException` and
+`weight(mediaType)`, the weight it gives a media type. `AcceptFormat` reads and writes one, `STANDARD` or built with
+`minLength` and `maxLength`; its `readMediaRange` forms read one element alone, by the code that reads each element of
+a list. Its refusals are a sealed base of their own, `AcceptParserException`, over `AcceptSyntaxException` and
 `AcceptConstraintException`. A range is read by the media
 type's own code (`MediaType.parameters`, the name checks) with `*` admitted where a range has it; the list rule is
 `FieldGrammar`'s public `listElementStart` and `listElementEnd`, and the weight's grammar `QualityValue`'s, each in that
 one place.
+
+The formats are an experiment of ltr8-io/ltr8-io-standards#99, which replaced the parsers (`MediaTypeParser`,
+`MediaTypeRefusal`, `AcceptParser`) and the static reads of `MediaType`, `Accept` and `MediaRange`; the README's
+table, What the parsers became, maps each. A write is judged as a read of the text it writes.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -222,27 +224,26 @@ Each is easy to break silently; the test that holds it is named.
 - **Equality is the RFCs'**: names without ASCII case, parameters a map, a quoted value equal to its token, and only
   `charset`'s value folded, a closed list. `MediaTypeTest.namesFoldAndAQuotedValueEqualsItsToken`,
   `aValueOtherThanCharsetKeepsItsCase` and `parametersAreAMap`.
-- **A configured parser judges the text before the options on its value, and those in `Constraint`'s order**: parameters,
+- **A format judges the text before the options on its value, and those in `Constraint`'s order**: parameters,
   then type, then suffix. `ConfigurableParserTest.aSyntaxErrorIsThrownBeforeAnyOptionIsJudged` and
   `theOptionsAreJudgedParametersThenTypeThenSuffix`.
 - **A list of options is the set it holds**: an unset `types` or `suffixes` admits every media type, and an empty one
-  admits none, so `build()` refuses it. `ConfigurableParserTest.anEmptyListAdmitsNoMediaTypeAndBuildsNoParser`
+  admits none, so `build()` refuses it. `ConfigurableParserTest.anEmptyListAdmitsNoMediaTypeAndBuildsNoFormat`
   and `anyIsAParserWithNoOptionSet`.
 - **Nothing is built for a refused media type**: the text and the options are judged in place before the value
-  function is called. `tryParse` calls the bound value function and never the bound refusal, which might throw, and
-  `isValid` and `violation` call neither. `CallerFunctionsTest.theValueFunctionIsNotCalledWhereTheTextIsRefused`,
-  `theValueFunctionIsNotCalledWhereAConstraintRefuses`, `theFormsThatStateAVerdictConsultNoCallersFunction` and
-  `tryParseMakesItsValueWithTheBoundFunctionAndNeverCallsTheBoundRefusal`.
-- **`reading` copies the builder, and leaves the one it is called on as it was**: a builder changed in place to
-  `Builder<U>` would leave a `Builder<T>` reference that builds a parser of `U`, unchecked.
-  `CallerFunctionsTest.readingLeavesTheBuilderItIsCalledOnAsItWas`.
-- **The forms that do not throw agree with `parse`.** `SyntaxReasonTest.theFormsThatDoNotThrowAgreeWithParse`, and
+  function is called. `tryRead`, `isValid` and `violation` never call the format's refusal.
+  `CallerFunctionsTest.theValueFunctionIsNotCalledWhereTheTextIsRefused`,
+  `theValueFunctionIsNotCalledWhereAConstraintRefuses`, `theFormsThatStateAVerdictConsultNoRefusal` and
+  `tryReadValueMakesItsValueWithTheFunctionGiven`.
+- **A format keeps the options it was built with**, and a builder changed after it builds another.
+  `CallerFunctionsTest.aFormatKeepsTheOptionsItWasBuiltWith`.
+- **The forms that do not throw agree with a read.** `SyntaxReasonTest.theFormsThatDoNotThrowAgreeWithParse`, and
   `ConfigurableParserTest.theFormsThatDoNotThrowAgreeWithParse` and `violationJudgesAValueAsParseJudgesItsText`.
-- **`MediaType.of` judges its components again**, so no arguments a parse would not give make a media type.
+- **`MediaType.of` judges its components again**, so no arguments a read would not give make a media type.
   `CallerFunctionsTest.ofRefusesWhatIsNotAMediaTypesComponents` and
   `HeldMediaTypesTest.argumentsAParseWouldNotGiveAreRefusedAsMediaTypeOfRefusesThem`.
-- **A held media type is returned exactly where `equals` would say so** of the value a parse builds, and it is that
-  value in every respect but identity. A match skips the parser's judgement, so the comparison alone refuses what is
+- **A held media type is returned exactly where `equals` would say so** of the value a read builds, and it is that
+  value in every respect but identity. A match skips the format's judgement, so the comparison alone refuses what is
   not a media type. `HeldMediaTypesTest`: `aTextGetsTheInstanceHeldExactlyWhereItsValueIsHeld`,
   `everyCommonMediaTypeInEverySpellingIsTheInstanceHeld`, `theCallersOwnSetComparesParametersAsAMap`,
   `aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted`, `aNameThatHashesAsAHeldOneDoesIsNotIt` and
@@ -263,18 +264,23 @@ Each is easy to break silently; the test that holds it is named.
   `obs-text`, `FieldGrammar.OBS_TEXT`, decides both.
   `FieldGrammarTest.aQuotedStringIsJudgedAsAMediaTypesQuotedValueIs` and
   `aValueIsWrittenAsATokenWhereItIsOneAndQuotedOtherwise`.
-- **No method of `MediaTypeRefusal` has a default**: one that threw would compile as a lambda and then throw at a text
-  past the default length bound. `MediaTypeRefusal.of` takes one lambda a kind. `PublicSurfaceTest` and
-  `CallerFunctionsTest.aRefusalOfLambdasNeverThrowsForALongText`.
+- **No method of a format's refusal has a default**, and none is a functional interface: one that answered only
+  `syntax` would be reached for a text past the length bound. `FormatSurfaceTest`.
+- **A format's write appends the text its read gives back as the same value, and refuses where that read would**,
+  through the write refusal, appending nothing; its length is counted as the text it would write.
+  `FormatTest.aMediaTypeWrittenReadsBackAnEqualMediaTypeUnderEveryFormatThatAdmitsIt`,
+  `aWriteRefusesWhereItsReadWouldAndAppendsNothing`, `theLengthAWriteJudgesIsThatOfTheTextItWrites`, and
+  `HubVectorsTest`, whose every accepted case is written to its `written`. A format's members are those
+  `FormatSurfaceTest` lists, and a caller binds them by rule (`tie.TsonTieTest`).
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the media type's
   fourteen reasons and five constraints, the field grammar's ten reasons, and `Accept`'s fourteen reasons and two
   constraints, so that nothing is added unnoticed. The test does not read the hub's `docs/surface.md`: a change to a
   public name is a change to that page too.
-- **Over the README's inputs, a parse that succeeds allocates its value and only what the README names beyond it, and
+- **Over the README's inputs, a read that succeeds allocates its value and only what the README names beyond it, and
   a refusal only what the README names**, each figure held as a ceiling, so the size of a value itself is not held. They
   are of one object layout, which `parseAllocation` sets, since JDK 27's default differs, and a thrown refusal's of a
   stack made up to a fixed depth, since the runner's is not. A message is built without `String.format`, whose
   `Formatter` allocates differently on each JDK.
-  `MediaTypeParseAllocationTest`, on `parseAllocation`.
+  `MediaTypeParseAllocationTest` and `FormatParseAllocationTest`, on `parseAllocation`.

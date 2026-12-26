@@ -23,10 +23,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class HeldMediaTypesTest {
 
-    private static final MediaTypeParser<MediaType> JSON_ONLY = MediaType.parser().allowParameters(false)
-            .types("application").suffixes("json").reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing()).build();
-    private static final MediaTypeParser<MediaType> COMMON_ANY = MediaType.parser()
-            .reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing()).build();
+    private static final MediaTypeFormat JSON_ONLY = MediaTypeFormat.builder().allowParameters(false)
+            .types("application").suffixes("json").build();
 
     /** Spellings of {@code canonical} that {@code parse} reads to the one value. */
     private static List<String> spellings(String canonical) {
@@ -62,13 +60,14 @@ class HeldMediaTypesTest {
         assertEquals(36, HeldMediaTypes.COMMON.mediaTypes().size());
         for (MediaType held : HeldMediaTypes.COMMON.mediaTypes()) {
             for (String text : spellings(held.toString())) {
-                MediaType parsed = MediaType.parse(text);
+                MediaType parsed = MediaTypeFormat.STANDARD.readMediaType(text);
                 MediaType read = HeldMediaTypes.COMMON.parse(text);
                 assertSame(held, read, text);
                 sameInEveryRespectButIdentity(parsed, read, text);
                 String buffer = "<" + text + ">";
-                assertSame(held, COMMON_ANY.parse(buffer, 1, buffer.length() - 1), text);
-                assertSame(held, COMMON_ANY.parse(new StringBuilder(text)), text);
+                assertSame(held, MediaTypeFormat.STANDARD.readValue(buffer, 1, buffer.length() - 1, HeldMediaTypes.COMMON),
+                        text);
+                assertSame(held, MediaTypeFormat.STANDARD.readValue(new StringBuilder(text), HeldMediaTypes.COMMON), text);
             }
         }
     }
@@ -85,7 +84,7 @@ class HeldMediaTypesTest {
                 "text/plain;charset=\"utf-8x\"", "text/plain;charset=\"utf-\"", "text/plain;charsex=utf-8",
                 "text/plain;charset=\"utf-9\"", "text/plain;charset=\"utf-8\\", "text/plain;charset:utf-8"));
         for (String text : texts) {
-            Object expected = outcome(() -> MediaType.parse(text));
+            Object expected = outcome(() -> MediaTypeFormat.STANDARD.readMediaType(text));
             Object actual = outcome(() -> HeldMediaTypes.COMMON.parse(text));
             assertEquals(expected, actual, text);
             if (actual instanceof MediaType read) {
@@ -127,8 +126,8 @@ class HeldMediaTypesTest {
 
     @Test
     void theCallersOwnSetComparesParametersAsAMap() {
-        MediaType flowed = MediaType.parse("text/plain;format=flowed;charset=utf-8");
-        MediaType boundary = MediaType.parse("multipart/form-data;boundary=AbC");
+        MediaType flowed = MediaTypeFormat.STANDARD.readMediaType("text/plain;format=flowed;charset=utf-8");
+        MediaType boundary = MediaTypeFormat.STANDARD.readMediaType("multipart/form-data;boundary=AbC");
         HeldMediaTypes held = HeldMediaTypes.holding(flowed, boundary);
         assertEquals(List.of(flowed, boundary), List.copyOf(held.mediaTypes()));
         assertSame(flowed, held.parse("Text/Plain; Charset=\"UTF-8\" ; FORMAT=flowed"));
@@ -137,7 +136,7 @@ class HeldMediaTypesTest {
                 "text/plain;charset=utf-8", "multipart/form-data;boundary=abc", "multipart/form-data",
                 "application/json")) {
             MediaType read = held.parse(miss);
-            assertEquals(MediaType.parse(miss), read, miss);
+            assertEquals(MediaTypeFormat.STANDARD.readMediaType(miss), read, miss);
             assertNotSame(flowed, read, miss);
             assertNotSame(boundary, read, miss);
         }
@@ -145,11 +144,11 @@ class HeldMediaTypesTest {
                 () -> held.of("text/plain;format=flowed;format=flowed", 0, 38, 4, 10));
     }
 
-    /** A match skips the parser's judgement, so the comparison alone refuses a value only a quoted string may hold. */
+    /** A match skips the format's judgement, so the comparison alone refuses a value only a quoted string may hold. */
     @Test
     void aHeldValueThatIsNoTokenMatchesOnlyWhereItIsQuoted() {
-        MediaType spaced = MediaType.parse("a/b;x=\"c d\"");
-        MediaType empty = MediaType.parse("a/b;x=\"\"");
+        MediaType spaced = MediaTypeFormat.STANDARD.readMediaType("a/b;x=\"c d\"");
+        MediaType empty = MediaTypeFormat.STANDARD.readMediaType("a/b;x=\"\"");
         HeldMediaTypes held = HeldMediaTypes.holding(spaced, empty);
         assertSame(spaced, held.parse("A/B; X=\"c\\ d\""));
         assertSame(empty, held.parse("A/B; X=\"\""));
@@ -164,16 +163,16 @@ class HeldMediaTypesTest {
     @Test
     void aNameThatHashesAsAHeldOneDoesIsNotIt() {
         assertEquals("text/ap".hashCode(), "text/c2".hashCode());
-        HeldMediaTypes held = HeldMediaTypes.holding(MediaType.parse("text/ap"));
-        assertEquals(MediaType.parse("text/c2"), held.parse("text/c2"));
-        assertEquals(MediaType.parse("text/c2"), held.of("text/c2", 0, 7, 4, 7));
+        HeldMediaTypes held = HeldMediaTypes.holding(MediaTypeFormat.STANDARD.readMediaType("text/ap"));
+        assertEquals(MediaTypeFormat.STANDARD.readMediaType("text/c2"), held.parse("text/c2"));
+        assertEquals(MediaTypeFormat.STANDARD.readMediaType("text/c2"), held.of("text/c2", 0, 7, 4, 7));
     }
 
     /** U+212A folds to {@code k} outside ASCII, and no name or value holds it. */
     @Test
     void onlyAsciiFoldsIntoAHeldName() {
-        HeldMediaTypes held = HeldMediaTypes.holding(MediaType.parse("text/k;k=1"),
-                MediaType.parse("text/plain;charset=koi8-r"));
+        HeldMediaTypes held = HeldMediaTypes.holding(MediaTypeFormat.STANDARD.readMediaType("text/k;k=1"),
+                MediaTypeFormat.STANDARD.readMediaType("text/plain;charset=koi8-r"));
         for (String text : List.of("text/\u212A;k=1", "text/k;\u212A=1", "text/plain;charset=\u212Aoi8-r",
                 "text/plain;charset=\"\u212Aoi8-r\"")) {
             assertThrows(MediaTypeSyntaxException.class, () -> held.parse(text), text);
@@ -182,8 +181,8 @@ class HeldMediaTypesTest {
 
     @Test
     void ofTwoEqualTheFirstIsHeld() {
-        MediaType first = MediaType.parse("text/plain");
-        MediaType second = MediaType.parse("TEXT/PLAIN");
+        MediaType first = MediaTypeFormat.STANDARD.readMediaType("text/plain");
+        MediaType second = MediaTypeFormat.STANDARD.readMediaType("TEXT/PLAIN");
         HeldMediaTypes held = HeldMediaTypes.holding(List.of(first, second));
         assertEquals(1, held.mediaTypes().size());
         assertSame(first, held.parse("text/plain"));
@@ -193,7 +192,7 @@ class HeldMediaTypesTest {
     @Test
     void anEmptySetHoldsNothing() {
         HeldMediaTypes none = HeldMediaTypes.holding(List.of());
-        assertEquals(MediaType.parse("text/plain"), none.parse("text/plain"));
+        assertEquals(MediaTypeFormat.STANDARD.readMediaType("text/plain"), none.parse("text/plain"));
         assertTrue(none.mediaTypes().isEmpty());
     }
 
@@ -202,8 +201,9 @@ class HeldMediaTypesTest {
         assertThrows(NullPointerException.class, () -> HeldMediaTypes.holding((MediaType) null));
         assertThrows(NullPointerException.class, () -> HeldMediaTypes.holding((List<MediaType>) null));
         String many = IntStream.range(0, 65).mapToObj(i -> "p" + i + "=1").collect(Collectors.joining(";", "a/b;", ""));
-        assertThrows(IllegalArgumentException.class, () -> HeldMediaTypes.holding(MediaType.parse(many)));
-        MediaType sixtyFour = MediaType.parse(many.substring(0, many.lastIndexOf(';')));
+        assertThrows(IllegalArgumentException.class, () ->
+                HeldMediaTypes.holding(MediaTypeFormat.STANDARD.readMediaType(many)));
+        MediaType sixtyFour = MediaTypeFormat.STANDARD.readMediaType(many.substring(0, many.lastIndexOf(';')));
         HeldMediaTypes held = HeldMediaTypes.holding(sixtyFour);
         List<String> parameters = new ArrayList<>(List.of(many.substring(4, many.lastIndexOf(';')).split(";")));
         Collections.reverse(parameters);
@@ -214,10 +214,12 @@ class HeldMediaTypesTest {
     @Test
     void aConfiguredParserReadsThroughIt() {
         MediaType problem = HeldMediaTypes.COMMON.parse("application/problem+json");
-        assertSame(problem, JSON_ONLY.parse("Application/Problem+JSON"));
-        assertSame(problem, JSON_ONLY.parse("{application/problem+json}", 1, 25));
-        assertEquals(MediaType.parse("application/hal+json"), JSON_ONLY.parse("application/hal+json"));
-        assertThrows(MediaTypeConstraintException.class, () -> JSON_ONLY.parse("application/xml"));
+        assertSame(problem, JSON_ONLY.readValue("Application/Problem+JSON", HeldMediaTypes.COMMON));
+        assertSame(problem, JSON_ONLY.readValue("{application/problem+json}", 1, 25, HeldMediaTypes.COMMON));
+        assertEquals(MediaTypeFormat.STANDARD.readMediaType("application/hal+json"),
+                JSON_ONLY.readValue("application/hal+json", HeldMediaTypes.COMMON));
+        assertThrows(MediaTypeConstraintException.class, () -> JSON_ONLY.readValue("application/xml",
+                HeldMediaTypes.COMMON));
         assertThrows(MediaTypeSyntaxException.class, () -> HeldMediaTypes.COMMON.parse("application/*"));
     }
 

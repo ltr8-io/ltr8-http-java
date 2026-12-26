@@ -25,7 +25,7 @@ import org.junit.jupiter.api.Test;
 class LengthBoundTest {
 
     private static final String PAIR = "😀";
-    private static final MediaTypeParser<MediaType> WIDEST = MediaType.parser().maxLength(8_192).build();
+    private static final MediaTypeFormat WIDEST = MediaTypeFormat.builder().maxLength(8_192).build();
 
     private static String answer(int from, Supplier<MediaType> parse) {
         try {
@@ -37,8 +37,8 @@ class LengthBoundTest {
         }
     }
 
-    private static MediaType ranged(MediaTypeParser<MediaType> parser, CharSequence text, int from, int to) {
-        return parser.parse(text, from, to);
+    private static MediaType ranged(MediaTypeFormat parser, CharSequence text, int from, int to) {
+        return parser.readMediaType(text, from, to);
     }
 
     /** The rule with no shortcut: each code point one, a lone surrogate among them. */
@@ -61,13 +61,13 @@ class LengthBoundTest {
             int points = points(text);
             int max = Math.max(1, points + random.nextInt(-3, 4));
             int min = Math.clamp(points + random.nextInt(-3, 4), 0, max);
-            MediaTypeParser<MediaType> parser = MediaType.parser().minLength(min).maxLength(max).build();
+            MediaTypeFormat parser = MediaTypeFormat.builder().minLength(min).maxLength(max).build();
             String expected = points < min ? "MIN_LENGTH" : points > max ? "MAX_LENGTH"
-                    : answer(0, () -> WIDEST.parse(text));
+                    : answer(0, () -> WIDEST.readMediaType(text));
             String of = Quote.of(text) + ", " + points + " code points, min " + min + ", max " + max;
-            assertEquals(expected, answer(0, () -> parser.parse(text)), of);
+            assertEquals(expected, answer(0, () -> parser.readMediaType(text)), of);
             assertEquals(expected.startsWith("read"), parser.isValid(text), of);
-            assertEquals(expected.startsWith("read"), parser.tryParse(text).isPresent(), of);
+            assertEquals(expected.startsWith("read"), parser.tryReadMediaType(text).isPresent(), of);
             // beside each end, the other half of a pair the text may begin or end with half of
             String buffer = "\uD83D" + text + "\uDE00";
             assertEquals(expected, answer(1, () -> ranged(parser, buffer, 1, 1 + text.length())), of);
@@ -112,18 +112,11 @@ class LengthBoundTest {
         for (int length : new int[] {2_049, 1 << 20, Integer.MAX_VALUE}) {
             for (String repeated : new String[] {"b", " ", "\uD800", PAIR}) {
                 Watched text = new Watched(length, "a/b;", repeated);
-                assertFalse(MediaType.isValid(text));
-                assertEquals(Optional.empty(), MediaType.tryParse(text));
-                MediaTypeRefusal<Integer> bound = MediaTypeRefusal.of(
-                        (of, from, to, reason, index) -> {
-                            throw new AssertionError(reason);
-                        },
-                        (of, from, to, constraint, max) -> max,
-                        (of, from, to, constraint, slash, end) -> {
-                            throw new AssertionError(constraint);
-                        });
-                assertEquals(1_024, MediaType.parser().reading((t, from, to, slash, end) -> 0, bound).build()
-                        .parse(text));
+                assertFalse(MediaTypeFormat.STANDARD.isValid(text));
+                assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.tryReadMediaType(text));
+                MediaTypeConstraintException e = assertThrows(MediaTypeConstraintException.class,
+                        () -> MediaTypeFormat.STANDARD.readValue(text, (t, from, to, slash, end) -> 0));
+                assertEquals(1_024, e.bound());
                 assertEquals(0, text.read);
             }
         }
@@ -135,7 +128,7 @@ class LengthBoundTest {
         long[] read = new long[2];
         for (int i = 0; i < 2; i++) {
             Watched text = new Watched(1_023 + i, "a/b;c=", "d");
-            assertTrue(MediaType.isValid(text));
+            assertTrue(MediaTypeFormat.STANDARD.isValid(text));
             read[i] = text.read;
         }
         assertEquals(read[0] + 1, read[1]);
@@ -150,21 +143,22 @@ class LengthBoundTest {
     @Test
     void aTextIsCountedNoFurtherThanTheAnswerNeeds() {
         Watched ascii = new Watched(150, "", "d");
-        assertFalse(MediaType.parser().maxLength(100).build().isValid(ascii));
+        assertFalse(MediaTypeFormat.builder().maxLength(100).build().isValid(ascii));
         assertEquals(51, ascii.read);
         Watched pairs = new Watched(150, "", PAIR);
-        assertFalse(MediaType.parser().minLength(80).build().isValid(pairs));
+        assertFalse(MediaTypeFormat.builder().minLength(80).build().isValid(pairs));
         assertEquals(142, pairs.read);
     }
 
     @Test
     void aRefusalStatesTheBoundInForce() {
-        MediaTypeParser<MediaType> parser = MediaType.parser().minLength(4).maxLength(6).build();
-        assertEquals("the text is longer than maxLength, 6 code points", refusal(() -> parser.parse("text/html"))
+        MediaTypeFormat parser = MediaTypeFormat.builder().minLength(4).maxLength(6).build();
+        assertEquals("the text is longer than maxLength, 6 code points", refusal(() -> parser.readMediaType("text/html"))
                 .getMessage());
         assertEquals("the text is shorter than minLength, 4 code points",
                 refusal(() -> ranged(parser, "text/html", 3, 6)).getMessage());
-        for (Supplier<MediaType> read : List.<Supplier<MediaType>>of(() -> MediaType.parse("a".repeat(1_025)),
+        for (Supplier<MediaType> read : List.<Supplier<MediaType>>of(() ->
+                MediaTypeFormat.STANDARD.readMediaType("a".repeat(1_025)),
                 () -> HeldMediaTypes.COMMON.parse("a".repeat(1_025)))) {
             assertEquals("the text is longer than maxLength, 1024 code points", refusal(read).getMessage());
         }
@@ -182,34 +176,40 @@ class LengthBoundTest {
         assertSame(HeldMediaTypes.COMMON.parse(held), HeldMediaTypes.COMMON.parse(spaced));
         assertEquals("MAX_LENGTH", answer(0, () -> HeldMediaTypes.COMMON.parse(spaced + ";")));
         assertEquals("MAX_LENGTH", answer(1, () -> HeldMediaTypes.COMMON.parse("<" + spaced + ";>", 1, 1_026)));
-        assertSame(HeldMediaTypes.COMMON.parse(held), MediaType.parser().maxLength(8_192)
-                .reading(HeldMediaTypes.COMMON, MediaTypeRefusal.throwing()).build().parse(spaced + ";"));
+        assertSame(HeldMediaTypes.COMMON.parse(held), MediaTypeFormat.builder().maxLength(8_192).build()
+                .readValue(spaced + ";", HeldMediaTypes.COMMON));
     }
 
     @Test
     void lengthsThatAdmitNothingOrPastTheGreatestAreRefused() {
-        assertEquals("minLength is negative: -1", refused(MediaType.parser().minLength(-1)));
+        assertEquals("minLength is negative: -1", refused(MediaTypeFormat.builder().minLength(-1)));
         for (int max : new int[] {-1, 0, 8_193}) {
-            assertEquals("maxLength is " + max + ", and is from 1 to 8192", refused(MediaType.parser().maxLength(max)));
+            assertEquals("maxLength is " + max + ", and is from 1 to 8192", refused(MediaTypeFormat.builder()
+                    .maxLength(max)));
         }
-        assertEquals("minLength, 1025, is greater than maxLength, 1024", refused(MediaType.parser().minLength(1_025)));
-        assertEquals("minLength, 6, is greater than maxLength, 5", refused(MediaType.parser().maxLength(5).minLength(6)));
-        MediaTypeParser<MediaType> exact = MediaType.parser().minLength(9).maxLength(9).build();
+        assertEquals("minLength, 1025, is greater than maxLength, 1024", refused(MediaTypeFormat.builder()
+                .minLength(1_025)));
+        assertEquals("minLength, 6, is greater than maxLength, 5", refused(MediaTypeFormat.builder().maxLength(5)
+                .minLength(6)));
+        MediaTypeFormat exact = MediaTypeFormat.builder().minLength(9).maxLength(9).build();
         assertEquals(List.of(false, true, false), List.of(exact.isValid("text/htm"), exact.isValid("text/html"),
                 exact.isValid("text/html;")));
     }
 
-    private static String refused(MediaTypeParser.Builder<MediaType> builder) {
+    private static String refused(MediaTypeFormat.Builder builder) {
         return assertThrows(IllegalArgumentException.class, builder::build).getMessage();
     }
 
+    /** A value has no bound of its own, and a format's write holds its text to the format's bound. */
     @Test
-    void aValueHasNoBound() {
+    void aValueHasNoBoundAndAWriteHoldsItsText() {
         String text = "a/b;c=" + "d".repeat(2_000);
-        MediaType mediaType = WIDEST.parse(text);
+        MediaType mediaType = WIDEST.readMediaType(text);
         assertEquals(text, mediaType.toString());
-        assertEquals(Optional.empty(), MediaTypeParser.ANY.violation(mediaType));
         assertEquals(mediaType, MediaType.of(text, 0, text.length(), 1, 3));
+        assertEquals(Optional.of(MediaTypeConstraintException.Constraint.MAX_LENGTH),
+                MediaTypeFormat.STANDARD.violation(mediaType));
+        assertEquals(Optional.empty(), WIDEST.violation(mediaType));
     }
 
     @Test
@@ -221,17 +221,19 @@ class LengthBoundTest {
         assertEquals(2, rows.size());
         assertTrue(rows.get(1)[1].contains("`Accept`"));
         int acceptBound = number(rows.get(1)[2]);
-        assertTrue(Accept.isValid("a/b;c=" + "d".repeat(acceptBound - 6)));
-        assertThrows(AcceptConstraintException.class, () -> Accept.parse("a/b;c=" + "d".repeat(acceptBound - 5)));
+        assertTrue(AcceptFormat.STANDARD.isValid("a/b;c=" + "d".repeat(acceptBound - 6)));
+        assertThrows(AcceptConstraintException.class, () -> AcceptFormat.STANDARD.readAccept("a/b;c="
+                + "d".repeat(acceptBound - 5)));
         int acceptMost = number(rows.get(1)[3]);
-        assertTrue(Accept.parser().maxLength(acceptMost).build().isValid("a/b;c=" + "d".repeat(acceptMost - 6)));
-        assertThrows(IllegalArgumentException.class, () -> Accept.parser().maxLength(acceptMost + 1).build());
+        assertTrue(AcceptFormat.builder().maxLength(acceptMost).build().isValid("a/b;c=" + "d".repeat(acceptMost - 6)));
+        assertThrows(IllegalArgumentException.class, () -> AcceptFormat.builder().maxLength(acceptMost + 1).build());
         int bound = number(rows.get(0)[2]);
-        assertTrue(MediaType.isValid("a/b;c=" + "d".repeat(bound - 6)));
-        assertEquals("MAX_LENGTH", answer(0, () -> MediaType.parse("a/b;c=" + "d".repeat(bound - 5))));
+        assertTrue(MediaTypeFormat.STANDARD.isValid("a/b;c=" + "d".repeat(bound - 6)));
+        assertEquals("MAX_LENGTH", answer(0, () -> MediaTypeFormat.STANDARD.readMediaType("a/b;c="
+                + "d".repeat(bound - 5))));
         int most = number(rows.get(0)[3]);
-        assertTrue(MediaType.parser().maxLength(most).build().isValid("a/b;c=" + "d".repeat(most - 6)));
-        refused(MediaType.parser().maxLength(most + 1));
+        assertTrue(MediaTypeFormat.builder().maxLength(most).build().isValid("a/b;c=" + "d".repeat(most - 6)));
+        refused(MediaTypeFormat.builder().maxLength(most + 1));
         assertTrue(readme.contains("A text of more than " + rows.get(0)[2].strip() + " code points is refused for its"));
     }
 
@@ -244,11 +246,12 @@ class LengthBoundTest {
     @Test
     void theReadmesExampleDoesWhatItSays() throws IOException {
         String readme = Files.readString(Path.of("README.md"));
-        assertTrue(readme.contains("MediaTypeParser<MediaType> longer = MediaType.parser().maxLength(4_096).build();"));
-        assertTrue(readme.contains("longer.parse(\"multipart/signed;micalg=\\\"\" + \"a\".repeat(2_000) + \"\\\"\");"));
+        assertTrue(readme.contains("MediaTypeFormat longer = MediaTypeFormat.builder().maxLength(4_096).build();"));
+        assertTrue(readme.contains(
+                "longer.readMediaType(\"multipart/signed;micalg=\\\"\" + \"a\".repeat(2_000) + \"\\\"\");"));
         String text = "multipart/signed;micalg=\"" + "a".repeat(2_000) + "\"";
-        assertEquals("a".repeat(2_000), MediaType.parser().maxLength(4_096).build().parse(text).parameters()
+        assertEquals("a".repeat(2_000), MediaTypeFormat.builder().maxLength(4_096).build().readMediaType(text).parameters()
                 .get("micalg"));
-        assertEquals("MAX_LENGTH", answer(0, () -> MediaType.parse(text)));
+        assertEquals("MAX_LENGTH", answer(0, () -> MediaTypeFormat.STANDARD.readMediaType(text)));
     }
 }

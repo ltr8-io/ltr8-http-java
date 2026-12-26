@@ -2,13 +2,13 @@ package io.ltr8.http;
 
 /**
  * A refusal of a text by a read of {@code Accept}: an {@link AcceptSyntaxException} where the text is not an
- * {@code Accept} value, or an {@link AcceptConstraintException} where a parser's options do not admit its length. A
+ * {@code Accept} value, or an {@link AcceptConstraintException} where a format's options do not admit its length. A
  * caller catches this one type and switches over it, and the switch needs no {@code default}, as the permitted kinds
  * are all there are:
  *
  * <pre>{@code
  * try {
- *     return Accept.parse(text);
+ *     return AcceptFormat.STANDARD.readAccept(text);
  * } catch (AcceptParserException e) {
  *     throw switch (e) {
  *         case AcceptSyntaxException s -> new BadRequest("not an Accept value: " + s.reason());

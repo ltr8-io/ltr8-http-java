@@ -274,9 +274,10 @@ Each is easy to break silently; the test that holds it is named.
   `aWriteRefusesWhereItsReadWouldAndAppendsNothing`, `theLengthAWriteJudgesIsThatOfTheTextItWrites`, and
   `HubVectorsTest`, whose every accepted case is written to its `written`. A format's members are those
   `FormatSurfaceTest` lists, and a caller binds them by rule (`tie.TsonTieTest`).
-- **A value a format reads is a value it writes, but where its canonical text is outside the format's bounds**: a
-  media type's and a range's canonical text is never longer than the text read, and an `Accept`'s can be, by its
-  `", "` joins. `isWritable` answers as the write would.
+- **A value a format reads is a value it writes, for every option but the bound on the length**: the bound judges the
+  text read, and the canonical text may be outside it. A media type's and a range's canonical text is never longer
+  than the text read, and an `Accept`'s can be, by its `", "` joins. `isWritable` answers as the write would, and
+  `readString` with `write(sink, String)` always goes both ways.
   `FormatTest.aMediaTypeReadIsWrittenByTheSameFormatButWhereItsCanonicalTextIsShorterThanMinLength`,
   `aValueReadIsRefusedByItsOwnFormatWhereItsCanonicalTextIsOutsideTheBounds`, and `AcceptVectors.UNWRITABLE`, the
   suite's one such case.

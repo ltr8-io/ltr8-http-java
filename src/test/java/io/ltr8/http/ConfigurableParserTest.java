@@ -9,7 +9,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -171,7 +170,7 @@ class ConfigurableParserTest {
         MediaTypeFormat parser = MediaTypeFormat.builder().allowParameters(false).allowParameters(true).types("text")
                 .types("image").suffixes("xml").suffixes("json").maxLength(5).maxLength(9).minLength(8).minLength(7).build();
         assertTrue(parser.allowParameters());
-        assertEquals(OptionalLong.of(7), parser.minLength());
+        assertEquals(7, parser.minLength());
         assertEquals(9, parser.maxLength());
         assertEquals(Optional.of(List.of("image")), parser.types());
         assertEquals(Optional.of(List.of("json")), parser.suffixes());
@@ -211,7 +210,7 @@ class ConfigurableParserTest {
 
     @Test
     void anyIsAParserWithNoOptionSet() {
-        assertEquals(OptionalLong.empty(), MediaTypeFormat.STANDARD.minLength());
+        assertEquals(0, MediaTypeFormat.STANDARD.minLength());
         assertEquals(1_024, MediaTypeFormat.STANDARD.maxLength());
         assertTrue(MediaTypeFormat.STANDARD.allowParameters());
         assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.types());

@@ -263,7 +263,7 @@ final class AcceptVectors {
             // is not counted.
             Object made = field ? format.readAccept(text) : format.readMediaRange(text);
             long length = made.toString().length();
-            boolean writable = length >= format.minLength().orElse(0)
+            boolean writable = length >= format.minLength()
                     && length <= format.maxLength();
             if (writable == UNWRITABLE.contains(c.id())) {
                 differences.add("the write rule: the value read is " + (writable ? "" : "not ") + "writable, of "
@@ -305,7 +305,7 @@ final class AcceptVectors {
         if (!accepts) {
             // The caller's write refusal is handed the text and its range: no question of the case, not counted.
             AcceptFormat.Builder same = AcceptFormat.builder().writeRefusal(HANDING);
-            format.minLength().ifPresent(same::minLength);
+            same.minLength(format.minLength());
             same.maxLength(format.maxLength());
             AcceptFormat handing = same.build();
             try {

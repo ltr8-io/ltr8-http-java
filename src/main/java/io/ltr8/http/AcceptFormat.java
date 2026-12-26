@@ -27,6 +27,14 @@ import java.util.OptionalLong;
  * {@link Accept} or a {@link MediaRange}, its canonical text, and of a text, the text as given. It refuses where that
  * read would refuse the text, through the format's {@link WriteRefusal}, and the sink is then as it was.
  *
+ * <p>A value this format reads is a value it writes, for every option but the bound on the length. The bound judges
+ * the text read, and a write chooses one spelling, the canonical text, which may be shorter than {@code minLength} or
+ * longer than {@code maxLength} though the text read was within them; {@code isWritable} answers false of it. An
+ * {@code Accept}'s canonical text joins its ranges with {@code ", "}, so a field joined by bare commas can be read at
+ * the format's maximum and written past it, and a range's canonical text, never longer than the text read, can be
+ * shorter. {@link #readString} and
+ * {@code write(StringBuilder, String)} always go both ways.
+ *
  * <p>Text must not change during a call, and nothing retains it after the call returns.
  */
 public final class AcceptFormat {
@@ -47,13 +55,11 @@ public final class AcceptFormat {
 
     private final int minLength;
     private final int maxLength;
-    private final OptionalLong givenMinLength;
     private final ReadRefusal readRefusal;
     private final WriteRefusal writeRefusal;
 
     private AcceptFormat(Builder builder) {
-        this.givenMinLength = builder.minLength;
-        this.minLength = (int) givenMinLength.orElse(0);
+        this.minLength = (int) builder.minLength.orElse(0);
         this.maxLength = (int) builder.maxLength.orElse(DEFAULT_MAX_LENGTH);
         this.readRefusal = builder.readRefusal;
         this.writeRefusal = builder.writeRefusal;
@@ -297,9 +303,9 @@ public final class AcceptFormat {
         return violated(Objects.requireNonNull(range, "range").writtenLength()) == null;
     }
 
-    /** The least length of a text, in code points, as given; empty where it was not, and no least length holds. */
-    public OptionalLong minLength() {
-        return givenMinLength;
+    /** The least length of a text, in code points, in force: as given, or 0 where it was not. */
+    public long minLength() {
+        return minLength;
     }
 
     /** The greatest length of a text, in code points, in force: as given, or 1,024 where it was not. */
@@ -456,7 +462,7 @@ public final class AcceptFormat {
             return this;
         }
 
-        /** The least length of a text, in code points: none unless it is given, and from 0. */
+        /** The least length of a text, in code points: 0 unless it is given, which is none. */
         public Builder minLength(long minLength) {
             this.minLength = OptionalLong.of(minLength);
             return this;

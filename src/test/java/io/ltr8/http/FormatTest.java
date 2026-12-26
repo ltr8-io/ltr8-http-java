@@ -12,7 +12,6 @@ import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.Random;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -414,7 +413,7 @@ class FormatTest {
     void theOptionsAreReadableAndTheBuilderRefusesWhatAdmitsNothing() {
         MediaTypeFormat format = MediaTypeFormat.builder().minLength(3).maxLength(8_192).allowParameters(false)
                 .types("Text", "image").suffixes("json").build();
-        assertEquals(OptionalLong.of(3), format.minLength());
+        assertEquals(3, format.minLength());
         assertEquals(8_192, format.maxLength());
         assertFalse(format.allowParameters());
         assertEquals(Optional.of(List.of("Text", "image")), format.types());
@@ -422,7 +421,7 @@ class FormatTest {
         assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.types());
         assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.suffixes());
         assertTrue(MediaTypeFormat.STANDARD.allowParameters());
-        assertEquals(OptionalLong.empty(), MediaTypeFormat.STANDARD.minLength(), "no least length, and not a zero");
+        assertEquals(0, MediaTypeFormat.STANDARD.minLength(), "the minimum in force, 0 where none was given");
         assertEquals(1_024, MediaTypeFormat.STANDARD.maxLength(), "the default in force");
         for (MediaTypeFormat.Builder refused : List.of(MediaTypeFormat.builder().types(List.of()),
                 MediaTypeFormat.builder().suffixes("a+json"), MediaTypeFormat.builder().types("*"),

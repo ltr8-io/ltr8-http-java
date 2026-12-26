@@ -33,6 +33,12 @@ import java.util.OptionalLong;
  * {@link MediaType}, its canonical text, {@link MediaType#toString()}, and of a text, the text as given. It refuses
  * where that read would refuse the text, through the format's {@link WriteRefusal}, and the sink is then as it was.
  *
+ * <p>A value this format reads is a value it writes, for every option but the bound on the length. The bound judges
+ * the text read, and a write chooses one spelling, the canonical text, which may be shorter than {@code minLength} or
+ * longer than {@code maxLength} though the text read was within them; {@code isWritable} answers false of it. A media
+ * type's canonical text is never longer than the text read, and can be shorter. {@link #readString} and
+ * {@code write(StringBuilder, String)} always go both ways.
+ *
  * <p>Text must not change during a call, and nothing retains it after the call returns.
  */
 public final class MediaTypeFormat {
@@ -53,7 +59,6 @@ public final class MediaTypeFormat {
 
     private final int minLength;
     private final int maxLength;
-    private final OptionalLong givenMinLength;
     private final boolean allowParameters;
     /** Each null where unset. */
     private final List<String> types;
@@ -64,8 +69,7 @@ public final class MediaTypeFormat {
     private final WriteRefusal writeRefusal;
 
     private MediaTypeFormat(Builder builder) {
-        this.givenMinLength = builder.minLength;
-        this.minLength = (int) givenMinLength.orElse(0);
+        this.minLength = (int) builder.minLength.orElse(0);
         this.maxLength = (int) builder.maxLength.orElse(DEFAULT_MAX_LENGTH);
         this.allowParameters = builder.allowParameters;
         this.types = builder.types;
@@ -297,9 +301,9 @@ public final class MediaTypeFormat {
                 && (slash == to || subtypeEnd == MediaType.subtypeEnd(text, slash + 1, to));
     }
 
-    /** The least length of a text, in code points, as given; empty where it was not, and no least length holds. */
-    public OptionalLong minLength() {
-        return givenMinLength;
+    /** The least length of a text, in code points, in force: as given, or 0 where it was not. */
+    public long minLength() {
+        return minLength;
     }
 
     /** The greatest length of a text, in code points, in force: as given, or 1,024 where it was not. */
@@ -614,7 +618,7 @@ public final class MediaTypeFormat {
             return this;
         }
 
-        /** The least length of a text, in code points: none unless it is given, and from 0. */
+        /** The least length of a text, in code points: 0 unless it is given, which is none. */
         public Builder minLength(long minLength) {
             this.minLength = OptionalLong.of(minLength);
             return this;

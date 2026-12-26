@@ -129,9 +129,9 @@ MediaTypeFormat longer = MediaTypeFormat.builder().maxLength(4_096).build();
 longer.readMediaType("multipart/signed;micalg=\"" + "a".repeat(2_000) + "\"");   // STANDARD refuses it
 ```
 
-The options are `maxLength`, from 1 to the table's At most, and `minLength`, which is none unless it is set. Each takes
-a `long`. `maxLength()` answers the bound in force, 1,024 where none was given, and `minLength()` an `OptionalLong`,
-empty where none was given and no least length holds. Any other `maxLength`, a negative `minLength`, or one greater than
+The options are `maxLength`, from 1 to the table's At most, and `minLength`, which is 0 unless it is set. Each takes a
+`long`, and each accessor answers the bound in force as a `long`: `maxLength()` 1,024 and `minLength()` 0 where none
+was given. Any other `maxLength`, a negative `minLength`, or one greater than
 `maxLength` is refused by `build()` with an `IllegalArgumentException`. There is no way to say no bound: a text longer
 than 8,192 code points takes a reader of the caller's own. **A value holds no bound**, so `toString()` may give a text
 longer than a read takes. A format's write holds the text it would write to the format's bound, as its read does, and
@@ -219,11 +219,15 @@ Each format has exactly one read `(CharSequence)T`, one read of a range `(CharSe
 **A write** appends to a `StringBuilder` the text that the same format's read gives back as the same value, and
 refuses where that read would refuse the text, appending nothing. Nothing is rounded or changed beyond the canonical
 spelling. Its length is counted, not made, and judged as a read's: a value read under `maxLength(8_192)` and written
-under the default bound is refused for its length if its text has more than 1,024 code points. So a value the format
-read is a value it writes, but where its canonical text is outside the format's bounds: a media type's or a range's
-canonical text is never longer than the text read, and can be shorter than a `minLength`, as `a/b ; c=d`, read under
-`minLength(9)`, writes `a/b;c=d`; an `Accept`'s can be longer, by its `", "` joins
-([below](#accept)).
+under the default bound is refused for its length if its text has more than 1,024 code points.
+
+**A value a format reads is a value it writes, for every option but the bound on the length.** The bound judges the
+text read; a write chooses one spelling, the canonical text, which may be shorter than `minLength` or longer than
+`maxLength` though the text read was within them, and `isWritable` answers false of it. A media type's or a range's
+canonical text is never longer than the text read, and can be shorter: `a/b ; c=d`, read under `minLength(9)`, writes
+`a/b;c=d`. An `Accept`'s can be longer, by its `", "` joins: the hub's case `choice-accept-length.default.9`, 256
+ranges joined by bare commas, is 1,024 code points and `STANDARD` reads it, and its canonical text is 1,278, which
+`STANDARD` does not write ([below](#accept)). `readString` and `write(sink, String)` always go both ways.
 
 | Write | Text | Refused for | The same value means |
 |---|---|---|---|
@@ -244,8 +248,8 @@ it is 1. The text of a caller's own spelling is kept by the write of a `String` 
 `isWritable(value)`, and `isWritable(text, from, to, slash, subtypeEnd)` of the parts, is whether the same format's
 write would take it: it calls no refusal and makes no exception, and allocates what the write's own judging does. A
 caller who wants what a write breaks writes, and its refusal is handed it with the value. A format's option accessors
-answer what holds in it: `maxLength()` the bound in force, the default included, and `allowParameters()` its boolean,
-true unless it was given false; and, where an unset option is no restriction, `minLength()` an `OptionalLong` and
+answer what holds in it: `minLength()` and `maxLength()` the bounds in force, the defaults included, and
+`allowParameters()` its boolean, true unless it was given false; and, where an unset option is no restriction,
 `types()` and `suffixes()` an `Optional` of the list, each empty where it was not set.
 
 ## The caller's functions
@@ -311,7 +315,7 @@ The formats replace the parsers. Each method removed, and what a caller writes i
 | `MediaTypeParser.tryParse(text)` | `MediaTypeFormat.tryReadMediaType`, or `tryReadValue(text, value)` |
 | `MediaTypeParser.isValid(text)` | `MediaTypeFormat.isValid(text)`, also over a range |
 | `MediaTypeParser.violation(mediaType)` | `MediaTypeFormat.isWritable(mediaType)`, a boolean; what a write breaks is handed to its refusal |
-| `MediaTypeParser.minLength()`, `maxLength()` | the same on `MediaTypeFormat`: `minLength()` an `OptionalLong`, empty where unset, and `maxLength()` the `long` in force |
+| `MediaTypeParser.minLength()`, `maxLength()` | the same on `MediaTypeFormat`, each the `long` in force |
 | `MediaTypeParser.types()`, `suffixes()` | the same on `MediaTypeFormat`, answering an `Optional` of the list, empty where unset |
 | `MediaTypeParser.allowParameters()` | the same on `MediaTypeFormat` |
 | `MediaTypeParser.Builder`, its options | `MediaTypeFormat.Builder`, the same options under the same names |
@@ -329,7 +333,7 @@ The formats replace the parsers. Each method removed, and what a caller writes i
 | `AcceptParser.ANY` | `AcceptFormat.STANDARD` |
 | `AcceptParser.parse`, `tryParse`, `isValid` | `AcceptFormat.readAccept`, `tryReadAccept`, `isValid` |
 | `AcceptParser.parseRange`, `tryParseRange`, `isValidRange` | `AcceptFormat.readMediaRange`, `tryReadMediaRange`, `isValidMediaRange` |
-| `AcceptParser.minLength()`, `maxLength()` | the same on `AcceptFormat`: `minLength()` an `OptionalLong`, empty where unset, and `maxLength()` the `long` in force |
+| `AcceptParser.minLength()`, `maxLength()` | the same on `AcceptFormat`, each the `long` in force |
 | `AcceptParser.Builder` | `AcceptFormat.Builder`, whose `minLength` and `maxLength` take a `long` |
 
 A refusal function that answered a value, a sentinel or a `Boolean`, has no place: a read answers its value or

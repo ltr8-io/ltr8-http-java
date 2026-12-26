@@ -11,7 +11,6 @@ import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -64,13 +63,13 @@ class FormatSurfaceTest {
     }
 
     /**
-     * An accessor answers what holds in the format: the greatest length in force, its default included, as a
-     * {@code long}; and an {@code Optional} where an unset option is no restriction, the least length and the lists.
+     * An accessor answers what holds in the format: each bound on the length in force, its default included, as a
+     * {@code long}; and an {@code Optional} where an unset option is no restriction, the lists.
      */
     @Test
     void anAccessorAnswersWhatHoldsInTheFormat() throws NoSuchMethodException {
         for (Class<?> format : List.of(MediaTypeFormat.class, AcceptFormat.class)) {
-            assertEquals(OptionalLong.class, format.getMethod("minLength").getReturnType());
+            assertEquals(long.class, format.getMethod("minLength").getReturnType());
             assertEquals(long.class, format.getMethod("maxLength").getReturnType());
         }
         assertEquals(Optional.class, MediaTypeFormat.class.getMethod("types").getReturnType());

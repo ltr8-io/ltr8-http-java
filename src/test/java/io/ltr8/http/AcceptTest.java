@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.OptionalLong;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -409,8 +408,8 @@ class AcceptTest {
         assertEquals(Constraint.MIN_LENGTH + " 4", tooShort.constraint() + " " + tooShort.bound());
         assertEquals("the text is shorter than minLength, 4 code points", tooShort.getMessage());
         assertEquals(1, shortest.readAccept("a/b,").ranges().size());
-        assertEquals(List.of(OptionalLong.empty(), OptionalLong.of(4)), List.of(AcceptFormat.STANDARD.minLength(),
-                shortest.minLength()), "no least length is answered empty, and not as a zero");
+        assertEquals(List.of(0L, 4L), List.of(AcceptFormat.STANDARD.minLength(), shortest.minLength()),
+                "the minimum in force, 0 where none was given");
         assertEquals(List.of(1_024L, 8_192L), List.of(AcceptFormat.STANDARD.maxLength(), longest.maxLength()),
                 "the greatest length in force, the default included");
     }

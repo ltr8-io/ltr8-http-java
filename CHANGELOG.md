@@ -50,9 +50,11 @@ is this port's own.
   `tryParse` and `isValid`. The README's table, What the parsers became, gives each one's replacement.
 - Breaking: `MediaTypeParser.violation`, which answered an `Optional` of the constraint broken, has no counterpart:
   `isWritable` answers whether, and a write's refusal is handed what.
-- Breaking: `maxLength()` answers a `long`, the bound in force, in place of an `int`. `minLength()` answers an
-  `OptionalLong`, empty where it was not set, in place of an `int` that answered 0; `types()` and `suffixes()` an
-  `Optional` of the list, in place of an empty list. The builder's `minLength` and `maxLength` take a `long`.
+- Breaking: `minLength()` and `maxLength()` answer a `long`, the bound in force, in place of an `int`; `types()` and
+  `suffixes()` an `Optional` of the list, in place of an empty list. The builder's `minLength` and `maxLength` take a
+  `long`.
+- A value a format reads is a value it writes, for every option but the bound on the length: the canonical text may
+  be shorter than `minLength`, or, of an `Accept`, longer than `maxLength`, though the text read was within them.
 - Breaking: `MediaTypeConstraintException.bound()` and the unreleased `AcceptConstraintException.bound()` answer a
   `long`, in place of an `int`.
 - Breaking: a value function that returns null is refused with a `NullPointerException`, where the parser's read

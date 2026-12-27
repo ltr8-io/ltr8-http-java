@@ -65,8 +65,8 @@ class MediaTypeParseAllocationTest {
 
     /** A thrown refusal, the figures the README states. */
     private static final long SYNTAX_REFUSAL = 2_920;
-    private static final long CONSTRAINT_REFUSAL = 2_920;
-    private static final long LENGTH_REFUSAL = 2_896;
+    private static final long CONSTRAINT_REFUSAL = 2_928;
+    private static final long LENGTH_REFUSAL = 2_904;
     /** What a call allocates beyond its value, or refusing without throwing, the figures the README states. */
     private static final long OPTIONAL = 16;
     private static final long FOLDED = 144;

@@ -388,7 +388,7 @@ class AcceptTest {
         AcceptConstraintException e = assertThrows(AcceptConstraintException.class, () ->
                 AcceptFormat.STANDARD.readAccept(fits + ","));
         assertEquals(Constraint.MAX_LENGTH + " 1024", e.constraint() + " " + e.bound());
-        assertEquals("the text is longer than maxLength, 1024 code points", e.getMessage());
+        assertEquals("the text has 1025 code points, more than maxLength, 1024", e.getMessage());
         // A text past its bound is refused for that, whatever else is wrong with it.
         assertThrows(AcceptConstraintException.class, () -> AcceptFormat.STANDARD.readAccept("x".repeat(1_025)));
         assertFalse(AcceptFormat.STANDARD.isValid(fits + ","));
@@ -406,7 +406,7 @@ class AcceptTest {
         AcceptFormat shortest = AcceptFormat.builder().minLength(4).build();
         AcceptConstraintException tooShort = assertThrows(AcceptConstraintException.class, () -> shortest.readAccept("a/b"));
         assertEquals(Constraint.MIN_LENGTH + " 4", tooShort.constraint() + " " + tooShort.bound());
-        assertEquals("the text is shorter than minLength, 4 code points", tooShort.getMessage());
+        assertEquals("the text has 3 code points, fewer than minLength, 4", tooShort.getMessage());
         assertEquals(1, shortest.readAccept("a/b,").ranges().size());
         assertEquals(List.of(0L, 4L), List.of(AcceptFormat.STANDARD.minLength(), shortest.minLength()),
                 "the minimum in force, 0 where none was given");

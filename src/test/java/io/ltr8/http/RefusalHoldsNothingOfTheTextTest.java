@@ -167,9 +167,9 @@ class RefusalHoldsNothingOfTheTextTest {
             assertNull(refused.getCause());
             assertEquals(0, refused.getSuppressed().length);
         }
-        assertEquals("the text is longer than maxLength, 5 code points",
+        assertEquals("the text has 7 code points, more than maxLength, 5",
                 message(() -> AcceptFormat.builder().maxLength(5).build().readAccept("QZX/WVK")));
-        assertEquals("the text is shorter than minLength, 100 code points",
+        assertEquals("the text has 7 code points, fewer than minLength, 100",
                 message(() -> AcceptFormat.builder().minLength(100).build().readMediaRange("QZX/WVK")));
     }
 
@@ -262,8 +262,9 @@ class RefusalHoldsNothingOfTheTextTest {
     @Test
     void anExceptionKeepsNoFieldOfTheText() {
         assertEquals(Set.of("Reason reason", "int index", "String detail"), fields(MediaTypeSyntaxException.class));
-        assertEquals(Set.of("Constraint constraint", "long bound"), fields(MediaTypeConstraintException.class));
-        assertEquals(Set.of("Constraint constraint", "long bound"), fields(AcceptConstraintException.class));
+        assertEquals(Set.of("Constraint constraint", "long bound", "long count"),
+                fields(MediaTypeConstraintException.class));
+        assertEquals(Set.of("Constraint constraint", "long bound", "long count"), fields(AcceptConstraintException.class));
         assertEquals(Set.of(), fields(MediaTypeParserException.class));
     }
 
@@ -278,7 +279,7 @@ class RefusalHoldsNothingOfTheTextTest {
                 message(() -> MediaTypeFormat.STANDARD.readMediaType("Q".repeat(128) + "/ZXW")));
         assertEquals("at index 13, the text has a parameter whose name an earlier one has, and parameters are a map",
                 message(() -> MediaTypeFormat.STANDARD.readMediaType("QZX/WVK;JQ=V;JQ=K")));
-        assertEquals("the text is longer than maxLength, 5 code points",
+        assertEquals("the text has 7 code points, more than maxLength, 5",
                 message(() -> MediaTypeFormat.builder().maxLength(5).build().readMediaType("QZX/WVK")));
         assertEquals("the media type has a type that is not admitted",
                 message(() -> MediaTypeFormat.builder().types("text").build().readMediaType("QZX/WVK")));

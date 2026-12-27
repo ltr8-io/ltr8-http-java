@@ -257,10 +257,12 @@ Each is easy to break silently; the test that holds it is named.
   `AcceptTest.aRangeReadAloneAnswersAsItsElementInTheList`.
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character of it or a value made from it, the media type a constraint refuses included, so that it is safe to log.
-  A message states the reason, the index and a name's length; only an argument the caller gave, a type or suffix
-  listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path:
-  a new path is a new row, and `noRefusalOfAcceptHoldsAPieceOfTheTextOrACause` its rows of `Accept` and a range
-  alone; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar.
+  A message states the reason, the index and a name's length, or a length's count and bound; only an argument the
+  caller gave, a type or suffix listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs
+  every refused text down every path: a new path is a new row, and `noRefusalOfAcceptHoldsAPieceOfTheTextOrACause`
+  its rows of `Accept` and a range alone; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar. A
+  refusal for a length carries its count beside its bound, read and write, the library's and a caller's alike:
+  `LengthCountTest`.
 - **A media type's parameters are read by `FieldGrammar`'s code, not by a copy of it**, so a quoted value and a
   quoted string answer alike, character for character, reason for reason and index for index, and the one choice of
   `obs-text`, `FieldGrammar.OBS_TEXT`, decides both.

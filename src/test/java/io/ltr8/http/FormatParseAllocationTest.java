@@ -34,8 +34,8 @@ class FormatParseAllocationTest {
     /** What a call allocates beyond its value, or refusing without throwing, the figures the README states. */
     private static final long OPTIONAL = 16;
     private static final long SYNTAX_REFUSAL = 2_920;
-    private static final long CONSTRAINT_REFUSAL = 2_920;
-    private static final long WRITE_REFUSAL = 3_056;
+    private static final long CONSTRAINT_REFUSAL = 2_928;
+    private static final long WRITE_REFUSAL = 3_064;
     /**
      * The canonical text a write of a value refused by an option hands its refusal, spelled only then: the builder, its
      * array and the walk that writes the parameters, of {@code text/html;charset=utf-8}.

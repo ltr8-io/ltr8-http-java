@@ -52,6 +52,9 @@ is this port's own.
   became, gives each one's replacement. `MediaTypeParser.violation`, an `Optional` of the constraint broken, has no
   counterpart: `isWritable` answers whether, and a write's refusal is handed which.
 - Breaking: `MediaTypeConstraintException.bound()` answers a `long`, in place of an `int`.
+- `MediaTypeConstraintException.count()` and `AcceptConstraintException.count()`, a `long`: the code points of the text
+  a length was held to, of the text read or of the canonical text a write would have written, and -1 where the
+  constraint is on the media type. The message of a refusal for a length states the count beside the bound.
 - Breaking: a value function that returns null makes `readValue` and `tryReadValue` throw a `NullPointerException`
   that names it, where the parser's read returned the null and its `tryParse` answered empty.
 

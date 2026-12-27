@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.ltr8.http.MediaTypeConstraintException.Constraint;
+import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.unicode.units.Quote;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -126,6 +128,26 @@ class LengthBoundTest {
                 assertEquals(1_024, e.bound());
                 assertTrue(text.read <= 2L * length, "a refusal reads each unit twice at most, to count it");
             }
+        }
+    }
+
+    /**
+     * A write by parts and its check judge the range's length before its parts, so a range past the bound is refused
+     * whatever its parts: the check reads none of it, and the write reads only what counting it for its refusal reads.
+     */
+    @Test
+    void aWriteByPartsJudgesTheLengthBeforeTheParts() {
+        Watched counted = new Watched(100_000, "", "x");
+        assertEquals(100_000, CodePoints.length(counted, 0, 100_000));
+        long count = counted.read;
+        for (int[] parts : new int[][] {{100_000, 100_000}, {3, -99}}) {
+            Watched text = new Watched(100_000, "", "x");
+            assertFalse(MediaTypeFormat.STANDARD.isWritable(text, 0, 100_000, parts[0], parts[1]));
+            assertEquals(0, text.read, "the check reads none of it");
+            MediaTypeConstraintException e = assertThrows(MediaTypeConstraintException.class,
+                    () -> MediaTypeFormat.STANDARD.write(new StringBuilder(), text, 0, 100_000, parts[0], parts[1]));
+            assertEquals(Constraint.MAX_LENGTH, e.constraint());
+            assertEquals(count, text.read, "the write reads only what the count of its refusal reads");
         }
     }
 

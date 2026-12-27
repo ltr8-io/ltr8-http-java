@@ -13,7 +13,8 @@ package io.ltr8.http;
  * then the parameters from the left, each wholly before the next; and last the weight's value.
  *
  * <p>An index counts UTF-16 units from the start of the sequence given, so where a range of it was read the index is
- * into the caller's own buffer.
+ * into the caller's own buffer. A write is only of a whole {@code String}, so its index counts from the start of that
+ * text.
  */
 public final class AcceptSyntaxException extends AcceptParserException {
 

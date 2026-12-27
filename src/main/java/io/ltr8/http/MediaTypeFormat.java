@@ -249,25 +249,30 @@ public final class MediaTypeFormat {
     /**
      * Appends the media type {@code [from, to)} of {@code text} spells, as given, where its type is
      * {@code [from, slash)} and its subtype {@code [slash + 1, subtypeEnd)}: the parts a {@link MediaTypeValue} is
-     * handed, which {@link #readValue(CharSequence, MediaTypeValue)} reads back to the same text. It is judged as a read
-     * of the range would be.
+     * handed, which {@link #readValue(CharSequence, MediaTypeValue)} reads back to the same text. The range's length is
+     * judged first, counting no further than the bounds need, so a range past them meets the length refusal whatever
+     * its parts; then the parts, which must be where a read of the range finds them; and then the rest, as a read of
+     * the range judges it. Where the range has no {@code /}, {@code slash} and {@code subtypeEnd} are each {@code to},
+     * and the write is refused for {@code NO_SLASH}.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text:
-     *         handed the range's text, {@code text} itself where the range is all of it and otherwise its characters
-     *         copied, with the reason and the index, or the constraint and the parts, the read gives, each index
-     *         counted from the range's start; or, for its length, the count and the bound and no text
-     * @throws IllegalArgumentException if {@code slash} or {@code subtypeEnd} is not where a read finds it, which no
-     *         read hands a value function
+     *         handed the range's text, {@code text} itself where the range is all of it and otherwise
+     *         {@code text.subSequence(from, to)}, with the reason and the index, or the constraint and the parts, the
+     *         read gives, each index counted from the range's start; or, for its length, the count and the bound and
+     *         no text
+     * @throws IllegalArgumentException if the range's length is within the bounds and {@code slash} or
+     *         {@code subtypeEnd} is not where a read finds it, which no read hands a value function
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, CharSequence text, int from, int to, int slash, int subtypeEnd) {
         Objects.requireNonNull(sink, "sink");
-        if (!isRead(checked(text, from, to), from, to, slash, subtypeEnd)) {
+        lengthRefused(checked(text, from, to), from, to, WRITE);
+        if (!isRead(text, from, to, slash, subtypeEnd)) {
             throw new IllegalArgumentException("the text over [" + from + ", " + to + ") has no type over [" + from
                     + ", " + slash + ") and subtype over [" + (slash + 1) + ", " + subtypeEnd + ")");
         }
-        judged(text, from, to, ADMITTED, WRITE);
+        grammar(text, from, to, ADMITTED, WRITE);
         sink.append(text, from, to);
     }
 
@@ -297,16 +302,17 @@ public final class MediaTypeFormat {
     }
 
     /**
-     * Whether {@link #write(StringBuilder, CharSequence, int, int, int, int)} would write the parts: false where
-     * {@code slash} or {@code subtypeEnd} is not where a read finds it, or where a read of the range would refuse it.
+     * Whether {@link #write(StringBuilder, CharSequence, int, int, int, int)} would write the parts, judged in the
+     * write's order: false where the range's length is outside the bounds, counted no further than they need; where
+     * {@code slash} or {@code subtypeEnd} is not where a read finds it; or where a read of the range would refuse it.
      * No refusal is called and no exception is made.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
      * @throws NullPointerException if {@code text} is null
      */
     public boolean isWritable(CharSequence text, int from, int to, int slash, int subtypeEnd) {
-        return isRead(checked(text, from, to), from, to, slash, subtypeEnd)
-                && judged(text, from, to, ADMITTED, QUIET) != REFUSED;
+        return lengthRefused(checked(text, from, to), from, to, QUIET) == null
+                && isRead(text, from, to, slash, subtypeEnd) && grammar(text, from, to, ADMITTED, QUIET) != REFUSED;
     }
 
     /**
@@ -322,7 +328,7 @@ public final class MediaTypeFormat {
     /** Whether a read of {@code [from, to)} would hand a value function these parts, its text aside. */
     private static boolean isRead(CharSequence text, int from, int to, int slash, int subtypeEnd) {
         return slash == MediaType.slash(text, from, to)
-                && (slash == to || subtypeEnd == MediaType.subtypeEnd(text, slash + 1, to));
+                && subtypeEnd == (slash == to ? to : MediaType.subtypeEnd(text, slash + 1, to));
     }
 
     /** The least length of a text, in code points, in force: as given, or 0 where it was not. */
@@ -394,12 +400,26 @@ public final class MediaTypeFormat {
      * makes no exception.
      */
     private Object judged(CharSequence text, int from, int to, MediaTypeValue<?> value, int mode) {
+        Object refused = lengthRefused(text, from, to, mode);
+        return refused != null ? refused : grammar(text, from, to, value, mode);
+    }
+
+    /**
+     * The refusal of {@code [from, to)} for its length, counting no further than the bounds need, or null where it is
+     * within them.
+     */
+    private Object lengthRefused(CharSequence text, int from, int to, int mode) {
         if (CodePoints.isShorterThan(text, from, to, minLength)) {
             return length(text, from, to, Constraint.MIN_LENGTH, minLength, mode);
         }
         if (CodePoints.isLongerThan(text, from, to, maxLength)) {
             return length(text, from, to, Constraint.MAX_LENGTH, maxLength, mode);
         }
+        return null;
+    }
+
+    /** {@link #judged} of a range whose length is within the bounds: its grammar, and then the options. */
+    private Object grammar(CharSequence text, int from, int to, MediaTypeValue<?> value, int mode) {
         int slash = MediaType.slash(text, from, to);
         if (slash == to) {
             return syntax(text, from, to, Reason.NO_SLASH, -1, mode);
@@ -462,9 +482,9 @@ public final class MediaTypeFormat {
     }
 
     /**
-     * The text a write's refusal is handed: the caller's sequence where the range is all of it, and otherwise the range
-     * copied, only for the refusal, so that each index counts from the text's start. It is within the format's bound,
-     * since the length is judged first.
+     * The text a write's refusal is handed: the caller's sequence where the range is all of it, and otherwise its
+     * {@code subSequence}, made only for the refusal, so that each index counts from the text's start. It is within the
+     * format's bound, since the length is judged first.
      */
     private static CharSequence written(CharSequence text, int from, int to) {
         return from == 0 && to == text.length() ? text : text.subSequence(from, to);
@@ -533,14 +553,15 @@ public final class MediaTypeFormat {
         return Objects.requireNonNull(answer, "value, the value function, returned null");
     }
 
-    /**** What a read of a {@link MediaTypeFormat} throws in place of a media type it refuses: the format is built with
-    /**one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given
-    /**what the read was, the sequence and the range, then the format that refused, so that it can read the options
-    /**back, and then why it refused, and answers the exception to throw, which must not be null. The sequence is the
-    /**very one the read was given, the same reference, with the range, so a caller may know its call by it. It is
-    /**called only where a read refuses, and never by a {@code tryRead} or {@link #isValid}. The sequence must not be
-    /**retained past the call. No method has a default, so that a refusal answers each kind itself: every format has a
-    /**bound on a text's length, so one that answered only {@link #syntax} would be reached for a long text.
+    /**
+     * What a read of a {@link MediaTypeFormat} throws in place of a media type it refuses: the format is built with
+     * one, and throws what it answers, so that the caller owns the refusal's type and its wording. Each method is given
+     * what the read was, the sequence and the range, then the format that refused, so that it can read the options
+     * back, and then why it refused, and answers the exception to throw, which must not be null. The sequence is the
+     * very one the read was given, the same reference, with the range, so a caller may know its call by it. It is
+     * called only where a read refuses, and never by a {@code tryRead} or {@link #isValid}. The sequence must not be
+     * retained past the call. No method has a default, so that a refusal answers each kind itself: every format has a
+     * bound on a text's length, so one that answered only {@link #syntax} would be reached for a long text.
      */
     public interface ReadRefusal {
 
@@ -594,12 +615,14 @@ public final class MediaTypeFormat {
      * text-only: a method is handed the text the write was asked to write, never the {@link MediaType}, and then the
      * format that refused and why. The text is whole, and every index is counted from its start. A write of a {@code
      * String} hands the caller's {@code String}, the same reference. A write by parts hands the caller's sequence where
-     * the range is all of it, the same reference, and otherwise the range's characters, copied only for the refusal,
-     * {@code text.subSequence(from, to)}. A write of a {@code MediaType} refused by an option hands the text the write
-     * would have appended had it not been refused, spelled only for the refusal: the canonical text, {@link
-     * MediaType#toString()}, since the format has no option on the spelling. A refusal of the length is handed no text,
-     * since a media type may be long, only the count and the bound. Each answers the exception to throw, which must not
-     * be null; it is called only where a write refuses, and the sink is then as it was. No method has a default.
+     * the range is all of it, the same reference, and otherwise {@code text.subSequence(from, to)}, made only for the
+     * refusal: the sequence type's own, a copy of a {@code String} or a {@code StringBuilder}, a view over the caller's
+     * buffer of a {@link java.nio.CharBuffer}, and whatever a caller's own type makes. A write of a {@code MediaType}
+     * refused by an option hands the text the write would have appended had it not been refused, spelled only for the
+     * refusal: the canonical text, {@link MediaType#toString()}, since the format has no option on the spelling. A
+     * refusal of the length is handed no text, since a media type may be long, only the count and the bound. Each
+     * answers the exception to throw, which must not be null; it is called only where a write refuses, and the sink is
+     * then as it was. No method has a default.
      */
     public interface WriteRefusal {
 

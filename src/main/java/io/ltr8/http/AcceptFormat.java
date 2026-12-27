@@ -291,7 +291,6 @@ public final class AcceptFormat {
         Objects.requireNonNull(sink, "sink");
         long refused = scan(Objects.requireNonNull(text, "text"), 0, text.length(), true, null);
         if (refused != MediaType.PASSED) {
-            int to = text.length();
             // A count only now, for the refusal.
             throw refused == TOO_SHORT ? writeRefusal.length(this, Constraint.MIN_LENGTH, CodePoints.length(text),
                     minLength)
@@ -386,13 +385,13 @@ public final class AcceptFormat {
         return Objects.requireNonNull(text, "text").length();
     }
 
-    /**** What a read of an {@link AcceptFormat} throws in place of a value it refuses: the format is built with one,
-    /**and throws what it answers. Each method is given the sequence and the range the read was given, the format that
-    /**refused, so that it can read the options back, and why it refused, and answers the exception to throw, which must
-    /**not be null. The sequence is the very one the read was given, the same reference, with the range, so a caller may
-    /**know its call by it. It is called only where a read refuses, and never by a {@code tryRead} or a check. The
-    /**sequence must
-     * not be retained past the call. No method has a default.
+    /**
+     * What a read of an {@link AcceptFormat} throws in place of a value it refuses: the format is built with one, and
+     * throws what it answers. Each method is given the sequence and the range the read was given, the format that
+     * refused, so that it can read the options back, and why it refused, and answers the exception to throw, which must
+     * not be null. The sequence is the very one the read was given, the same reference, with the range, so a caller may
+     * know its call by it. It is called only where a read refuses, and never by a {@code tryRead} or a check. The
+     * sequence must not be retained past the call. No method has a default.
      */
     public interface ReadRefusal {
 

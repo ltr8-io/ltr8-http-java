@@ -41,6 +41,13 @@ class FormatParseAllocationTest {
      * array and the walk that writes the parameters, of {@code text/html;charset=utf-8}.
      */
     private static final long SPELLED = 80;
+    /**
+     * A range read: the {@code MediaRange}, its {@code MediaType}, and the list of one it is read into, whose array is of
+     * one element; a list of sixteen would be 56 bytes more.
+     */
+    private static final long READ_RANGE = 176;
+    /** The same of a range with parameters and a weight, {@code application/xml;q=0.9}. */
+    private static final long READ_WEIGHTED_RANGE = 256;
     /** The range of a write by parts that is not all of its text, copied for the refusal: {@code text/html}. */
     private static final long RANGE_COPIED = 56;
     /** The walk of a map of parameters, to count the text and then to write it. */
@@ -186,6 +193,10 @@ class FormatParseAllocationTest {
         ledger.atMost("STANDARD.isValidMediaRange", () -> sink = AcceptFormat.STANDARD.isValidMediaRange(
                 "application/xml;q=0.9"), WEIGHT_READ);
         ledger.atMost("STANDARD.readString of a String", () -> sink = AcceptFormat.STANDARD.readString(FIELD), CHECK_ACCEPT);
+        ledger.atMost("STANDARD.readMediaRange \"text/html\"", () -> sink = AcceptFormat.STANDARD.readMediaRange(
+                "text/html"), READ_RANGE);
+        ledger.atMost("STANDARD.readMediaRange \"application/xml;q=0.9\"", () -> sink = AcceptFormat.STANDARD
+                .readMediaRange("application/xml;q=0.9"), READ_WEIGHTED_RANGE);
         ledger.atMost("STANDARD.write \"" + FIELD + "\"", () -> {
             SINK.setLength(0);
             AcceptFormat.STANDARD.write(SINK, FIELD_VALUE);

@@ -48,7 +48,8 @@ and `charset`'s value folds (RFC 9110 §8.3.2). `suffix()` is RFC 6839's structu
 
 Refused with a `MediaTypeSyntaxException`: anything beyond US-ASCII, a repeated parameter, a parameter with no
 value, and a media range (`text/*`), which is `Accept`'s pattern over media types and not one. Its `reason()` is a
-code saying what is wrong, its `index()` where in the text, and both are the contract; `detail()` is a sentence for a
+code saying what is wrong, its `index()` where in the text, counted from the start of the sequence a read was
+given and, of a write by parts, from the range's start, and both are the contract; `detail()` is a sentence for a
 person, whose words may change.
 A minor version may add a reason; a caller that matches every reason keeps a default arm.
 `MediaType.isRestrictedName` judges a type, subtype or suffix on its own.
@@ -207,7 +208,9 @@ counted only for the refusal, and then the bound; each is a `long`.
 A write's refusal, `WriteRefusal`, is text-only: it is handed the text of what the write was asked to write, and never
 the value. The text is whole, with no range, and every index counts from its start. A write of a `String` hands the
 caller's `String`, the same reference. A write by parts hands the caller's sequence where the range is all of it, the
-same reference, and otherwise the range's characters, `text.subSequence(from, to)`, copied only for the refusal. A write
+same reference, and otherwise `text.subSequence(from, to)`, made only for the refusal: the sequence type's own, a
+copy of a `String` or a `StringBuilder`, a view over the caller's buffer of a `CharBuffer`, and whatever a caller's own
+type makes. A write
 of a `MediaType` refused by `allowParameters`, `types` or `suffixes` hands the text the write would have appended had it
 not been refused: its canonical text, `toString()`, since no option of a format changes the spelling, spelled for the
 refusal alone, with the parts as a read of it would hand them. A value write breaks no syntax, so no index is into it. A
@@ -704,7 +707,7 @@ The other reads and the writes, `FormatParseAllocationTest`. A write is into a `
 | the same write refused through a refusal that answers an exception it holds | 152: the walk of the map that counts the text, as `isWritable` makes it, and the canonical text spelled for the refusal, 80 |
 | the same value refused for its length, `maxLength(10)`, through such a refusal | 72: the walk that counts it; no text is spelled |
 | a write of a `String`, or by parts of all of a text, refused through such a refusal, for its syntax, its length or an option | 0 |
-| a write by parts of a range of a larger text, `text/html` of `<text/html>`, refused through such a refusal for an option | 56: the range's characters copied for the refusal |
+| a write by parts of a range of a larger text, `text/html` of `<text/html>`, refused through such a refusal for an option | 56: the range's `subSequence`, a `String` of nine, made for the refusal |
 | an `Accept` write refused for its length through such a refusal: of the field above, of a range, of a `String`, of `a/b;q=2` | 32, the walk that counts the list; 0; 0; 24 |
 | `AcceptFormat.STANDARD.isValid` of `text/html, application/xml;q=0.9, */*;q=0.8`, and `readString` and `write` of it as a `String` | 48: an array of two `int`s a range with parameters, where its weight stands |
 | `isValid` refused, `text/html, application/xml;q=2`; `isValidMediaRange` of `application/xml;q=0.9` | 24 |

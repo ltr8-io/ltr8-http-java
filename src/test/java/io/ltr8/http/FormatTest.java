@@ -343,6 +343,51 @@ class FormatTest {
         assertEquals("", sink.toString());
     }
 
+    /** A ranged read's length refusal is handed the count of the range, not of the text before it. */
+    @Test
+    void aRangedReadsLengthRefusalCountsTheRangeAlone() {
+        List<Long> counts = new ArrayList<>();
+        MediaTypeFormat media = MediaTypeFormat.builder().maxLength(5).readRefusal(new MediaTypeFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason,
+                    int index) {
+                return new IllegalStateException("syntax");
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                    Constraint constraint, long count, long bound) {
+                counts.add(count);
+                return new IllegalStateException("length");
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format,
+                    Constraint constraint, int slash, int subtypeEnd) {
+                return new IllegalStateException("constraint");
+            }
+        }).build();
+        AcceptFormat accept = AcceptFormat.builder().maxLength(5).readRefusal(new AcceptFormat.ReadRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                    AcceptSyntaxException.Reason reason, int index) {
+                return new IllegalStateException("syntax");
+            }
+
+            @Override
+            public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                    AcceptConstraintException.Constraint constraint, long count, long bound) {
+                counts.add(count);
+                return new IllegalStateException("length");
+            }
+        }).build();
+        String text = "Accept: a/bcdefgh, \uD83D\uDE00";
+        assertThrows(IllegalStateException.class, () -> media.readMediaType(text, 8, 17));
+        assertThrows(IllegalStateException.class, () -> accept.readAccept(text, 8, 21));
+        assertThrows(IllegalStateException.class, () -> accept.readMediaRange(text, 8, 17));
+        assertEquals(List.of(9L, 12L, 9L), counts, "the range's code points, from its start");
+    }
+
     /** The quiet reads and the check call neither refusal, make no exception, and call no value function refused. */
     @Test
     void isValidAndATryReadCallNeitherRefusal() {
@@ -397,8 +442,9 @@ class FormatTest {
         assertEquals(MediaTypeFormat.STANDARD.readMediaType(buffer, from, to), MediaTypeFormat.STANDARD.readMediaType(
                 sink));
         for (int[] wrong : new int[][] {{parts[0] + 1, parts[1]}, {parts[0], parts[1] - 1}, {-1, parts[1]}}) {
-            assertThrows(IllegalArgumentException.class, () -> MediaTypeFormat.STANDARD.write(sink, buffer, from, to,
-                    wrong[0], wrong[1]));
+            // the exact class: a refusal is an IllegalArgumentException too
+            assertEquals(IllegalArgumentException.class, assertThrows(IllegalArgumentException.class,
+                    () -> MediaTypeFormat.STANDARD.write(sink, buffer, from, to, wrong[0], wrong[1])).getClass());
             assertFalse(MediaTypeFormat.STANDARD.isWritable(buffer, from, to, wrong[0], wrong[1]));
         }
         assertThrows(IndexOutOfBoundsException.class, () -> MediaTypeFormat.STANDARD.write(sink, buffer, from,
@@ -408,6 +454,16 @@ class FormatTest {
         assertFalse(MediaTypeFormat.builder().types("image").readRefusal(NOT_READ).writeRefusal(NOT_WRITTEN).build()
                 .isWritable(buffer, from, to, parts[0], parts[1]));
         assertFalse(MediaTypeFormat.STANDARD.isWritable("a/b;c", 0, 5, 1, 3), "a text a read refuses");
+        // A range with no slash: slash and subtypeEnd are each to, and the write is refused for NO_SLASH, whose index
+        // is -1 wherever the range starts; other parts are no read's.
+        assertEquals(IllegalArgumentException.class, assertThrows(IllegalArgumentException.class,
+                () -> MediaTypeFormat.STANDARD.write(sink, "abc", 0, 3, 3, -99)).getClass());
+        assertFalse(MediaTypeFormat.STANDARD.isWritable("abc", 0, 3, 3, -99));
+        MediaTypeSyntaxException noSlash = assertThrows(MediaTypeSyntaxException.class,
+                () -> MediaTypeFormat.STANDARD.write(sink, "[abc]", 1, 4, 4, 4));
+        assertEquals(Reason.NO_SLASH, noSlash.reason());
+        assertEquals(-1, noSlash.index());
+        assertFalse(MediaTypeFormat.STANDARD.isWritable("[abc]", 1, 4, 4, 4));
         assertThrows(IndexOutOfBoundsException.class, () -> MediaTypeFormat.STANDARD.isWritable(buffer, from,
                 buffer.length() + 1, parts[0], parts[1]));
         assertEquals("Text/HTML ; charset=utf-8", sink.toString());

@@ -15,7 +15,8 @@ import io.ltr8.unicode.units.CodePoints;
  * then the parameters from the left, each wholly before the next.
  *
  * <p>An index counts UTF-16 units from the start of the sequence given, so where a range of it was read the index is
- * into the caller's own buffer.
+ * into the caller's own buffer. A write's refusal is handed a whole text, so where a range was written by parts the
+ * index counts from the range's start, the start of the text the refusal is handed.
  */
 public final class MediaTypeSyntaxException extends MediaTypeParserException {
 
@@ -37,7 +38,7 @@ public final class MediaTypeSyntaxException extends MediaTypeParserException {
 
         /**
          * The type, the text before the {@code /}, is empty or longer than RFC 6838 §4.2's 127 characters, counted in
-         * code points; the index is where the text begins: 0, or the start of the range read.
+         * code points; the index is where the text begins: 0, or the start of the range read; of a write by parts, 0.
          */
         TYPE_LENGTH,
 

@@ -18,7 +18,8 @@ public interface MediaTypeValue<T> {
     /**
      * The value of the media type that {@code text} spells over {@code [from, to)}: its type is
      * {@code [from, slash)}, its subtype {@code [slash + 1, subtypeEnd)}, and its parameters, where it has any,
-     * {@code [subtypeEnd, to)}. What it returns, null included, is the read's result.
+     * {@code [subtypeEnd, to)}. What it returns is the read's result, and it must not return null: a null makes
+     * {@code readValue} and {@code tryReadValue} throw a {@link NullPointerException} that names it.
      */
     T of(CharSequence text, int from, int to, int slash, int subtypeEnd);
 }

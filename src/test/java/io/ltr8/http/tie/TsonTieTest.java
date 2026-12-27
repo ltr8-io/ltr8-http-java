@@ -211,10 +211,10 @@ class TsonTieTest {
         }
         MediaTypeFormat.WriteRefusal worded = new MediaTypeFormat.WriteRefusal() {
             @Override
-            public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+            public RuntimeException syntax(CharSequence text, MediaTypeFormat format,
                     MediaTypeSyntaxException.Reason reason, int index) {
-                return new Worded(text.subSequence(from, to) + " is no media type: it "
-                        + MediaTypeSyntaxException.detail(text, from, to, reason, index));
+                return new Worded(text + " is no media type: it "
+                        + MediaTypeSyntaxException.detail(text, 0, text.length(), reason, index));
             }
 
             @Override
@@ -224,10 +224,9 @@ class TsonTieTest {
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                    MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
-                return new Worded(text.subSequence(from, to) + " is not of the types " + format.types().orElseThrow()
-                        + " this field takes");
+            public RuntimeException constraint(CharSequence text, MediaTypeFormat format,
+                    MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
+                return new Worded(text + " is not of the types " + format.types().orElseThrow() + " this field takes");
             }
         };
         MediaTypeType facets = new MediaTypeType(true, Optional.of(List.of("application")), Optional.empty());

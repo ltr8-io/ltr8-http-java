@@ -52,14 +52,15 @@ class FormatSurfaceTest {
         assertEquals(Set.of("minLength(long)", "maxLength(long)", "allowParameters(boolean)", "types(Collection)",
                 "types(String[])", "suffixes(Collection)", "suffixes(String[])", "readRefusal(ReadRefusal)",
                 "writeRefusal(WriteRefusal)", "build()"), publicMembers(MediaTypeFormat.Builder.class));
+        // the format after the text and its range, and the figures after the constraint
         assertEquals(Set.of("syntax(CharSequence,int,int,MediaTypeFormat,Reason,int)",
                 "length(CharSequence,int,int,MediaTypeFormat,Constraint,long,long)",
-                "constraint(CharSequence,int,int,int,int,MediaTypeFormat,Constraint)", "throwing()"),
+                "constraint(CharSequence,int,int,MediaTypeFormat,Constraint,int,int)", "throwing()"),
                 publicMembers(MediaTypeFormat.ReadRefusal.class));
-        // text-only: no method is handed a MediaType, and a length is handed no text
-        assertEquals(Set.of("syntax(CharSequence,int,int,MediaTypeFormat,Reason,int)",
+        // text-only and whole: no method is handed a MediaType or a range, and a length is handed no text
+        assertEquals(Set.of("syntax(CharSequence,MediaTypeFormat,Reason,int)",
                 "length(MediaTypeFormat,Constraint,long,long)",
-                "constraint(CharSequence,int,int,int,int,MediaTypeFormat,Constraint)", "throwing()"),
+                "constraint(CharSequence,MediaTypeFormat,Constraint,int,int)", "throwing()"),
                 publicMembers(MediaTypeFormat.WriteRefusal.class));
     }
 

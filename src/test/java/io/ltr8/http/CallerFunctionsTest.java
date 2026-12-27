@@ -63,15 +63,14 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, int slash, int subtypeEnd) {
             throw new AssertionError("constraint refusal called");
         }
     };
     private static final MediaTypeFormat.WriteRefusal NOT_CALLED_WRITE = new MediaTypeFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason,
-                int index) {
+        public RuntimeException syntax(CharSequence text, MediaTypeFormat format, Reason reason, int index) {
             throw new AssertionError("write refusal called");
         }
 
@@ -81,8 +80,8 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, MediaTypeFormat format, Constraint constraint, int slash,
+                int subtypeEnd) {
             throw new AssertionError("write refusal called");
         }
     };
@@ -201,8 +200,8 @@ class CallerFunctionsTest {
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                    MediaTypeFormat format, Constraint constraint) {
+            public RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format,
+                    Constraint constraint, int slash, int subtypeEnd) {
                 return new Told("constraint " + from + " " + to + " " + constraint + " " + slash + " " + subtypeEnd);
             }
         };
@@ -281,8 +280,8 @@ class CallerFunctionsTest {
             }
 
             @Override
-            public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                    MediaTypeFormat format, Constraint constraint) {
+            public RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format,
+                    Constraint constraint, int slash, int subtypeEnd) {
                 this.code = constraint;
                 this.index = -1;
                 return REFUSED;
@@ -503,8 +502,8 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, int slash, int subtypeEnd) {
             texts.add(text);
             calls.add("constraint " + constraint + " " + MediaType.of(text, from, to, slash, subtypeEnd));
             return CONSTRAINT;

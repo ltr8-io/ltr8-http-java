@@ -280,8 +280,8 @@ class HubVectorsTest {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format,
+                Constraint constraint, int slash, int subtypeEnd) {
             return new Answered(new Refused(null, -1, constraint));
         }
     };
@@ -304,9 +304,9 @@ class HubVectorsTest {
 
     private static final MediaTypeFormat.WriteRefusal HANDING = new MediaTypeFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+        public RuntimeException syntax(CharSequence text, MediaTypeFormat format,
                 MediaTypeSyntaxException.Reason reason, int index) {
-            return new Handed(text, from, to, format);
+            return new Handed(text, 0, text.length(), format);
         }
 
         @Override
@@ -315,9 +315,9 @@ class HubVectorsTest {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, Constraint constraint) {
-            return new Handed(text, from, to, format);
+        public RuntimeException constraint(CharSequence text, MediaTypeFormat format, Constraint constraint, int slash,
+                int subtypeEnd) {
+            return new Handed(text, 0, text.length(), format);
         }
     };
 

@@ -41,6 +41,8 @@ class FormatParseAllocationTest {
      * array and the walk that writes the parameters, of {@code text/html;charset=utf-8}.
      */
     private static final long SPELLED = 80;
+    /** The range of a write by parts that is not all of its text, copied for the refusal: {@code text/html}. */
+    private static final long RANGE_COPIED = 56;
     /** The walk of a map of parameters, to count the text and then to write it. */
     private static final long WRITE_PARAMETERS = 88;
     /** Of those, the walk that counts the text, which a judgement of the value makes alone. */
@@ -113,6 +115,9 @@ class FormatParseAllocationTest {
         ledger.throwsAtMost(json + ".write a long String refused", Held.class, () -> HELD_JSON.write(SINK, LONG), 0);
         ledger.throwsAtMost(json + ".write by parts refused", Held.class,
                 () -> HELD_JSON.write(SINK, "text/html", 0, 9, 4, 9), 0);
+        // A range of a larger text is handed as its characters, copied only for the refusal: the String of nine.
+        ledger.throwsAtMost(json + ".write by parts of a range refused", Held.class,
+                () -> HELD_JSON.write(SINK, "<text/html>", 1, 10, 5, 10), RANGE_COPIED);
         ledger.none(json + ".isWritable by parts", () -> sink = HELD_JSON.isWritable("text/html", 0, 9, 4, 9));
         ledger.none("STANDARD.isWritable a String", () -> sink = MediaTypeFormat.STANDARD.isWritable(HTML));
         ledger.none("STANDARD.isWritable by parts", () -> sink = MediaTypeFormat.STANDARD.isWritable(HTML, 0,
@@ -132,7 +137,7 @@ class FormatParseAllocationTest {
 
     private static final MediaTypeFormat.WriteRefusal HELD_WRITE = new MediaTypeFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+        public RuntimeException syntax(CharSequence text, MediaTypeFormat format,
                 MediaTypeSyntaxException.Reason reason, int index) {
             return HELD_REFUSED;
         }
@@ -144,8 +149,8 @@ class FormatParseAllocationTest {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
             return HELD_REFUSED;
         }
     };

@@ -236,8 +236,7 @@ public final class MediaTypeFormat {
             // Spelled only now, for the refusal: within the format's bound, so never longer than 8,192 code points.
             StringBuilder text = spelled(new StringBuilder((int) length), mediaType);
             int slash = mediaType.type().length();
-            throw writeRefusal.constraint(text, 0, text.length(), slash, slash + 1 + mediaType.subtype().length(), this,
-                    broken);
+            throw writeRefusal.constraint(text, this, broken, slash, slash + 1 + mediaType.subtype().length());
         }
         spelled(sink, mediaType);
     }
@@ -254,8 +253,9 @@ public final class MediaTypeFormat {
      * of the range would be.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text:
-     *         handed the text and its range with the reason and the index, or the parts and the constraint, the read
-     *         gives; or, for its length, the count and the bound and no text
+     *         handed the range's text, {@code text} itself where the range is all of it and otherwise its characters
+     *         copied, with the reason and the index, or the constraint and the parts, the read gives, each index
+     *         counted from the range's start; or, for its length, the count and the bound and no text
      * @throws IllegalArgumentException if {@code slash} or {@code subtypeEnd} is not where a read finds it, which no
      *         read hands a value function
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
@@ -275,8 +275,8 @@ public final class MediaTypeFormat {
      * Appends {@code text} to {@code sink} as given, where {@link #readString} reads it.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text:
-     *         handed the text and its whole range with the reason and the index, or the parts and the constraint, the
-     *         read gives; or, for its length, the count and the bound and no text
+     *         handed {@code text}, the same reference, with the reason and the index, or the constraint and the parts,
+     *         the read gives; or, for its length, the count and the bound and no text
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, String text) {
@@ -435,8 +435,10 @@ public final class MediaTypeFormat {
         if (mode == QUIET) {
             return REFUSED;
         }
-        throw mode == READ ? readRefusal.constraint(text, from, to, slash, subtypeEnd, this, broken)
-                : writeRefusal.constraint(text, from, to, slash, subtypeEnd, this, broken);
+        if (mode == READ) {
+            throw readRefusal.constraint(text, from, to, this, broken, slash, subtypeEnd);
+        }
+        throw writeRefusal.constraint(written(text, from, to), this, broken, slash - from, subtypeEnd - from);
     }
 
     private Object length(CharSequence text, int from, int to, Constraint constraint, long bound, int mode) {
@@ -453,8 +455,19 @@ public final class MediaTypeFormat {
         if (mode == QUIET) {
             return REFUSED;
         }
-        throw mode == READ ? readRefusal.syntax(text, from, to, this, reason, index)
-                : writeRefusal.syntax(text, from, to, this, reason, index);
+        if (mode == READ) {
+            throw readRefusal.syntax(text, from, to, this, reason, index);
+        }
+        throw writeRefusal.syntax(written(text, from, to), this, reason, index < 0 ? index : index - from);
+    }
+
+    /**
+     * The text a write's refusal is handed: the caller's sequence where the range is all of it, and otherwise the range
+     * copied, only for the refusal, so that each index counts from the text's start. It is within the format's bound,
+     * since the length is judged first.
+     */
+    private static CharSequence written(CharSequence text, int from, int to) {
+        return from == 0 && to == text.length() ? text : text.subSequence(from, to);
     }
 
     /**
@@ -559,9 +572,12 @@ public final class MediaTypeFormat {
          * {@link MediaTypeValue#of} receives them, which breaks {@code constraint}, the first option in judging order
          * it breaks, and none on its length: {@code ALLOW_PARAMETERS}, {@code TYPES} or {@code SUFFIXES}, and never
          * {@code MIN_LENGTH} or {@code MAX_LENGTH}, which arrive at {@link #length} alone.
+         *
+         * @param slash the index into {@code text} of the type's {@code /}
+         * @param subtypeEnd the index into {@code text} where the subtype ends
          */
-        RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, Constraint constraint);
+        RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format, Constraint constraint,
+                int slash, int subtypeEnd);
 
         /**
          * The refusal a format reads with where it is given none: a {@link MediaTypeSyntaxException} or a
@@ -576,21 +592,23 @@ public final class MediaTypeFormat {
      * What a write of a {@link MediaTypeFormat} throws in place of what it refuses: the format is built with one, and
      * throws what it answers. A write refuses where the format's read would refuse the text it would write. It is
      * text-only: a method is handed the text the write was asked to write, never the {@link MediaType}, and then the
-     * format that refused and why. A write of a {@code String} or by parts hands the caller's own sequence and its
-     * range; a write of a {@code MediaType} refused by an option hands the text the write would have appended had it
-     * not been refused, spelled only for the refusal: the canonical text, {@link MediaType#toString()}, since the
-     * format has no option on the spelling. A refusal of the length is handed no text, since a media type may be long,
-     * only the count and the bound. Each answers the exception to throw, which must not be null; it is called only
-     * where a write refuses, and the sink is then as it was. No method has a default.
+     * format that refused and why. The text is whole, and every index is counted from its start. A write of a {@code
+     * String} hands the caller's {@code String}, the same reference. A write by parts hands the caller's sequence where
+     * the range is all of it, the same reference, and otherwise the range's characters, copied only for the refusal,
+     * {@code text.subSequence(from, to)}. A write of a {@code MediaType} refused by an option hands the text the write
+     * would have appended had it not been refused, spelled only for the refusal: the canonical text, {@link
+     * MediaType#toString()}, since the format has no option on the spelling. A refusal of the length is handed no text,
+     * since a media type may be long, only the count and the bound. Each answers the exception to throw, which must not
+     * be null; it is called only where a write refuses, and the sink is then as it was. No method has a default.
      */
     public interface WriteRefusal {
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, a text written as given, a {@code String} or the
-         * parts, which the format's read refuses for {@code reason} at {@code index}, an index into {@code text}, or
-         * -1. A write of a {@code MediaType} never reaches it.
+         * The exception for {@code text}, a text written as given, a {@code String} or the range of the parts, which
+         * the format's read refuses for {@code reason} at {@code index}, an index into {@code text} counted from its
+         * start, or -1. A write of a {@code MediaType} never reaches it.
          */
-        RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, MediaTypeFormat format, Reason reason, int index);
 
         /**
          * The exception for a text, as given or the canonical text of a {@code MediaType}, whose length breaks
@@ -603,14 +621,14 @@ public final class MediaTypeFormat {
         RuntimeException length(MediaTypeFormat format, Constraint constraint, long count, long bound);
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, a media type whose components lie as
-         * {@link MediaTypeValue#of} receives them, which breaks {@code constraint}, an option on the value:
+         * The exception for {@code text}, a media type whose type is {@code [0, slash)} and whose subtype ends at
+         * {@code subtypeEnd}, counted from its start, which breaks {@code constraint}, an option on the value:
          * {@code ALLOW_PARAMETERS}, {@code TYPES} or {@code SUFFIXES}, and never {@code MIN_LENGTH} or
-         * {@code MAX_LENGTH}, which arrive at {@link #length} alone. The text is the caller's own of a write of a
-         * {@code String} or by parts, and the canonical text, from 0, of a write of a {@code MediaType}.
+         * {@code MAX_LENGTH}, which arrive at {@link #length} alone. The text is the caller's of a write of a
+         * {@code String} or by parts, and the canonical text of a write of a {@code MediaType}.
          */
-        RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, Constraint constraint);
+        RuntimeException constraint(CharSequence text, MediaTypeFormat format, Constraint constraint, int slash,
+                int subtypeEnd);
 
         /**
          * The refusal a format writes with where it is given none: a {@link MediaTypeSyntaxException} or a

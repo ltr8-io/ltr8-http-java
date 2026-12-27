@@ -22,8 +22,8 @@ final class ThrowingRefusals {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
             return new MediaTypeConstraintException(constraint);
         }
     };
@@ -31,9 +31,9 @@ final class ThrowingRefusals {
     static final MediaTypeFormat.WriteRefusal MEDIA_TYPE_WRITE = new MediaTypeFormat.WriteRefusal() {
 
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+        public RuntimeException syntax(CharSequence text, MediaTypeFormat format,
                 MediaTypeSyntaxException.Reason reason, int index) {
-            return new MediaTypeSyntaxException(text, from, to, reason, index);
+            return new MediaTypeSyntaxException(text, 0, text.length(), reason, index);
         }
 
         @Override
@@ -43,8 +43,8 @@ final class ThrowingRefusals {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
             return new MediaTypeConstraintException(constraint);
         }
     };

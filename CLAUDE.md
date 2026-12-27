@@ -269,7 +269,8 @@ Each is easy to break silently; the test that holds it is named.
 - **No method of a format's refusal has a default**, and none is a functional interface: one that answered only
   `syntax` would be reached for a text past the length bound. `FormatSurfaceTest`.
 - **A write's refusal is text-only**: it is handed the text of what was asked to be written and never the value, the
-  caller's own sequence of a `String` or parts, and a value's canonical text, spelled only where an option refuses it.
+  caller's `String`, the range written by parts, and a value's canonical text, spelled only where an option refuses
+  it; each whole, its indexes counted from its start.
   A refusal of the length, read or write, is handed the count and the bound, and a write's no text. Each method has a
   use the README's table states; one with none goes. A read's refusal is handed the very sequence the read was given.
   `FormatTest.aReadRefusalIsHandedWhatTheParsersIs`, `aWriteRefusalIsHandedWhatTheWriteWasAskedToWriteAndItsAnswerIsThrown`,

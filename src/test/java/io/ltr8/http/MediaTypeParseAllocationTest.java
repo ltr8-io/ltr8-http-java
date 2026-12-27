@@ -102,8 +102,8 @@ class MediaTypeParseAllocationTest {
         }
 
         @Override
-        public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
-                MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
+        public RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format,
+                MediaTypeConstraintException.Constraint constraint, int slash, int subtypeEnd) {
             return HELD_REFUSED;
         }
     };

@@ -41,9 +41,11 @@ is this port's own.
   whether the same format's write takes it, and `isWritable(text)` of a `String`'s. `STANDARD` has no option set. A
   refusal answers the exception to throw, and no value. Each of its methods is handed what was read or written first,
   then the format that refused, then why; a read's is handed the very sequence the read was given. A refusal of the
-  length is handed the count of code points and the bound, each a `long`. A write's refusal is text-only: it is handed
-  the caller's text of a write of a `String` or by parts, and a `MediaType`'s canonical text, spelled only where an
-  option refuses it, and never the value; a write's refusal of the length is handed no text. The library's own
+  length is handed the count of code points and the bound, each a `long`. A write's refusal is text-only and whole,
+  with no range, each index counted from the text's start: it is handed the caller's `String`, the range written by
+  parts (the caller's sequence where the range is all of it, and otherwise its characters copied), and a
+  `MediaType`'s canonical text, spelled only where an option refuses it, and never the value; a write's refusal of the
+  length is handed no text. A refusal's constraint comes before the parts it is handed. The library's own
   exceptions hold nothing of it. A value function's null makes `readValue` and `tryReadValue` throw a
   `NullPointerException` naming it.
 - Breaking: the formats replace the parsers. `MediaTypeParser`, its `Builder` and `reading(value, refusal)`,

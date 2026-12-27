@@ -205,25 +205,27 @@ read takes octets, so none hands any. A refusal of the length is handed the coun
 counted only for the refusal, and then the bound; each is a `long`.
 
 A write's refusal, `WriteRefusal`, is text-only: it is handed the text of what the write was asked to write, and never
-the value. A write of a `String` or by parts hands the caller's own sequence and its range. A write of a `MediaType`
-refused by `allowParameters`, `types` or `suffixes` hands the text the write would have appended had it not been
-refused: its canonical text, `toString()`, since no option of a format changes the spelling, spelled for the refusal
-alone, with the parts as a read of it would hand them. A value write breaks no syntax, so no index is into it. A
-successful write and `isWritable` spell nothing. A refusal of the length is handed no text at all, since the text may
-be long, but the format, the constraint, the count and the bound: of a value, its canonical text's length, counted and
-not made. `AcceptFormat`'s only refusal of a value is its length, so a write of an `Accept` or a range spells nothing.
-The library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value. No
-interface has a default or a factory of lambdas, so that each kind of refusal is answered by the caller. Each format
-has its own pair, nested in it, since a media type's and `Accept`'s reasons and constraints are of different types.
+the value. The text is whole, with no range, and every index counts from its start. A write of a `String` hands the
+caller's `String`, the same reference. A write by parts hands the caller's sequence where the range is all of it, the
+same reference, and otherwise the range's characters, `text.subSequence(from, to)`, copied only for the refusal. A write
+of a `MediaType` refused by `allowParameters`, `types` or `suffixes` hands the text the write would have appended had it
+not been refused: its canonical text, `toString()`, since no option of a format changes the spelling, spelled for the
+refusal alone, with the parts as a read of it would hand them. A value write breaks no syntax, so no index is into it. A
+successful write and `isWritable` spell nothing. A refusal of the length is handed no text at all, since the text may be
+long, but the format, the constraint, the count and the bound: of a value, its canonical text's length, counted and not
+made. `AcceptFormat`'s only refusal of a value is its length, so a write of an `Accept` or a range spells nothing. The
+library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value. No interface
+has a default or a factory of lambdas, so that each kind of refusal is answered by the caller. Each format has its own
+pair, nested in it, since a media type's and `Accept`'s reasons and constraints are of different types.
 
 | Method | Reached by | What a caller does with it |
 |---|---|---|
 | `MediaTypeFormat.ReadRefusal.syntax(text, from, to, format, reason, index)` | every read of a text that is not a media type | words the fault from the text, `MediaTypeSyntaxException.detail`, or keeps the reason and the index |
 | `MediaTypeFormat.ReadRefusal.length(text, from, to, format, constraint, count, bound)` | every read of a text of a length the options refuse | says how long the text was and what the bound is, without quoting a long text |
-| `MediaTypeFormat.ReadRefusal.constraint(text, from, to, slash, subtypeEnd, format, constraint)` | a read of a media type `allowParameters`, `types` or `suffixes` refuse | names the type or the suffix it does not take, from the parts |
-| `MediaTypeFormat.WriteRefusal.syntax(text, from, to, format, reason, index)` | a write of a `String` or by parts that is no media type; never a value, which breaks no syntax | the read's wording, of the caller's own text, the same reference; the index is into it |
+| `MediaTypeFormat.ReadRefusal.constraint(text, from, to, format, constraint, slash, subtypeEnd)` | a read of a media type `allowParameters`, `types` or `suffixes` refuse | names the type or the suffix it does not take, from the parts |
+| `MediaTypeFormat.WriteRefusal.syntax(text, format, reason, index)` | a write of a `String` or by parts that is no media type; never a value, which breaks no syntax | the read's wording, of the caller's `String`, or of the range written by parts; the index counts from the text's start |
 | `MediaTypeFormat.WriteRefusal.length(format, constraint, count, bound)` | a write of a value, a `String` or parts of a length the options refuse | says the length and the bound; no text is handed, since a media type may be long |
-| `MediaTypeFormat.WriteRefusal.constraint(text, from, to, slash, subtypeEnd, format, constraint)` | a write of a value, a `String` or parts that `allowParameters`, `types` or `suffixes` refuse | names the media type it would not write: the caller's own text, or of a value the text the write would have appended, its canonical text, with the parts |
+| `MediaTypeFormat.WriteRefusal.constraint(text, format, constraint, slash, subtypeEnd)` | a write of a value, a `String` or parts that `allowParameters`, `types` or `suffixes` refuse | names the media type it would not write: the caller's `String`, the range written by parts, or of a value the text the write would have appended, its canonical text; the parts count from the text's start |
 | `AcceptFormat.ReadRefusal.syntax(text, from, to, format, reason, index)` | every read of a text that is no field or range | keeps or words the reason and the index |
 | `AcceptFormat.ReadRefusal.length(text, from, to, format, constraint, count, bound)` | every read of a text of a length the options refuse | says the length and the bound |
 | `AcceptFormat.WriteRefusal.syntax(text, format, reason, index)` | a write of a `String` that is no field; never a value | the read's wording, of the caller's own text, the same reference; its range is the whole text, so none is handed |
@@ -309,8 +311,8 @@ MediaTypeFormat request = MediaTypeFormat.builder().types("application").suffixe
                 return new BadRequest("a media type of " + count + " code points is past " + bound);
             }
 
-            public RuntimeException constraint(CharSequence t, int from, int to, int slash, int subtypeEnd,
-                    MediaTypeFormat format, Constraint constraint) {
+            public RuntimeException constraint(CharSequence t, int from, int to, MediaTypeFormat format,
+                    Constraint constraint, int slash, int subtypeEnd) {
                 return new BadRequest("not a media type of " + format.types().orElseThrow());
             }
         })
@@ -701,7 +703,8 @@ The other reads and the writes, `FormatParseAllocationTest`. A write is into a `
 | a write refused, thrown, `text/html;charset=utf-8` under no parameters | 3,056 |
 | the same write refused through a refusal that answers an exception it holds | 152: the walk of the map that counts the text, as `isWritable` makes it, and the canonical text spelled for the refusal, 80 |
 | the same value refused for its length, `maxLength(10)`, through such a refusal | 72: the walk that counts it; no text is spelled |
-| a write of a `String`, or by parts, refused through such a refusal, for its syntax, its length or an option | 0 |
+| a write of a `String`, or by parts of all of a text, refused through such a refusal, for its syntax, its length or an option | 0 |
+| a write by parts of a range of a larger text, `text/html` of `<text/html>`, refused through such a refusal for an option | 56: the range's characters copied for the refusal |
 | an `Accept` write refused for its length through such a refusal: of the field above, of a range, of a `String`, of `a/b;q=2` | 32, the walk that counts the list; 0; 0; 24 |
 | `AcceptFormat.STANDARD.isValid` of `text/html, application/xml;q=0.9, */*;q=0.8`, and `readString` and `write` of it as a `String` | 48: an array of two `int`s a range with parameters, where its weight stands |
 | `isValid` refused, `text/html, application/xml;q=2`; `isValidMediaRange` of `application/xml;q=0.9` | 24 |

@@ -264,7 +264,8 @@ class ConfigurableParserTest {
         assertThrows(NullPointerException.class, () -> MediaTypeFormat.builder().types((List<String>) null));
         assertThrows(NullPointerException.class, () -> MediaTypeFormat.builder().types("text", null));
         assertThrows(NullPointerException.class, () -> MediaTypeFormat.builder().suffixes(Arrays.asList("json", null)));
-        assertEquals("mediaType", assertThrows(NullPointerException.class, () -> ALL.isWritable(null)).getMessage());
+        assertEquals("mediaType", assertThrows(NullPointerException.class, () -> ALL.isWritable((MediaType) null))
+                .getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> ALL.readMediaType(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> ALL.tryReadMediaType(null)).getMessage());
         assertEquals("text", assertThrows(NullPointerException.class, () -> ALL.isValid(null)).getMessage());

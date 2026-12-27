@@ -198,11 +198,12 @@ class TsonTieTest {
     }
 
     /**
-     * The caller's write refusal is handed the value a bound write was asked to write, so it words a message that names
-     * it, as TSON's diagnostics would; the library's own refusal holds nothing of it.
+     * The caller's write refusal is handed the text of what a bound write was asked to write, the canonical text of a
+     * value, so it words a message that names it, as TSON's diagnostics would; the library's own refusal holds nothing
+     * of it.
      */
     @Test
-    void aWriteRefusalWordsItsMessageFromTheValue() throws Throwable {
+    void aWriteRefusalWordsItsMessageFromTheText() throws Throwable {
         final class Worded extends RuntimeException {
             Worded(String message) {
                 super(message, null, false, false);
@@ -217,27 +218,16 @@ class TsonTieTest {
             }
 
             @Override
-            public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                    MediaTypeConstraintException.Constraint constraint, long bound) {
-                return new Worded("a media type of " + (to - from) + " characters is past " + bound);
+            public RuntimeException length(MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint,
+                    long count, long bound) {
+                return new Worded("a media type of " + count + " code points is past " + bound);
             }
 
             @Override
             public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
                     MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
-                return new Worded(text.subSequence(from, to) + " is refused by " + constraint);
-            }
-
-            @Override
-            public RuntimeException length(MediaType mediaType, MediaTypeFormat format,
-                    MediaTypeConstraintException.Constraint constraint, long bound) {
-                return new Worded(mediaType + " is longer than " + bound + " code points");
-            }
-
-            @Override
-            public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format,
-                    MediaTypeConstraintException.Constraint constraint) {
-                return new Worded(mediaType + " is not of the types " + format.types().orElseThrow() + " this field takes");
+                return new Worded(text.subSequence(from, to) + " is not of the types " + format.types().orElseThrow()
+                        + " this field takes");
             }
         };
         MediaTypeType facets = new MediaTypeType(true, Optional.of(List.of("application")), Optional.empty());

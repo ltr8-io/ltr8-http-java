@@ -230,15 +230,17 @@ public final class AcceptFormat {
      * reads back to an equal value: each range's canonical text, in order, joined by {@code ", "}, and nothing for an
      * {@code Accept} of no range. Its length is judged as a read of it would judge it, without the text being made.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code accept}, by default an
-     *         {@link AcceptConstraintException}, where the length of the text is one the options refuse
+     * @throws RuntimeException what the format's {@link WriteRefusal#length} answers, handed the count and the bound
+     *         and nothing of {@code accept}, by default an {@link AcceptConstraintException}, where the length of the
+     *         text is one the options refuse
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, Accept accept) {
         Objects.requireNonNull(sink, "sink");
-        Constraint broken = violated(writtenLength(Objects.requireNonNull(accept, "accept")));
+        long length = writtenLength(Objects.requireNonNull(accept, "accept"));
+        Constraint broken = violated(length);
         if (broken != null) {
-            throw writeRefusal.length(accept, this, broken, bound(broken));
+            throw writeRefusal.length(this, broken, length, bound(broken));
         }
         boolean first = true;
         for (MediaRange range : accept.ranges()) {
@@ -252,24 +254,37 @@ public final class AcceptFormat {
      * {@link #readMediaRange} reads back to an equal range. Its length is judged as {@link #write(StringBuilder,
      * Accept)} judges one.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers, handed {@code range}, by default an
-     *         {@link AcceptConstraintException}, where the length of the text is one the options refuse
+     * @throws RuntimeException what the format's {@link WriteRefusal#length} answers, handed the count and the bound
+     *         and nothing of {@code range}, by default an {@link AcceptConstraintException}, where the length of the
+     *         text is one the options refuse
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, MediaRange range) {
         Objects.requireNonNull(sink, "sink");
-        Constraint broken = violated(Objects.requireNonNull(range, "range").writtenLength());
+        long length = Objects.requireNonNull(range, "range").writtenLength();
+        Constraint broken = violated(length);
         if (broken != null) {
-            throw writeRefusal.length(range, this, broken, bound(broken));
+            throw writeRefusal.length(this, broken, length, bound(broken));
         }
         range.write(sink);
     }
 
     /**
+     * Whether {@link #write(StringBuilder, String)} would write {@code text}: what {@link #isValid(CharSequence)}
+     * answers, of any sequence. No refusal is called and no exception is made.
+     *
+     * @throws NullPointerException if {@code text} is null
+     */
+    public boolean isWritable(CharSequence text) {
+        return isValid(text);
+    }
+
+    /**
      * Appends {@code text} to {@code sink} as given, where {@link #readString} reads it.
      *
-     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text,
-     *         handed the text and its range with the reason and the index, or the constraint, the read gives
+     * @throws RuntimeException what the format's {@link WriteRefusal} answers where the read would refuse the text:
+     *         handed the text with the reason and the index the read gives, or, for its length, the count and the bound
+     *         and no text
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, String text) {
@@ -277,9 +292,12 @@ public final class AcceptFormat {
         long refused = scan(Objects.requireNonNull(text, "text"), 0, text.length(), true, null);
         if (refused != MediaType.PASSED) {
             int to = text.length();
-            throw refused == TOO_SHORT ? writeRefusal.length(text, 0, to, this, Constraint.MIN_LENGTH, minLength)
-                    : refused == TOO_LONG ? writeRefusal.length(text, 0, to, this, Constraint.MAX_LENGTH, maxLength)
-                    : writeRefusal.syntax(text, 0, to, this, MediaRange.reason(refused), MediaRange.index(refused));
+            // A count only now, for the refusal.
+            throw refused == TOO_SHORT ? writeRefusal.length(this, Constraint.MIN_LENGTH, CodePoints.length(text),
+                    minLength)
+                    : refused == TOO_LONG ? writeRefusal.length(this, Constraint.MAX_LENGTH, CodePoints.length(text),
+                    maxLength)
+                    : writeRefusal.syntax(text, this, MediaRange.reason(refused), MediaRange.index(refused));
         }
         sink.append(text);
     }
@@ -357,8 +375,10 @@ public final class AcceptFormat {
     }
 
     private RuntimeException read(long refused, CharSequence text, int from, int to) {
-        return refused == TOO_SHORT ? readRefusal.length(text, from, to, this, Constraint.MIN_LENGTH, minLength)
-                : refused == TOO_LONG ? readRefusal.length(text, from, to, this, Constraint.MAX_LENGTH, maxLength)
+        return refused == TOO_SHORT ? readRefusal.length(text, from, to, this, Constraint.MIN_LENGTH,
+                CodePoints.length(text, from, to), minLength)
+                : refused == TOO_LONG ? readRefusal.length(text, from, to, this, Constraint.MAX_LENGTH,
+                CodePoints.length(text, from, to), maxLength)
                 : readRefusal.syntax(text, from, to, this, MediaRange.reason(refused), MediaRange.index(refused));
     }
 
@@ -366,11 +386,12 @@ public final class AcceptFormat {
         return Objects.requireNonNull(text, "text").length();
     }
 
-    /**
-     * What a read of an {@link AcceptFormat} throws in place of a value it refuses: the format is built with one, and
-     * throws what it answers. Each method is given the sequence and the range the read was given, the format that
-     * refused, so that it can read the options back, and why it refused, and answers the exception to throw, which must
-     * not be null. It is called only where a read refuses, and never by a {@code tryRead} or a check. The sequence must
+    /**** What a read of an {@link AcceptFormat} throws in place of a value it refuses: the format is built with one,
+    /**and throws what it answers. Each method is given the sequence and the range the read was given, the format that
+    /**refused, so that it can read the options back, and why it refused, and answers the exception to throw, which must
+    /**not be null. The sequence is the very one the read was given, the same reference, with the range, so a caller may
+    /**know its call by it. It is called only where a read refuses, and never by a {@code tryRead} or a check. The
+    /**sequence must
      * not be retained past the call. No method has a default.
      */
     public interface ReadRefusal {
@@ -389,10 +410,11 @@ public final class AcceptFormat {
          * The exception for {@code [from, to)} of {@code text}, whose length breaks {@code constraint}: it is judged
          * before anything else of the text.
          *
+         * @param count the range's length in code points, counted only for the refusal
          * @param bound the format's {@code minLength} or {@code maxLength}, the one {@code constraint} names
          */
         RuntimeException length(CharSequence text, int from, int to, AcceptFormat format, Constraint constraint,
-                long bound);
+                long count, long bound);
 
         /**
          * The refusal a format reads with where it is given none: an {@link AcceptSyntaxException} or an
@@ -405,33 +427,29 @@ public final class AcceptFormat {
 
     /**
      * What a write of an {@link AcceptFormat} throws in place of what it refuses: the format is built with one, and
-     * throws what it answers. A write refuses where the format's read would refuse the text it would write. Each method
-     * is handed what the write was asked to write, so that a caller binding the write by its signature can word a
-     * message that names it: the {@link Accept} or the {@link MediaRange} of a write of a value, and the text and its
-     * range of a write of a {@code String}, and after it the format that refused. Each answers the exception to throw,
-     * which must not be null; the sink is then as it was. No method has a default: four methods, two for a text and one
-     * for each type of value, whose only refusal is its length.
+     * throws what it answers. A write refuses where the format's read would refuse the text it would write. It is
+     * text-only, and never handed an {@link Accept} or a {@link MediaRange}: a write of a value is refused only for its
+     * length, which is handed no text, since a field may be long, only the count and the bound; a write of a
+     * {@code String} refused for its syntax is handed the caller's own text. Each method is handed the format that
+     * refused. Each answers the exception to throw, which must not be null; the sink is then as it was. No method has a
+     * default.
      */
     public interface WriteRefusal {
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, a text written as given, which the format's read
-         * refuses for {@code reason} at {@code index}, an index into {@code text}.
+         * The exception for {@code text}, a {@code String} written as given, which the format's read refuses for
+         * {@code reason} at {@code index}, an index into {@code text}. A write of a value never reaches it.
          */
-        RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format, Reason reason, int index);
+        RuntimeException syntax(CharSequence text, AcceptFormat format, Reason reason, int index);
 
         /**
-         * The exception for {@code [from, to)} of {@code text}, a text written as given, whose length breaks
-         * {@code constraint}, of {@code bound} code points.
+         * The exception for a text, as given or the canonical text of an {@code Accept} or a range, whose length
+         * breaks {@code constraint}.
+         *
+         * @param count the text's length in code points: of a value, its canonical text's, counted and not made
+         * @param bound the format's {@code minLength} or {@code maxLength}, the one {@code constraint} names
          */
-        RuntimeException length(CharSequence text, int from, int to, AcceptFormat format, Constraint constraint,
-                long bound);
-
-        /** The exception for {@code accept}, whose canonical text's length breaks {@code constraint}, of {@code bound}. */
-        RuntimeException length(Accept accept, AcceptFormat format, Constraint constraint, long bound);
-
-        /** The exception for {@code range}, whose canonical text's length breaks {@code constraint}, of {@code bound}. */
-        RuntimeException length(MediaRange range, AcceptFormat format, Constraint constraint, long bound);
+        RuntimeException length(AcceptFormat format, Constraint constraint, long count, long bound);
 
         /**
          * The refusal a format writes with where it is given none: an {@link AcceptSyntaxException} or an

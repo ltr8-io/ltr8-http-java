@@ -97,7 +97,7 @@ class MediaTypeParseAllocationTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                MediaTypeConstraintException.Constraint constraint, long bound) {
+                MediaTypeConstraintException.Constraint constraint, long count, long bound) {
             return HELD_REFUSED;
         }
 

@@ -35,7 +35,12 @@ class FormatParseAllocationTest {
     private static final long OPTIONAL = 16;
     private static final long SYNTAX_REFUSAL = 2_920;
     private static final long CONSTRAINT_REFUSAL = 2_920;
-    private static final long WRITE_REFUSAL = 2_976;
+    private static final long WRITE_REFUSAL = 3_056;
+    /**
+     * The canonical text a write of a value refused by an option hands its refusal, spelled only then: the builder, its
+     * array and the walk that writes the parameters, of {@code text/html;charset=utf-8}.
+     */
+    private static final long SPELLED = 80;
     /** The walk of a map of parameters, to count the text and then to write it. */
     private static final long WRITE_PARAMETERS = 88;
     /** Of those, the walk that counts the text, which a judgement of the value makes alone. */
@@ -93,14 +98,14 @@ class FormatParseAllocationTest {
         ledger.none("STANDARD.isWritable \"" + JSON + "\"", () -> sink = MediaTypeFormat.STANDARD.isWritable(JSON_VALUE));
         ledger.throwsAtMost("no parameters, types(application), suffixes(json) .write refused",
                 MediaTypeConstraintException.class, () -> JSON_ONLY.write(SINK, HTML_VALUE), WRITE_REFUSAL);
-        // A write refusal is handed what the write was asked to write, and that costs nothing: through a refusal that
-        // answers an exception it holds, a refused write allocates what judging it does, which is what isWritable
-        // allocates of the same value, and nothing more.
+        // A write refusal is handed the text: through a refusal that answers an exception it holds, a refused write
+        // allocates what judging it does, which is what isWritable allocates of the same value, and, where an option
+        // refuses a value, the canonical text spelled for the refusal; a length refused is handed none.
         String json = "no parameters, types(application), suffixes(json), a held write refusal: ";
         ledger.atMost("no parameters, types(application), suffixes(json) .isWritable \"" + HTML + "\"",
                 () -> sink = JSON_ONLY.isWritable(HTML_VALUE), COUNT_PARAMETERS);
         ledger.throwsAtMost(json + ".write \"" + HTML + "\" refused", Held.class,
-                () -> HELD_JSON.write(SINK, HTML_VALUE), COUNT_PARAMETERS);
+                () -> HELD_JSON.write(SINK, HTML_VALUE), COUNT_PARAMETERS + SPELLED);
         ledger.throwsAtMost(json + ".write \"text/html\" refused", Held.class,
                 () -> HELD_JSON.write(SINK, "text/html"), 0);
         ledger.throwsAtMost(json + ".write \"" + REFUSED + "\" refused", Held.class,
@@ -109,6 +114,7 @@ class FormatParseAllocationTest {
         ledger.throwsAtMost(json + ".write by parts refused", Held.class,
                 () -> HELD_JSON.write(SINK, "text/html", 0, 9, 4, 9), 0);
         ledger.none(json + ".isWritable by parts", () -> sink = HELD_JSON.isWritable("text/html", 0, 9, 4, 9));
+        ledger.none("STANDARD.isWritable a String", () -> sink = MediaTypeFormat.STANDARD.isWritable(HTML));
         ledger.none("STANDARD.isWritable by parts", () -> sink = MediaTypeFormat.STANDARD.isWritable(HTML, 0,
                 HTML.length(), 4, 9));
         ledger.throwsAtMost("maxLength(10), a held write refusal: .write \"" + HTML + "\" refused", Held.class,
@@ -132,26 +138,14 @@ class FormatParseAllocationTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                MediaTypeConstraintException.Constraint constraint, long bound) {
+        public RuntimeException length(MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint,
+                long count, long bound) {
             return HELD_REFUSED;
         }
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
                 MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint) {
-            return HELD_REFUSED;
-        }
-
-        @Override
-        public RuntimeException length(MediaType mediaType, MediaTypeFormat format,
-                MediaTypeConstraintException.Constraint constraint, long bound) {
-            return HELD_REFUSED;
-        }
-
-        @Override
-        public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format,
-                MediaTypeConstraintException.Constraint constraint) {
             return HELD_REFUSED;
         }
     };
@@ -163,26 +157,14 @@ class FormatParseAllocationTest {
 
     private static final AcceptFormat.WriteRefusal HELD_ACCEPT_WRITE = new AcceptFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
-                AcceptSyntaxException.Reason reason, int index) {
+        public RuntimeException syntax(CharSequence text, AcceptFormat format, AcceptSyntaxException.Reason reason,
+                int index) {
             return HELD_REFUSED;
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
-                AcceptConstraintException.Constraint constraint, long bound) {
-            return HELD_REFUSED;
-        }
-
-        @Override
-        public RuntimeException length(Accept accept, AcceptFormat format,
-                AcceptConstraintException.Constraint constraint, long bound) {
-            return HELD_REFUSED;
-        }
-
-        @Override
-        public RuntimeException length(MediaRange range, AcceptFormat format,
-                AcceptConstraintException.Constraint constraint, long bound) {
+        public RuntimeException length(AcceptFormat format, AcceptConstraintException.Constraint constraint, long count,
+                long bound) {
             return HELD_REFUSED;
         }
     };
@@ -222,6 +204,8 @@ class FormatParseAllocationTest {
         ledger.throwsAtMost(held + ".write \"a/b;q=2\" refused", Held.class,
                 () -> HELD_ACCEPT.write(SINK, "a/b;q=2"), WEIGHT_READ);
         // isWritable judges as the write does, and allocates what the write's count of the text does.
+        ledger.atMost("STANDARD.isWritable a String refused", () -> sink = AcceptFormat.STANDARD.isWritable(
+                FIELD_REFUSED), WEIGHT_READ);
         ledger.atMost("STANDARD.isWritable \"" + FIELD + "\"", () -> sink = AcceptFormat.STANDARD.isWritable(
                 FIELD_VALUE), WRITE_ACCEPT_COUNTED);
         ledger.atMost(held + ".isWritable \"" + FIELD + "\"", () -> sink = HELD_ACCEPT.isWritable(FIELD_VALUE),

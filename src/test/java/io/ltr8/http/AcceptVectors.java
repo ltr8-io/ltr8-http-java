@@ -1,5 +1,6 @@
 package io.ltr8.http;
 
+import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Format;
@@ -302,8 +303,12 @@ final class AcceptVectors {
         if (!accepts && !sink.toString().equals("x")) {
             differences.add("format.write(String) appended to the sink where it refused");
         }
+        if (format.isWritable(text) != accepts) {
+            differences.add("format.isWritable(String) answered " + !accepts + " where the write did not");
+        }
         if (!accepts) {
-            // The caller's write refusal is handed the text and its range: no question of the case, not counted.
+            // The caller's write refusal is handed the text, or of a length the count and the bound, and the format: no
+            // question of the case, not counted.
             AcceptFormat.Builder same = AcceptFormat.builder().writeRefusal(HANDING);
             same.minLength(format.minLength());
             same.maxLength(format.maxLength());
@@ -312,52 +317,40 @@ final class AcceptVectors {
                 handing.write(sink, text);
                 differences.add("format.write(String) wrote a text the case refuses, with the caller's refusal");
             } catch (Handed handed) {
-                if (handed.text != text || handed.from != 0 || handed.to != text.length() || handed.format != handing) {
-                    differences.add("the write refusal of a String was not handed the text, its range and the format");
+                Object expected = c.refused().constraint() == null ? text : CodePoints.length(text) + "/"
+                        + (c.refused().constraint().startsWith("min") ? handing.minLength() : handing.maxLength());
+                if (!(c.refused().constraint() == null ? handed.text == text : expected.equals(handed.text))
+                        || handed.format != handing) {
+                    differences.add("the write refusal of a String was not handed the text and the format, or of a"
+                            + " length the count and the bound");
                 }
             }
         }
     }
 
-    /** What a write refusal was handed: the text and its range, or the value with no range. */
+    /** What a write refusal was handed: the text, or of a length the count and the bound; and the format. */
     private static final class Handed extends RuntimeException {
         final Object text;
-        final int from;
-        final int to;
         final Object format;
 
-        Handed(Object text, int from, int to, Object format) {
+        Handed(Object text, Object format) {
             super(null, null, false, false);
             this.text = text;
-            this.from = from;
-            this.to = to;
             this.format = format;
         }
     }
 
     private static final AcceptFormat.WriteRefusal HANDING = new AcceptFormat.WriteRefusal() {
         @Override
-        public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
-                AcceptSyntaxException.Reason reason, int index) {
-            return new Handed(text, from, to, format);
+        public RuntimeException syntax(CharSequence text, AcceptFormat format, AcceptSyntaxException.Reason reason,
+                int index) {
+            return new Handed(text, format);
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
-                AcceptConstraintException.Constraint constraint, long bound) {
-            return new Handed(text, from, to, format);
-        }
-
-        @Override
-        public RuntimeException length(Accept accept, AcceptFormat format,
-                AcceptConstraintException.Constraint constraint, long bound) {
-            return new Handed(accept, -1, -1, format);
-        }
-
-        @Override
-        public RuntimeException length(MediaRange range, AcceptFormat format,
-                AcceptConstraintException.Constraint constraint, long bound) {
-            return new Handed(range, -1, -1, format);
+        public RuntimeException length(AcceptFormat format, AcceptConstraintException.Constraint constraint, long count,
+                long bound) {
+            return new Handed(count + "/" + bound, format);
         }
     };
 

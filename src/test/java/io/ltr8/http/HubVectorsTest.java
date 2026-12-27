@@ -1,6 +1,7 @@
 package io.ltr8.http;
 
 import io.ltr8.http.MediaTypeConstraintException.Constraint;
+import io.ltr8.unicode.units.CodePoints;
 import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Counts;
@@ -161,6 +162,7 @@ class HubVectorsTest {
                 differences);
         same("format.isValid", format.isValid(text), accepts, differences);
         same("format.isValid(from, to)", format.isValid(new StringBuilder(buffer), from, to), accepts, differences);
+        same("format.isWritable(String)", format.isWritable(text), accepts, differences);
         same("format.tryReadString", format.tryReadString(text).equals(accepts ? Optional.of(text) : Optional.empty()),
                 true, differences);
         StringBuilder sink = new StringBuilder("x");
@@ -217,8 +219,13 @@ class HubVectorsTest {
             handing.write(sink, text);
             differences.add("format.write(String) wrote a text the case refuses, with the caller's refusal");
         } catch (Handed handed) {
-            if (handed.what != text || handed.from != 0 || handed.to != text.length() || handed.format != handing) {
-                differences.add("the write refusal of a String was not handed the text, its range and the format");
+            boolean length = c.refused().constraint() != null && c.refused().constraint().endsWith("_length");
+            if (handed.format != handing || (length
+                    ? !handed.what.equals(CodePoints.length(text) + "/" + (named(Constraint.MIN_LENGTH,
+                    c.refused().constraint()) ? handing.minLength() : handing.maxLength()))
+                    : handed.what != text || handed.from != 0 || handed.to != text.length())) {
+                differences.add("the write refusal of a String was not handed the text, its range and the format, or"
+                        + " of a length the count and the bound");
             }
         }
         if (c.refused().constraint() != null && !c.refused().constraint().endsWith("_length")) {
@@ -238,8 +245,9 @@ class HubVectorsTest {
                 handing.write(sink, read);
                 differences.add("format.write wrote a media type the case refuses, with the caller's refusal");
             } catch (Handed handed) {
-                if (handed.what != read || handed.format != handing) {
-                    differences.add("the write refusal of a value was not handed the value and the format");
+                if (!handed.what.toString().equals(read.toString()) || handed.from != 0
+                        || handed.to != read.toString().length() || handed.format != handing) {
+                    differences.add("the write refusal of a value was not handed its canonical text and the format");
                 }
             }
         }
@@ -267,7 +275,7 @@ class HubVectorsTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint, long count, long bound) {
             return new Answered(new Refused(null, -1, constraint));
         }
 
@@ -278,7 +286,7 @@ class HubVectorsTest {
         }
     };
 
-    /** What a write refusal was handed: the value, or the text and its range. */
+    /** What a write refusal was handed: the text and its range, or of a length the count and the bound. */
     private static final class Handed extends RuntimeException {
         final Object what;
         final int from;
@@ -302,25 +310,14 @@ class HubVectorsTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                Constraint constraint, long bound) {
-            return new Handed(text, from, to, format);
+        public RuntimeException length(MediaTypeFormat format, Constraint constraint, long count, long bound) {
+            return new Handed(count + "/" + bound, -1, -1, format);
         }
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
                 MediaTypeFormat format, Constraint constraint) {
             return new Handed(text, from, to, format);
-        }
-
-        @Override
-        public RuntimeException length(MediaType mediaType, MediaTypeFormat format, Constraint constraint, long bound) {
-            return new Handed(mediaType, -1, -1, format);
-        }
-
-        @Override
-        public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format, Constraint constraint) {
-            return new Handed(mediaType, -1, -1, format);
         }
     };
 

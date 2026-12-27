@@ -58,7 +58,7 @@ class CallerFunctionsTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint, long count, long bound) {
             throw new AssertionError("length refusal called");
         }
 
@@ -76,24 +76,13 @@ class CallerFunctionsTest {
         }
 
         @Override
-        public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                Constraint constraint, long bound) {
+        public RuntimeException length(MediaTypeFormat format, Constraint constraint, long count, long bound) {
             throw new AssertionError("write refusal called");
         }
 
         @Override
         public RuntimeException constraint(CharSequence text, int from, int to, int slash, int subtypeEnd,
                 MediaTypeFormat format, Constraint constraint) {
-            throw new AssertionError("write refusal called");
-        }
-
-        @Override
-        public RuntimeException length(MediaType mediaType, MediaTypeFormat format, Constraint constraint, long bound) {
-            throw new AssertionError("write refusal called");
-        }
-
-        @Override
-        public RuntimeException constraint(MediaType mediaType, MediaTypeFormat format, Constraint constraint) {
             throw new AssertionError("write refusal called");
         }
     };
@@ -207,7 +196,7 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                    Constraint constraint, long bound) {
+                    Constraint constraint, long count, long bound) {
                 return new Told("length " + from + " " + to + " " + constraint + " " + bound);
             }
 
@@ -285,7 +274,7 @@ class CallerFunctionsTest {
 
             @Override
             public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                    Constraint constraint, long bound) {
+                    Constraint constraint, long count, long bound) {
                 this.code = constraint;
                 this.index = -1;
                 return REFUSED;
@@ -509,7 +498,7 @@ class CallerFunctionsTest {
 
         @Override
         public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
-                Constraint constraint, long bound) {
+                Constraint constraint, long count, long bound) {
             throw new AssertionError("no text of the tables is refused for its length");
         }
 

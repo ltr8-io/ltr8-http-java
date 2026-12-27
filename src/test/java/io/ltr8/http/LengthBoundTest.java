@@ -106,7 +106,10 @@ class LengthBoundTest {
         }
     }
 
-    /** A text of more UTF-16 units than twice the bound is of more code points than it, and is refused unread. */
+    /**
+     * A text of more UTF-16 units than twice the bound is of more code points than it, and a check refuses it unread. A
+     * read that refuses it counts it then, once, for the count its refusal is handed, reading each unit twice at most.
+     */
     @Test
     void noCharacterIsReadOfATextOfMoreThanTwiceTheBoundInUnits() {
         for (int length : new int[] {2_049, 1 << 20, Integer.MAX_VALUE}) {
@@ -114,10 +117,14 @@ class LengthBoundTest {
                 Watched text = new Watched(length, "a/b;", repeated);
                 assertFalse(MediaTypeFormat.STANDARD.isValid(text));
                 assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.tryReadMediaType(text));
+                assertEquals(0, text.read, "a check reads none of it");
+                if (length == Integer.MAX_VALUE) {
+                    continue;
+                }
                 MediaTypeConstraintException e = assertThrows(MediaTypeConstraintException.class,
                         () -> MediaTypeFormat.STANDARD.readValue(text, (t, from, to, slash, end) -> 0));
                 assertEquals(1_024, e.bound());
-                assertEquals(0, text.read);
+                assertTrue(text.read <= 2L * length, "a refusal reads each unit twice at most, to count it");
             }
         }
     }

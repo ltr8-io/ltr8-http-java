@@ -38,11 +38,13 @@ is this port's own.
   `readMediaType`, `readAccept`, `readMediaRange`, `readString` and `MediaTypeFormat.readValue(text, value)`, each whole
   or over a range, with `tryRead` beside each and `isValid`; `write(sink, value)` of a `MediaType`, an `Accept`, a
   `MediaRange`, a `String` and the parts a `MediaTypeValue` is handed; and `isWritable` of a value and of the parts,
-  whether the same format's write takes it. `STANDARD` has no option set. A refusal answers the exception to throw,
-  and no value. Each of its methods is handed what was read or written first, then the format that refused, then why,
-  and a bound as a `long`. A write's refusal is handed what the write was asked to write: the `MediaType`, `Accept` or
-  `MediaRange` of a write of a value, and the text and its range of a write of a `String` or by parts. The library's
-  own exceptions hold nothing of it. A value function's null makes `readValue` and `tryReadValue` throw a
+  whether the same format's write takes it, and `isWritable(text)` of a `String`'s. `STANDARD` has no option set. A
+  refusal answers the exception to throw, and no value. Each of its methods is handed what was read or written first,
+  then the format that refused, then why; a read's is handed the very sequence the read was given. A refusal of the
+  length is handed the count of code points and the bound, each a `long`. A write's refusal is text-only: it is handed
+  the caller's text of a write of a `String` or by parts, and a `MediaType`'s canonical text, spelled only where an
+  option refuses it, and never the value; a write's refusal of the length is handed no text. The library's own
+  exceptions hold nothing of it. A value function's null makes `readValue` and `tryReadValue` throw a
   `NullPointerException` naming it.
 - Breaking: the formats replace the parsers. `MediaTypeParser`, its `Builder` and `reading(value, refusal)`,
   `MediaTypeRefusal` and its functions, and `MediaType.parse`, `tryParse`, `isValid` and `parser()` are removed, as

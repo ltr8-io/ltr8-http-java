@@ -45,31 +45,23 @@ class PublicSurfaceTest {
             }
         }
         assertEquals(Set.of("MediaType", "MediaTypeSyntaxException", "MediaTypeSyntaxException$Reason",
-                "MediaTypeParser", "MediaTypeParser$Builder", "MediaTypeConstraintException",
-                "MediaTypeConstraintException$Constraint", "MediaTypeParserException", "MediaTypeValue", "MediaTypeRefusal",
-                "MediaTypeRefusal$SyntaxFunction", "MediaTypeRefusal$LengthFunction",
-                "MediaTypeRefusal$ConstraintFunction", "HeldMediaTypes", "FieldGrammar", "FieldSyntaxException",
-                "FieldSyntaxException$Reason", "Accept", "MediaRange", "AcceptParser", "AcceptParser$Builder",
-                "AcceptParserException", "AcceptSyntaxException", "AcceptSyntaxException$Reason",
-                "AcceptConstraintException", "AcceptConstraintException$Constraint"), exported);
+                "MediaTypeConstraintException", "MediaTypeConstraintException$Constraint", "MediaTypeParserException",
+                "MediaTypeValue", "HeldMediaTypes", "FieldGrammar", "FieldSyntaxException",
+                "FieldSyntaxException$Reason", "Accept", "MediaRange", "AcceptParserException", "AcceptSyntaxException",
+                        "AcceptSyntaxException$Reason",
+                "AcceptConstraintException", "AcceptConstraintException$Constraint", "MediaTypeFormat",
+                "MediaTypeFormat$Builder", "MediaTypeFormat$ReadRefusal", "MediaTypeFormat$WriteRefusal",
+                "AcceptFormat", "AcceptFormat$Builder", "AcceptFormat$ReadRefusal", "AcceptFormat$WriteRefusal"),
+                exported);
     }
 
     @Test
     void acceptHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("parse(CharSequence)", "tryParse(CharSequence)", "isValid(CharSequence)", "parser()",
-                "ranges()", "weight(MediaType)", "equals(Object)", "hashCode()", "toString()"),
+        assertEquals(Set.of("ranges()", "weight(MediaType)", "equals(Object)", "hashCode()", "toString()"),
                 publicMembers(Accept.class));
-        assertEquals(Set.of("parse(CharSequence)", "tryParse(CharSequence)", "isValid(CharSequence)", "type()",
-                "subtype()", "parameters()", "weight()", "matches(MediaType)", "equals(Object)", "hashCode()",
+        assertEquals(Set.of("type()", "subtype()", "parameters()", "weight()", "matches(MediaType)", "equals(Object)",
+                "hashCode()",
                 "toString()"), publicMembers(MediaRange.class));
-        assertEquals(Set.of("field ANY", "parse(CharSequence)", "parse(CharSequence,int,int)",
-                "tryParse(CharSequence)", "isValid(CharSequence)", "parseRange(CharSequence)",
-                "parseRange(CharSequence,int,int)", "tryParseRange(CharSequence)", "tryParseRange(CharSequence,int,int)",
-                "isValidRange(CharSequence)",
-                "minLength()", "maxLength()"),
-                publicMembers(AcceptParser.class));
-        assertEquals(Set.of("minLength(int)", "maxLength(int)", "build()"),
-                publicMembers(AcceptParser.Builder.class));
     }
 
     @Test
@@ -93,58 +85,18 @@ class PublicSurfaceTest {
 
     @Test
     void theMediaTypeHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("parse(CharSequence)", "tryParse(CharSequence)", "isValid(CharSequence)", "parser()",
-                "of(CharSequence,int,int,int,int)", "isRestrictedName(CharSequence)", "type()", "subtype()",
+        assertEquals(Set.of("of(CharSequence,int,int,int,int)", "isRestrictedName(CharSequence)", "type()", "subtype()",
                 "suffix()", "parameters()", "equals(Object)", "hashCode()", "toString()"),
                 publicMembers(MediaType.class));
     }
 
     @Test
-    void theParserHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("field ANY", "parse(CharSequence)", "parse(CharSequence,int,int)",
-                "tryParse(CharSequence)", "isValid(CharSequence)", "violation(MediaType)", "minLength()",
-                "maxLength()", "allowParameters()", "types()", "suffixes()"),
-                publicMembers(MediaTypeParser.class));
-        assertEquals(Set.of("minLength(int)", "maxLength(int)", "allowParameters(boolean)", "types(Collection)",
-                "types(String[])", "suffixes(Collection)", "suffixes(String[])",
-                "reading(MediaTypeValue,MediaTypeRefusal)", "build()"),
-                publicMembers(MediaTypeParser.Builder.class));
-    }
-
-    /** A parser's value and refusal are bound by its builder, and no read takes them per call or binds them later. */
-    @Test
-    void noParseTakesAFunctionAndNoReaderBindsThem() {
-        for (Method method : MediaTypeParser.class.getMethods()) {
-            for (Class<?> parameter : method.getParameterTypes()) {
-                assertFalse(parameter == MediaTypeValue.class || parameter == MediaTypeRefusal.class,
-                        method::toString);
-            }
-        }
-        assertThrows(ClassNotFoundException.class, () -> Class.forName("io.ltr8.http.MediaTypeReader"));
-    }
-
-    @Test
-    void theFunctionsAreAValueOfTheComponentsAndARefusalOfThreeKinds() {
+    void theValueFunctionIsAValueOfTheComponents() {
         assertEquals(Set.of("of(CharSequence,int,int,int,int)"), publicMembers(MediaTypeValue.class));
         assertTrue(MediaTypeValue.class.isAnnotationPresent(FunctionalInterface.class));
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)",
-                "length(CharSequence,int,int,Constraint,int)", "constraint(CharSequence,int,int,Constraint,int,int)",
-                "of(SyntaxFunction,LengthFunction,ConstraintFunction)", "throwing()"),
-                publicMembers(MediaTypeRefusal.class));
-        assertFalse(MediaTypeRefusal.class.isAnnotationPresent(FunctionalInterface.class));
-        for (Method method : MediaTypeRefusal.class.getDeclaredMethods()) {
-            assertFalse(method.isDefault(), method::toString);
-        }
-        assertEquals(Set.of("syntax(CharSequence,int,int,Reason,int)"),
-                publicMembers(MediaTypeRefusal.SyntaxFunction.class));
-        assertEquals(Set.of("length(CharSequence,int,int,Constraint,int)"),
-                publicMembers(MediaTypeRefusal.LengthFunction.class));
-        assertEquals(Set.of("constraint(CharSequence,int,int,Constraint,int,int)"),
-                publicMembers(MediaTypeRefusal.ConstraintFunction.class));
-        for (Class<?> function : List.of(MediaTypeRefusal.SyntaxFunction.class, MediaTypeRefusal.LengthFunction.class,
-                MediaTypeRefusal.ConstraintFunction.class)) {
-            assertTrue(function.isAnnotationPresent(FunctionalInterface.class), function::toString);
-        }
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("io.ltr8.http.MediaTypeParser"));
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("io.ltr8.http.MediaTypeRefusal"));
+        assertThrows(ClassNotFoundException.class, () -> Class.forName("io.ltr8.http.AcceptParser"));
     }
 
     @Test
@@ -198,10 +150,10 @@ class PublicSurfaceTest {
 
     @Test
     void nothingIsMadeOutsideThePackage() {
-        for (Class<?> type : List.of(MediaType.class, MediaTypeParser.class, MediaTypeParser.Builder.class,
+        for (Class<?> type : List.of(MediaType.class, MediaTypeFormat.class, MediaTypeFormat.Builder.class,
                 MediaTypeSyntaxException.class, MediaTypeConstraintException.class, MediaTypeParserException.class,
                 HeldMediaTypes.class, FieldGrammar.class, FieldSyntaxException.class, Accept.class, MediaRange.class,
-                AcceptParser.class, AcceptParser.Builder.class,
+                AcceptFormat.class, AcceptFormat.Builder.class,
                 AcceptParserException.class, AcceptSyntaxException.class, AcceptConstraintException.class)) {
             for (Constructor<?> constructor : type.getDeclaredConstructors()) {
                 assertFalse(Modifier.isPublic(constructor.getModifiers()) || Modifier.isProtected(
@@ -272,10 +224,10 @@ class PublicSurfaceTest {
 
     @Test
     void thePublicClassesAreFinal() {
-        for (Class<?> type : List.of(MediaType.class, MediaTypeParser.class, MediaTypeParser.Builder.class,
+        for (Class<?> type : List.of(MediaType.class, MediaTypeFormat.class, MediaTypeFormat.Builder.class,
                 MediaTypeSyntaxException.class, MediaTypeConstraintException.class, HeldMediaTypes.class,
                 FieldGrammar.class, FieldSyntaxException.class,
-                Accept.class, MediaRange.class, AcceptParser.class, AcceptParser.Builder.class,
+                Accept.class, MediaRange.class, AcceptFormat.class, AcceptFormat.Builder.class,
                 AcceptSyntaxException.class, AcceptConstraintException.class)) {
             assertTrue(Modifier.isFinal(type.getModifiers()), type::toString);
         }

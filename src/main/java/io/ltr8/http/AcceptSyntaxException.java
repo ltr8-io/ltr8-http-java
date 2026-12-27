@@ -1,7 +1,8 @@
 package io.ltr8.http;
 
 /**
- * Thrown when text is not the value of an {@code Accept} field, by {@link Accept#parse} and {@link AcceptParser#parse}.
+ * Thrown when text is not the value of an {@code Accept} field, by the refusals of an {@link AcceptFormat} built without
+ * its own.
  * {@link #reason()} and {@link #index()} say what was wrong and where; {@link #detail()} and the message are for
  * reading, and may change. The exception holds nothing of the text, no character of it and nothing made from it, so
  * that it is safe to log: its message states the reason and the index.
@@ -12,7 +13,8 @@ package io.ltr8.http;
  * then the parameters from the left, each wholly before the next; and last the weight's value.
  *
  * <p>An index counts UTF-16 units from the start of the sequence given, so where a range of it was read the index is
- * into the caller's own buffer.
+ * into the caller's own buffer. A write is only of a whole {@code String}, so its index counts from the start of that
+ * text.
  */
 public final class AcceptSyntaxException extends AcceptParserException {
 

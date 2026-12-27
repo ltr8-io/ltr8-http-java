@@ -2,7 +2,6 @@ package io.ltr8.http;
 
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 
 /**
  * The value of an {@code Accept} field (RFC 9110 §12.5.1): the media ranges a request prefers, each with its weight,
@@ -35,9 +34,8 @@ import java.util.Optional;
  * <p>{@link #weight(MediaType)} answers the one question §12.5.1 answers of a field: the weight it gives a media type.
  * Choosing what to send among what a server has is the caller's: it ranks its own representations by those weights.
  *
- * <p>{@link #parse}, {@link #tryParse} and {@link #isValid} are {@link AcceptParser#ANY}'s, and hold a text to 1,024
- * code points, a bound the RFC does not give; {@link #parser()} builds an {@link AcceptParser} with another. Text is any
- * {@link CharSequence}, read by index; it must not change during a call, and nothing retains it after the call.
+ * <p>A value is read and written by an {@link AcceptFormat}: {@link AcceptFormat#STANDARD} holds a text to 1,024 code
+ * points, a bound the RFC does not give, and a format of its own to another.
  */
 public final class Accept {
 
@@ -47,39 +45,6 @@ public final class Accept {
         this.ranges = List.copyOf(ranges);
     }
 
-    /**
-     * The {@code Accept} value {@code text} spells, in 1,024 code points or fewer: {@link #parser()} sets another bound.
-     *
-     * @throws AcceptConstraintException if the text is longer than that, whether or not it is an {@code Accept} value
-     * @throws AcceptSyntaxException if it is not an {@code Accept} value
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static Accept parse(CharSequence text) {
-        return AcceptParser.ANY.parse(text);
-    }
-
-    /**
-     * The {@code Accept} value {@code text} spells, or empty where {@link #parse} would refuse it.
-     *
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static Optional<Accept> tryParse(CharSequence text) {
-        return AcceptParser.ANY.tryParse(text);
-    }
-
-    /**
-     * Whether {@link #parse} would return an {@code Accept} value.
-     *
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static boolean isValid(CharSequence text) {
-        return AcceptParser.ANY.isValid(text);
-    }
-
-    /** A builder of a parser of {@code Accept} values that holds a text to another length. */
-    public static AcceptParser.Builder parser() {
-        return new AcceptParser.Builder();
-    }
 
     /** The media ranges, each with its weight, in the order the field gives them; empty elements are none of them. */
     public List<MediaRange> ranges() {
@@ -122,7 +87,7 @@ public final class Accept {
      * 9110 §5.3 says, of a recipient that combines a field's lines into one, that they are "separated by a comma (",")
      * and optional whitespace" and "For consistency, use comma SP."; the ranges are joined so. A value is written
      * whatever its length, so the text may be longer than the field it was read from, and longer than the 1,024 code
-     * points {@link #parse} reads: {@code a/b,a/b} writes {@code a/b, a/b}.
+     * points {@link AcceptFormat#STANDARD} reads: {@code a/b,a/b} writes {@code a/b, a/b}.
      */
     @Override
     public String toString() {

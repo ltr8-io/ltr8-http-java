@@ -5,15 +5,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.TreeMap;
 
 /**
  * A media range of an {@code Accept} field (RFC 9110 §12.5.1), with the weight that follows it: <code>*&#47;*</code>,
  * every media type; {@code type/*}, every subtype of one type; or {@code type/subtype}, one media type; each with
- * parameters. It is a pattern over media types and not one, so {@link MediaType#parse} refuses it. A range is read as
- * an element of {@link Accept}, or alone by {@link #parse}, which reads exactly what an element is: the range and its
- * weight.
+ * parameters. It is a pattern over media types and not one, so {@link MediaTypeFormat#readMediaType} refuses it. A
+ * range is read as an element of {@link Accept}, or alone by {@link AcceptFormat#readMediaRange}, which reads exactly
+ * what an element is: the range and its weight.
  *
  * <p>The type and subtype are RFC 6838 §4.2's {@code restricted-name}, as a media type's are, or {@code *}. The
  * parameters are read and compared as a media type's are: names without ASCII case, a quoted value equal to its token
@@ -49,36 +48,6 @@ public final class MediaRange {
         this.weight = weight;
     }
 
-    /**
-     * The media range and weight {@code text} spells, as one element of an {@code Accept} list is read, in 1,024 code
-     * points or fewer: {@link AcceptParser#parseRange(CharSequence)} reads one to another bound. A caller that splits
-     * a list itself reads each element by this and gets the answer {@link Accept#parse} gives of it.
-     *
-     * @throws AcceptConstraintException if the text is longer than that, whether or not it is a media range
-     * @throws AcceptSyntaxException if it is not a media range, or its weight is not a {@code qvalue}
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static MediaRange parse(CharSequence text) {
-        return AcceptParser.ANY.parseRange(text);
-    }
-
-    /**
-     * The media range {@code text} spells, or empty where {@link #parse} would refuse it.
-     *
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static Optional<MediaRange> tryParse(CharSequence text) {
-        return AcceptParser.ANY.tryParseRange(text);
-    }
-
-    /**
-     * Whether {@link #parse} would return a media range.
-     *
-     * @throws NullPointerException if {@code text} is null
-     */
-    public static boolean isValid(CharSequence text) {
-        return AcceptParser.ANY.isValidRange(text);
-    }
 
     /** The top-level type, lowercase, or {@code *} where the range is <code>*&#47;*</code>. */
     public String type() {
@@ -156,6 +125,12 @@ public final class MediaRange {
         return write(new StringBuilder()).toString();
     }
 
+    /** The length of {@link #write}'s text, in code points, which are its UTF-16 units: a range holds only ASCII. */
+    long writtenLength() {
+        long length = type.length() + 1L + subtype.length() + MediaTypeFormat.parametersLength(parameters);
+        return weight == QualityValue.ONE ? length : length + 3 + QualityValue.writtenLength(weight);
+    }
+
     StringBuilder write(StringBuilder text) {
         MediaType.appendParameters(text.append(type).append('/').append(subtype), parameters);
         return weight == QualityValue.ONE ? text : QualityValue.write(text.append(";q="), weight);
@@ -163,9 +138,10 @@ public final class MediaRange {
 
     /**
      * Reads the media range and weight over {@code [from, to)}, an element of an {@code Accept} list, adding it to
-     * {@code into}, and answers {@link MediaType#PASSED} or the refusal, whose {@link #reason} and {@link #index} are
-     * within. The range is judged as {@link MediaTypeParser} judges a media type, in the same order and by the same
-     * code, with {@code *} admitted where the range's grammar admits it, and its weight last.
+     * {@code into} where that is not null, and building nothing where it is, and answers {@link MediaType#PASSED} or
+     * the refusal, whose {@link #reason} and {@link #index} are within. The range is judged as a media type is, in
+     * the same order and by the same code, with {@code *} admitted where the range's grammar admits it, and its weight
+     * last.
      */
     static long read(CharSequence text, int from, int to, List<MediaRange> into) {
         int slash = MediaType.slash(text, from, to);
@@ -173,9 +149,9 @@ public final class MediaRange {
             return refused(Reason.NO_SLASH, from);
         }
         int subtypeEnd = MediaType.subtypeEnd(text, slash + 1, to);
-        boolean anySubtype = MediaTypeParser.isStar(text, slash + 1, subtypeEnd);
+        boolean anySubtype = MediaType.isStar(text, slash + 1, subtypeEnd);
         // A star type stands only before a star subtype: */html is no range, and its '*' is no type's character.
-        boolean anyType = anySubtype && MediaTypeParser.isStar(text, from, slash);
+        boolean anyType = anySubtype && MediaType.isStar(text, from, slash);
         if (!anyType) {
             if (!MediaType.isNameLength(text, from, slash)) {
                 return refused(Reason.TYPE_LENGTH, from);
@@ -197,7 +173,7 @@ public final class MediaRange {
         Map<String, String> parameters = null;
         int weight = QualityValue.ONE;
         if (MediaType.hasParameters(text, subtypeEnd, to)) {
-            parameters = new TreeMap<>();
+            parameters = into == null ? null : new TreeMap<>();
             int[] weightAt = {-1, -1};
             long read = MediaType.parameters(text, to, subtypeEnd, parameters, weightAt);
             if (read != MediaType.PASSED) {
@@ -215,6 +191,9 @@ public final class MediaRange {
             if (read != MediaType.PASSED) {
                 return refused(reason(MediaType.reason(read)), MediaType.index(read));
             }
+        }
+        if (into == null) {
+            return MediaType.PASSED;
         }
         into.add(new MediaRange(anyType ? ANY : MediaType.fold(text, from, slash),
                 anySubtype ? ANY : MediaType.fold(text, slash + 1, subtypeEnd), parameters, weight));

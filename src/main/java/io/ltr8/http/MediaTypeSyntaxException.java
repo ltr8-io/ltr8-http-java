@@ -3,19 +3,20 @@ package io.ltr8.http;
 import io.ltr8.unicode.units.CodePoints;
 
 /**
- * Thrown when text is not a {@link MediaType}, by {@link MediaType#parse}, and by
- * {@link MediaTypeRefusal#throwing()} in any parser built with it. {@link #reason()} and {@link #index()} say what was
- * wrong and where, and are the same in every port of this library; {@link #detail()} and the message are for reading,
- * and may change. The exception holds nothing of the text, no character of it and nothing made from it, so that it is
- * safe to log: its message states the reason, the index and, where the reason is a length, that length. A caller who
- * shows its text quotes it itself, with ltr8-unicode-units' {@code Quote}.
+ * Thrown when text is not a {@link MediaType}, by the refusals of a {@link MediaTypeFormat} built without its own,
+ * {@link MediaTypeFormat.ReadRefusal#throwing()} and {@link MediaTypeFormat.WriteRefusal#throwing()}. {@link #reason()}
+ * and {@link #index()} say what was wrong and where, and are the same in every port of this library; {@link #detail()}
+ * and the message are for reading, and may change. The exception holds nothing of the text, no character of it and
+ * nothing made from it, so that it is safe to log: its message states the reason, the index and, where the reason is a
+ * length, that length. A caller who shows its text quotes it itself, with ltr8-unicode-units' {@code Quote}.
  *
  * <p><b>The order a media type is judged in</b>, which decides the reason where text breaks two rules: the
  * {@code /}; then {@code MEDIA_RANGE}; then the type, then the subtype, each by its length before its characters;
  * then the parameters from the left, each wholly before the next.
  *
  * <p>An index counts UTF-16 units from the start of the sequence given, so where a range of it was read the index is
- * into the caller's own buffer.
+ * into the caller's own buffer. A write's refusal is handed a whole text, so where a range was written by parts the
+ * index counts from the range's start, the start of the text the refusal is handed.
  */
 public final class MediaTypeSyntaxException extends MediaTypeParserException {
 
@@ -37,7 +38,7 @@ public final class MediaTypeSyntaxException extends MediaTypeParserException {
 
         /**
          * The type, the text before the {@code /}, is empty or longer than RFC 6838 §4.2's 127 characters, counted in
-         * code points; the index is where the text begins: 0, or the start of the range read.
+         * code points; the index is where the text begins: 0, or the start of the range read; of a write by parts, 0.
          */
         TYPE_LENGTH,
 
@@ -119,8 +120,8 @@ public final class MediaTypeSyntaxException extends MediaTypeParserException {
     }
 
     /**
-     * The {@link #detail()} of the refusal a parse reports with these arguments, as
-     * {@link MediaTypeRefusal#syntax} receives them: for a caller whose refusal function words its own message and
+     * The {@link #detail()} of the refusal a read reports with these arguments, as
+     * {@link MediaTypeFormat.ReadRefusal#syntax} receives them: for a caller whose refusal words its own message and
      * builds no exception of this library's.
      */
     public static String detail(CharSequence text, int from, int to, Reason reason, int index) {

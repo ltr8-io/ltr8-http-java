@@ -570,6 +570,25 @@ public final class FieldGrammar {
         }
     }
 
+    /**
+     * The length of {@code value} as {@link #appendTokenOrQuoted} writes it: itself where it is a token, and otherwise
+     * its two quotes, its characters and a backslash before each quote and backslash.
+     */
+    static long tokenOrQuotedLength(CharSequence value) {
+        int length = value.length();
+        if (length > 0 && scanToken(value, 0, length) == length) {
+            return length;
+        }
+        long written = length + 2L;
+        for (int i = 0; i < length; i++) {
+            char c = MediaType.charAt(value, i);
+            if (c == '"' || c == '\\') {
+                written++;
+            }
+        }
+        return written;
+    }
+
     private static void appendQuoted(StringBuilder written, CharSequence value) {
         written.append('"');
         for (int i = 0; i < value.length(); i++) {

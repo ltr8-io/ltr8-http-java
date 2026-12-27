@@ -7,7 +7,7 @@ package io.ltr8.http;
  *
  * <pre>{@code
  * try {
- *     return MediaType.parse(text);
+ *     return MediaTypeFormat.STANDARD.readMediaType(text);
  * } catch (MediaTypeParserException e) {
  *     throw switch (e) {
  *         case MediaTypeSyntaxException s -> new BadRequest("not a media type: " + s.reason());

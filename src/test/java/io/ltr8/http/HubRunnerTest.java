@@ -349,6 +349,24 @@ class HubRunnerTest {
         least.forEach((shape, n) -> assertTrue(n >= 1, shape));
     }
 
+    /**
+     * A media type refused for an option, whose canonical text breaks a length the case sets, is refused for that
+     * length when it is written again, with the count of that text. No case of the suite at the pin is one, so a case
+     * is made here: {@code a/b ; c=d}, of 9 code points, read under a {@code min_length} of 9 and refused for
+     * {@code types}, is written {@code a/b;c=d}, of 7.
+     */
+    @Test
+    void aValueReadAgainIsRefusedForALengthTheCaseSetsBeforeItsConstraint() {
+        Map<String, Object> options = Map.of("min_length", java.math.BigInteger.valueOf(9), "types", List.of("x"));
+        Case c = new Case("planted.again.1", "media-type", options, "a/b ; c=d", null, null,
+                new Refusal(null, null, "types", false), null, null);
+        Map<String, Answer> answers = answers(c);
+        assertEquals(Answer.refused(Kind.CONSTRAINT, "MIN_LENGTH", null, 7L, 9L),
+                answers.get("again: write(StringBuilder, MediaType)"));
+        assertEquals(Answer.value(false), answers.get("again: isWritable(MediaType)"));
+        HubJudgement.tallies();
+    }
+
     /** A question whose call raises anything else is answered so, and agrees with no value, nothing or refusal. */
     @Test
     void aCallThatRaisesIsAnAnswerOfItsOwn() {

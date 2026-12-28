@@ -242,7 +242,7 @@ final class Forms {
         return counted;
     }
 
-    private static synchronized void count(String form) {
+    static synchronized void count(String form) {
         COUNTED.merge(form, 1, Integer::sum);
     }
 

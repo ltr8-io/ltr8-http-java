@@ -528,6 +528,20 @@ class HubRunnerTest {
                 failed.getMessage());
     }
 
+    /** The suite's last test fails where a form outside the table was called over the run, and names it alone. */
+    @Test
+    void aFormCalledOutsideTheTableFailsTheRunsLastTest() throws Throwable {
+        List<DynamicTest> tests = HubVectorsTest.tests(CASES, HubVectorsTest.FIGURES);
+        for (DynamicTest test : tests.subList(0, tests.size() - 1)) {
+            test.getExecutable().execute();
+        }
+        Forms.count("MediaTypeFormat.minLength()");
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
+                () -> tests.getLast().getExecutable().execute());
+        assertEquals("fault of the reader: a case called MediaTypeFormat.minLength(), which the table does not ask",
+                failed.getMessage());
+    }
+
     @Test
     void theReadmesListOfSpellingsIsHeldBothWays(@TempDir Path dir) throws IOException {
         String readme = Files.readString(CASES.resolve("README.md"), StandardCharsets.UTF_8);
@@ -577,8 +591,9 @@ class HubRunnerTest {
     }
 
     /**
-     * Every form the table asks is called by the cases of the suite, and none it does not ask, as the suite's own run
-     * holds; a form the cases leave uncalled, or one called outside the table, is a fault.
+     * Every form the table asks is called by the cases of the suite, and none it does not ask; the faults the suite's run
+     * adds of its forms, {@link HubVectorsTest#formFaults}, are none, and a form the cases leave uncalled, or one called
+     * outside the table, is one of them.
      */
     @Test
     void everyFormTheTableAsksIsCalledOverTheSuite() {
@@ -592,15 +607,15 @@ class HubRunnerTest {
         HubJudgement.spellings();
         Map<String, Integer> counted = Forms.counted();
         assertEquals(Forms.ASKED, counted.keySet());
-        assertEquals(List.of(), Forms.countFaults(counted));
+        assertEquals(List.of(), HubVectorsTest.formFaults(counted));
         Map<String, Integer> missing = new TreeMap<>(counted);
         missing.remove("FieldGrammar.isTchar(int)");
         assertEquals(List.of("fault of the reader: the table asks FieldGrammar.isTchar(int), and no case called it"),
-                Forms.countFaults(missing));
+                HubVectorsTest.formFaults(missing));
         Map<String, Integer> extra = new TreeMap<>(counted);
         extra.put("MediaTypeFormat.minLength()", 1);
         assertEquals(List.of("fault of the reader: a case called MediaTypeFormat.minLength(), which the table does not"
-                + " ask"), Forms.countFaults(extra));
+                + " ask"), HubVectorsTest.formFaults(extra));
     }
 
     @Test

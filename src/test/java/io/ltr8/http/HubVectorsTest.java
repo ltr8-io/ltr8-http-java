@@ -154,8 +154,7 @@ class HubVectorsTest {
                 }
             }
             faults.addAll(spellingsFaults(cases, HubJudgement.spellings()));
-            faults.addAll(Forms.countFaults(Forms.counted()));
-            faults.addAll(Forms.tableFaults());
+            faults.addAll(formFaults(Forms.counted()));
             if (!faults.isEmpty()) {
                 fail(String.join("\n  ", faults));
             }
@@ -277,6 +276,16 @@ class HubVectorsTest {
     }
 
     /** Judges a case through the wrapper, which holds the questions asked to those its shape requires. */
+    /**
+     * The faults of the forms over a run, beside its cases': a form of the table that no case called, or one called that
+     * the table does not ask, from {@code counted}; and the table against the classes' public methods.
+     */
+    static List<String> formFaults(Map<String, Integer> counted) {
+        List<String> faults = new ArrayList<>(Forms.countFaults(counted));
+        faults.addAll(Forms.tableFaults());
+        return faults;
+    }
+
     static List<String> judge(Case c) {
         return HubJudgement.judged(c, required(c), j -> ask(c, j));
     }

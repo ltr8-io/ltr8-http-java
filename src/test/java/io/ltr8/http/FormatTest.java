@@ -343,7 +343,11 @@ class FormatTest {
         assertEquals("", sink.toString());
     }
 
-    /** A ranged read's length refusal is handed the count of the range, not of the text before it. */
+    /**
+     * A write by parts of a range of a larger text refused for its syntax throws, by the library's own refusal, the
+     * exception a read of the range throws, its index from the sequence's start, and hands a caller's refusal the
+     * range's text, its index from that text's start.
+     */
     @Test
     void aWriteByPartsOfARangeCountsTheLibrarysIndexFromTheSequencesStartAndACallersFromTheRangesStart() {
         // Each text is a range of a larger one, from above 0: a separator, a type's first character, a type's length
@@ -399,6 +403,7 @@ class FormatTest {
                 () -> MediaTypeFormat.STANDARD.write(new StringBuilder(), "a/b c", 0, 5, 1, 3)).index());
     }
 
+    /** A ranged read's length refusal is handed the count of the range, not of the text before it. */
     @Test
     void aRangedReadsLengthRefusalCountsTheRangeAlone() {
         List<Long> counts = new ArrayList<>();

@@ -124,9 +124,9 @@ final class FieldGrammarVectors {
             case "ows-char" -> character(c, j, form("isOwsChar", "int"));
             case "token" -> whether(c, j, form("isToken", TEXT), form("isToken", RANGE), "a");
             case "field-name" -> whether(c, j, form("isFieldName", TEXT), form("isFieldName", RANGE), "a");
-            case "token-end" -> index(c, j, form("tokenEnd", RANGE), "a", "a");
+            case "token-end" -> index(c, j, form("tokenEnd", RANGE), " ", "a");
             case "token-start" -> index(c, j, form("tokenStart", RANGE), "a", " ");
-            case "ows-end" -> index(c, j, form("owsEnd", RANGE), " ", " ");
+            case "ows-end" -> index(c, j, form("owsEnd", RANGE), "a", " ");
             case "ows-start" -> index(c, j, form("owsStart", RANGE), " ", "a");
             case "quoted-string" -> read(c, j, QUOTED_STRING);
             case "field-value" -> read(c, j, FIELD_VALUE);
@@ -178,8 +178,9 @@ final class FieldGrammarVectors {
     }
 
     /**
-     * A run's index, whole and ranged. {@code about}, before the range, is of the run's own characters, so that a run
-     * read back past the range's start begins beyond it; {@code after} is of them where the run is read forward, so
+     * A run's index, whole and ranged. {@code about}, before the range, is of the run's own characters where the run is
+     * read back, so that a run read back past the range's start begins beyond it, and of none where it is read forward,
+     * so that one begun before the range's start ends there; {@code after} is of them where the run is read forward, so
      * that one read past the range's end ends beyond it, and of none where it is read back from the end, so that one
      * read back from past the range's end finds no run.
      */

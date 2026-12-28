@@ -576,6 +576,33 @@ class HubRunnerTest {
         return judged.getKey();
     }
 
+    /**
+     * Every form the table asks is called by the cases of the suite, and none it does not ask, as the suite's own run
+     * holds; a form the cases leave uncalled, or one called outside the table, is a fault.
+     */
+    @Test
+    void everyFormTheTableAsksIsCalledOverTheSuite() {
+        Forms.counted();
+        for (Case c : all()) {
+            if (c.octets() == null) {
+                HubVectorsTest.judge(c);
+            }
+        }
+        HubJudgement.tallies();
+        HubJudgement.spellings();
+        Map<String, Integer> counted = Forms.counted();
+        assertEquals(Forms.ASKED, counted.keySet());
+        assertEquals(List.of(), Forms.countFaults(counted));
+        Map<String, Integer> missing = new TreeMap<>(counted);
+        missing.remove("FieldGrammar.isTchar(int)");
+        assertEquals(List.of("fault of the reader: the table asks FieldGrammar.isTchar(int), and no case called it"),
+                Forms.countFaults(missing));
+        Map<String, Integer> extra = new TreeMap<>(counted);
+        extra.put("MediaTypeFormat.minLength()", 1);
+        assertEquals(List.of("fault of the reader: a case called MediaTypeFormat.minLength(), which the table does not"
+                + " ask"), Forms.countFaults(extra));
+    }
+
     @Test
     void theTableOfFormsIsEveryPublicMethodBothWays() {
         assertEquals(List.of(), Forms.tableFaults());

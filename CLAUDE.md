@@ -105,17 +105,19 @@ each asked or set aside with why, both ways against `getMethods()`, and every fo
 case's `HubJudgement.Judgement` compares the library's answer whole: a value, nothing, or a refusal of a kind, its
 reason or constraint, its index in code points, its count and its bound, and anything else wrong of it, such as a sink
 appended to before a refusal or a caller's refusal handed another text. Each read is asked whole and over a range of
-text that a read past the range would take, over a `String`, a `StringBuilder` and a `CharBuffer`, through the library's
-refusal and a caller's; each value read, made from a case's `value` or read again written through every write and check
-of the case's format; and each text written as given. The wrapper, `HubJudgement.judged`, holds the names asked to those
-the case's format and shape require (`HubVectorsTest.required`), so a question left out fails. A spelling out of bounds
-is found by its rule, the code points of `written` against the case's lengths, and the cases found are held both ways to
-the README's list. `HubRunnerTest` proves each comparison: every question of real cases given every kind of wrong
-answer, and every part of a case an expected answer rests on planted wrong. It proves the names too: a form swapped for
-its sibling records another name; each ranged question, called from 0 or to its sequence's end in place of its range,
-fails some case; and a question of a caller's refusal of a refused case throws the caller's own exception. A value is
-made for a write as the hub's `docs/surface.md` says: by `MediaType.of`, and by the package-private `MediaRange.read`
-and `new Accept(List)`, from a spelling of the runner's own that is not the canonical text.
+text that a read begun before the range or run past it would take, or end on, over a `String`, a `StringBuilder` and a
+`CharBuffer`, through the library's refusal and a caller's; each value read, made from a case's `value` or read again
+written through every write and check of the case's format; and each text written as given. A walk of a list holds each
+start to the end before it, and each end past its start and within the range, so that it ends and fails whatever the
+library answers. The wrapper, `HubJudgement.judged`, holds the names asked to those the case's format and shape require
+(`HubVectorsTest.required`), so a question left out fails. A spelling out of bounds is found by its rule, the code
+points of `written` against the case's lengths, and the cases found are held both ways to the README's list.
+`HubRunnerTest` proves each comparison: every question of real cases given every kind of wrong answer, and every part of
+a case an expected answer rests on planted wrong. It proves the names too: a form swapped for its sibling records
+another name; each ranged question, called from 0 or to its sequence's end in place of its range, fails some case; and a
+question of a caller's refusal of a refused case throws the caller's own exception. A value is made for a write as the
+hub's `docs/surface.md` says: by `MediaType.of`, and by the package-private `MediaRange.read` and `new Accept(List)`,
+from a spelling of the runner's own that is not the canonical text.
 
 `MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
 depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves

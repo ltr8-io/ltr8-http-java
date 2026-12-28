@@ -56,10 +56,12 @@ class HubVectorsTest {
 
     /**
      * Text about a range: a character beyond U+FFFF, so that an index in UTF-16 units is seen, then a media type's
-     * text, which a read past either end would take.
+     * text, which a read begun before the range's start would take, ending in a {@code ;}, which no media type begins
+     * with, so that a read begun one before it is refused; and after the range a token's character first, which a read
+     * of a subtype, a parameter's name or its value past the range's end would take, then a parameter's start.
      */
     private static final String BEFORE = "\uD83D\uDE00a/b;";
-    private static final String AFTER = ";x";
+    private static final String AFTER = "x;x";
 
     /**
      * The media type's format, the field grammar's eleven and the five of {@code Accept} and the list rule: a format

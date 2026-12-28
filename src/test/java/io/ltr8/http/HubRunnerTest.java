@@ -1,0 +1,512 @@
+package io.ltr8.http;
+
+import static io.ltr8.http.HubJudgement.Answer;
+import static io.ltr8.http.HubJudgement.Kind;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.DynamicTest.dynamicTest;
+
+import io.ltr8.vectors.HubSuite;
+import io.ltr8.vectors.HubSuite.Case;
+import io.ltr8.vectors.HubSuite.Refusal;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.BiFunction;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
+import org.opentest4j.AssertionFailedError;
+
+/**
+ * The suite's runner, judged by wrong answers and wrong cases planted in it. The suite passing shows a right library
+ * agrees with the runner; this shows the runner sees a wrong one, question by question, which no tally of the runner's
+ * own can, since a comparison turned off still counts. Each test judges real cases of the suite at the pin: of each
+ * format and shape, and every spelling out of bounds and value read again.
+ *
+ * <ul>
+ *   <li>Each question asked of a case is given, alone, every kind of wrong answer in place of the library's: another
+ *       verdict, kind, reason or constraint, index, count, bound, value read, text written or check, and a sink
+ *       appended to. Each fails the case, naming that question.</li>
+ *   <li>Each part of a case the runner builds an expected answer from is planted wrong: every question whose answer
+ *       rests on it fails, so that no expected answer is built from the library or from nothing.</li>
+ *   <li>A question a case's shape requires and the runner left unasked, one asked twice, a caller's refusal handed the
+ *       wrong things, the library's refusal from a format given a caller's, a tally and a README list each fail.</li>
+ * </ul>
+ */
+class HubRunnerTest {
+
+    private static final Path CASES = HubSuite.casesDirectory("ltr8-http");
+
+    @AfterEach
+    void plantNothing() {
+        HubJudgement.PLANT.remove();
+    }
+
+    /** The suite's cases at the pin, every one, as the reader reads them. */
+    private static List<Case> all() {
+        return HubSuite.cases(CASES, HubVectorsTest.FORMATS);
+    }
+
+    /**
+     * Real cases of the suite to plant in: the first of each format and shape, of each format with options and without,
+     * every spelling out of bounds and the first value read again, and a refusal of each kind of each read format.
+     */
+    static List<Case> samples() {
+        Map<String, Case> chosen = new LinkedHashMap<>();
+        for (Case c : all()) {
+            if (c.octets() != null) {
+                continue;
+            }
+            String shape = HubJudgement.shape(c);
+            chosen.putIfAbsent(c.format() + ", " + shape + (c.options() == null ? "" : ", under options"), c);
+            if (HubVectorsTest.outOfBounds(c) != null) {
+                chosen.putIfAbsent("spelling " + c.id(), c);
+            }
+            if (c.refused() != null && c.refused().reason() != null) {
+                chosen.putIfAbsent(c.format() + ", " + c.refused().reason(), c);
+            }
+            if (c.input() != null && !c.input().chars().allMatch(ch -> ch < 0x80)) {
+                chosen.putIfAbsent(c.format() + ", beyond ASCII, " + shape, c);
+            }
+        }
+        return List.copyOf(chosen.values());
+    }
+
+    /** The names a case is asked, and the answer the library gave each. */
+    private static Map<String, Answer> answers(Case c) {
+        Map<String, Answer> answers = new LinkedHashMap<>();
+        HubJudgement.PLANT.set((name, answer) -> {
+            answers.put(name, answer);
+            return answer;
+        });
+        List<String> differences = HubVectorsTest.judge(c);
+        HubJudgement.PLANT.remove();
+        assertEquals(List.of(), differences, c.id());
+        return answers;
+    }
+
+    private static List<String> judgedWith(Case c, BiFunction<String, Answer, Answer> plant) {
+        HubJudgement.PLANT.set(plant);
+        try {
+            return HubVectorsTest.judge(c);
+        } finally {
+            HubJudgement.PLANT.remove();
+        }
+    }
+
+    /** Every kind of wrong answer to put in place of {@code a}, each named for what it changes. */
+    static Map<String, Answer> wrong(Answer a) {
+        Map<String, Answer> wrong = new LinkedHashMap<>();
+        if (a.isValue()) {
+            wrong.put(a.value() instanceof Boolean ? "the check" : a.value() instanceof String ? "the text written"
+                    : "the value read", Answer.value(another(a.value())));
+            wrong.put("the verdict", Answer.refused(Kind.SYNTAX, "NO_SLASH", 0, null, null));
+            wrong.put("nothing", Answer.nothing());
+        } else if (a.isRefusal()) {
+            Kind other = a.kind() == Kind.CONSTRAINT ? Kind.SYNTAX : Kind.CONSTRAINT;
+            wrong.put("the kind", Answer.refused(other, a.name(), a.index(), a.count(), a.bound()));
+            wrong.put(a.kind() == Kind.CONSTRAINT ? "the constraint" : "the reason",
+                    Answer.refused(a.kind(), a.name() + "_PLANTED", a.index(), a.count(), a.bound()));
+            wrong.put("the index", Answer.refused(a.kind(), a.name(), a.index() == null ? 0 : a.index() + 1, a.count(),
+                    a.bound()));
+            wrong.put("the count", Answer.refused(a.kind(), a.name(), a.index(), a.count() == null ? 1 : a.count() + 1,
+                    a.bound()));
+            wrong.put("the bound", Answer.refused(a.kind(), a.name(), a.index(), a.count(),
+                    a.bound() == null ? 1 : a.bound() + 1));
+            wrong.put("the verdict", Answer.value("a/b"));
+        } else {
+            wrong.put("the verdict", Answer.value("a/b"));
+        }
+        wrong.put("a sink appended to", a.besides("a planted sink appended to"));
+        return wrong;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Object another(Object value) {
+        return switch (value) {
+            case Boolean b -> !b;
+            case String s -> s + "x";
+            case Integer i -> i + 1;
+            case java.math.BigInteger i -> i.add(java.math.BigInteger.ONE);
+            case Map<?, ?> m -> {
+                Map<String, Object> more = new TreeMap<>((Map<String, Object>) m);
+                more.put("planted", "x");
+                yield more;
+            }
+            case List<?> l -> {
+                List<Object> more = new ArrayList<>(l);
+                more.add(l.isEmpty() ? Map.of("type", "a", "subtype", "b", "parameters", Map.of(), "weight",
+                        java.math.BigInteger.valueOf(1_000)) : l.getLast());
+                yield more;
+            }
+            default -> "another " + value;
+        };
+    }
+
+    /** Whether {@code differences} hold one of the question {@code name}. */
+    private static boolean names(List<String> differences, String name) {
+        return differences.stream().anyMatch(d -> d.startsWith(name + ": "));
+    }
+
+    @TestFactory
+    Stream<DynamicTest> everyQuestionOfACaseSeesEveryWrongAnswer() {
+        return samples().stream().map(c -> dynamicTest(c.id(), () -> {
+            Map<String, Answer> answers = answers(c);
+            assertTrue(answers.keySet().containsAll(HubVectorsTest.required(c)), c.id());
+            for (Map.Entry<String, Answer> asked : answers.entrySet()) {
+                for (Map.Entry<String, Answer> planted : wrong(asked.getValue()).entrySet()) {
+                    List<String> differences = judgedWith(c, (name, answer) -> name.equals(asked.getKey())
+                            ? planted.getValue() : answer);
+                    assertTrue(names(differences, asked.getKey()), c.id() + ": " + asked.getKey() + " given "
+                            + planted.getKey() + " wrong, " + planted.getValue() + ", passed: " + differences);
+                }
+            }
+        }));
+    }
+
+    // Wrong cases: each expected answer is built from the case
+
+    private static Case with(Case c, Object accepted, Refusal refused, String written, Object value) {
+        return new Case(c.id(), c.format(), c.options(), c.input(), c.octets(), value, refused, accepted, written);
+    }
+
+    private static Refusal refusal(Refusal r, String reason, Integer index, String constraint, Long count) {
+        return new Refusal(reason, index, constraint, r.options(), count);
+    }
+
+    /**
+     * Each part of each sample planted wrong, with the questions whose expected answer rests on it: those whose
+     * answer is not a check, of the stages named.
+     */
+    static Map<String, Map.Entry<Case, Predicate<String>>> wrongCases(Case c) {
+        Map<String, Map.Entry<Case, Predicate<String>>> wrong = new LinkedHashMap<>();
+        Refusal r = c.refused();
+        Predicate<String> reads = n -> n.startsWith("read: ") || n.startsWith("caller: ")
+                || n.startsWith("plain: STANDARD.read") || n.startsWith("plain: HeldMediaTypes");
+        Predicate<String> quiet = n -> (n.startsWith("quiet: ") || n.startsWith("plain: STANDARD.try"))
+                && !n.contains("String");
+        Predicate<String> textWrites = n -> n.startsWith("text: ") && !n.contains("isWritable");
+        Predicate<String> valueWrites = n -> (n.startsWith("written: ") || n.startsWith("value: ")
+                || n.startsWith("again: ") || n.startsWith("plain: STANDARD.write(StringBuilder, M")
+                || n.startsWith("plain: STANDARD.write(StringBuilder, A") || n.startsWith("unbounded: write"))
+                && !n.contains("isWritable") && !n.startsWith("again: read");
+        switch (c.format()) {
+            case "media-type", "media-range", "accept" -> {
+                if (r != null && r.options()) {
+                    // A case of options refused states nothing else: its one question is planted wrong above.
+                    return wrong;
+                } else if (c.value() != null) {
+                    Predicate<String> writes = valueWrites.and(n -> !n.endsWith("toString"));
+                    if (c.written() != null) {
+                        wrong.put("written", Map.entry(with(c, null, null, respelled(c.written()), c.value()),
+                                writes));
+                    } else if (r.count() != null) {
+                        wrong.put("count", Map.entry(with(c, null, refusal(r, null, null, r.constraint(),
+                                r.count() + 1), null, c.value()), writes));
+                    } else {
+                        wrong.put("constraint", Map.entry(with(c, null, refusal(r, null, null, r.constraint()
+                                .equals("types") ? "suffixes" : "types", null), null, c.value()), writes));
+                    }
+                } else if (r == null) {
+                    wrong.put("accepted", Map.entry(with(c, another(c.accepted()), null, c.written(), null),
+                            reads.or(quiet).and(n -> !n.contains("readString"))));
+                    // Of the same length, so that a spelling out of bounds stays one, refused with the same count.
+                    wrong.put("written", Map.entry(with(c, c.accepted(), null, respelled(c.written()), null),
+                            valueWrites.and(n -> HubVectorsTest.outOfBounds(c) == null || n.startsWith("unbounded")
+                                    || n.endsWith("toString"))));
+                } else if (r.reason() != null) {
+                    wrong.put("reason", Map.entry(with(c, null, refusal(r, r.reason() + "_PLANTED", r.index(), null,
+                            null), null, null), reads.or(textWrites)));
+                    wrong.put("index", Map.entry(with(c, null, refusal(r, r.reason(), r.index() == null ? 0
+                            : r.index() + 1, null, null), null, null), reads.or(textWrites)));
+                } else {
+                    Long count = r.count() == null ? null : r.count() + 1;
+                    Predicate<String> rests = HubSuite.LENGTHS.contains(r.constraint()) ? reads.or(textWrites)
+                            : reads.or(textWrites).or(valueWrites);
+                    // Another constraint of the same kind, so that the case keeps its shape and its questions.
+                    String other = HubSuite.LENGTHS.contains(r.constraint())
+                            ? r.constraint().equals("max_length") ? "min_length" : "max_length"
+                            : r.constraint().equals("types") ? "suffixes" : "types";
+                    wrong.put("constraint", Map.entry(with(c, null, refusal(r, null, null, other, r.count()), null,
+                            null), rests));
+                    if (count != null) {
+                        wrong.put("count", Map.entry(with(c, null, refusal(r, null, null, r.constraint(), count),
+                                null, null), rests));
+                    }
+                }
+            }
+            case "token-or-quoted-string" -> wrong.put("written", Map.entry(c.written() != null
+                    ? with(c, null, null, c.written() + "x", c.value())
+                    : with(c, null, refusal(r, "BEYOND_ASCII", null, null, null), null, c.value()), n -> true));
+            case "accept-weight" -> wrong.put("written", Map.entry(with(c, null, null, c.written() + "0", c.value()),
+                    n -> true));
+            default -> {
+                if (r != null) {
+                    wrong.put("reason", Map.entry(with(c, null, refusal(r, "PLANTED", r.index(), null, null), null,
+                            null), n -> n.startsWith("read: ")));
+                    wrong.put("index", Map.entry(with(c, null, refusal(r, r.reason(), r.index() + 1, null, null),
+                            null, null), n -> n.startsWith("read: ")));
+                } else {
+                    wrong.put("accepted", Map.entry(with(c, another(c.accepted()), null, null, null),
+                            n -> !n.startsWith("check: ") || c.accepted() instanceof Boolean));
+                }
+            }
+        }
+        return wrong;
+    }
+
+    /** {@code text} with its last character another, of the same length. */
+    private static String respelled(String text) {
+        return text.isEmpty() ? "x" : text.substring(0, text.length() - 1) + (text.endsWith("x") ? "y" : "x");
+    }
+
+    @TestFactory
+    Stream<DynamicTest> everyExpectedAnswerRestsOnTheCase() {
+        return samples().stream().map(c -> dynamicTest(c.id(), () -> {
+            Map<String, Answer> answers = answers(c);
+            Map<String, Map.Entry<Case, Predicate<String>>> wrong = wrongCases(c);
+            assertEquals(HubJudgement.shape(c).equals("options"), wrong.isEmpty(), c.id());
+            for (Map.Entry<String, Map.Entry<Case, Predicate<String>>> planted : wrong.entrySet()) {
+                Case w = planted.getValue().getKey();
+                List<String> differences = HubVectorsTest.judge(w);
+                assertFalse(differences.isEmpty(), c.id() + " with its " + planted.getKey() + " wrong passed");
+                Set<String> rest = new TreeSet<>();
+                for (String name : answers.keySet()) {
+                    // A value read again whose canonical text breaks a length the case sets is refused for that.
+                    Answer answer = answers.get(name);
+                    boolean length = name.startsWith("again: ") && answer.isRefusal()
+                            && !answer.name().equalsIgnoreCase(c.refused().constraint());
+                    if (planted.getValue().getValue().test(name) && !length && !names(differences, name)) {
+                        rest.add(name);
+                    }
+                }
+                assertEquals(Set.of(), rest, c.id() + " with its " + planted.getKey() + " wrong: these passed");
+            }
+        }));
+    }
+
+    // The wrapper, the judgement and a caller's refusals
+
+    @Test
+    void aQuestionLeftUnaskedOrAskedTwiceIsAFaultOfTheReader() {
+        Case c = samples().getFirst();
+        List<String> required = HubVectorsTest.required(c);
+        assertEquals(List.of(), HubJudgement.judged(c, required, j -> required.forEach(n -> j.ask(n,
+                Answer.value("a"), () -> Answer.value("a")))));
+        List<String> unasked = HubJudgement.judged(c, required, j -> required.subList(1, required.size())
+                .forEach(n -> j.ask(n, Answer.value("a"), () -> Answer.value("a"))));
+        assertEquals(List.of("fault of the reader: it asked no " + required.getFirst()), unasked);
+        List<String> twice = HubJudgement.judged(c, List.of("q"), j -> {
+            j.ask("q", Answer.value("a"), () -> Answer.value("a"));
+            j.ask("q", Answer.value("a"), () -> Answer.value("a"));
+        });
+        assertEquals(List.of("fault of the reader: it asked q twice"), twice);
+        HubJudgement.tallies();
+    }
+
+    /** Every format and shape requires its questions: none requires none, and each names those of its kind. */
+    @Test
+    void everyShapeRequiresItsQuestions() {
+        Map<String, Integer> least = new TreeMap<>();
+        for (Case c : samples()) {
+            List<String> required = HubVectorsTest.required(c);
+            assertEquals(new LinkedHashSet<>(required).size(), required.size(), c.id() + " requires a name twice");
+            least.merge(c.format() + ", " + HubJudgement.shape(c), required.size(), Math::min);
+            if (c.format().equals("media-type") && c.input() != null && c.accepted() != null) {
+                assertTrue(required.containsAll(List.of("written: write(StringBuilder, MediaType)",
+                        "written: isWritable by parts of the canonical text", "text: write by parts of a range",
+                        "caller: readValue(CharBuffer, a value function)")), c.id());
+            }
+            if (c.value() != null && List.of("media-type", "media-range", "accept").contains(c.format())) {
+                assertTrue(required.stream().anyMatch(n -> n.startsWith("made: ")), c.id());
+                assertTrue(required.stream().anyMatch(n -> n.startsWith("value: caller's write")), c.id());
+            }
+            if (c.format().equals("accept") && c.input() != null && !HubJudgement.shape(c).equals("options")) {
+                assertTrue(required.containsAll(List.of("text: write(StringBuilder, String)",
+                        "text: caller's write(StringBuilder, String)", "text: isWritable(CharSequence)")), c.id());
+            }
+        }
+        least.forEach((shape, n) -> assertTrue(n >= 1, shape));
+    }
+
+    @Test
+    void aWriteThatAppendsBeforeItRefusesIsSeen() {
+        Answer refused = HubJudgement.write(s -> {
+            s.append("a/b");
+            throw new MediaTypeConstraintException(MediaTypeConstraintException.Constraint.MAX_LENGTH, 3, 2);
+        }, null);
+        assertEquals("CONSTRAINT", refused.kind().name());
+        assertNotNull(refused.besides());
+        Answer clean = HubJudgement.write(s -> {
+            throw new MediaTypeConstraintException(MediaTypeConstraintException.Constraint.MAX_LENGTH, 3, 2);
+        }, null);
+        assertEquals(Answer.refused(Kind.CONSTRAINT, "MAX_LENGTH", null, 3L, 2L), clean);
+        Answer overwritten = HubJudgement.write(s -> s.setLength(0), null);
+        assertNotNull(overwritten.besides());
+    }
+
+    @Test
+    void anIndexInsideACharacterOrPastTheTextIsSeen() {
+        String text = "\uD83D\uDE00a";
+        Answer refused = Answer.refused(Kind.SYNTAX, "NO_SLASH", 1, null, null);
+        assertNotNull(HubJudgement.inCodePoints(refused, text, 0).besides(), "an index inside a pair");
+        assertNotNull(HubJudgement.inCodePoints(refused.at(4), text, 0).besides(), "an index past the text");
+        assertEquals(refused.at(1), HubJudgement.inCodePoints(refused.at(2), text, 0));
+        assertEquals(refused.at(1), HubJudgement.inCodePoints(refused.at(5), text, 3));
+    }
+
+    @Test
+    void theLibrarysOwnRefusalFromAFormatGivenACallersIsSeen() {
+        assertThrows(HubJudgement.Answered.class, () -> HubJudgement.byCaller(() -> {
+            throw new MediaTypeConstraintException(MediaTypeConstraintException.Constraint.TYPES);
+        }));
+        Answer read = HubJudgement.outcome(() -> HubJudgement.byCaller(() -> MediaTypeFormat.STANDARD
+                .readMediaType("a")), HubJudgement::mediaType, "a", 0);
+        assertNotNull(read.besides());
+        Answer write = HubJudgement.write(HubJudgement.writingByCaller(s -> AcceptFormat.STANDARD.write(s, "a")), "a");
+        assertNotNull(write.besides());
+    }
+
+    @Test
+    void aCallersRefusalHandedTheWrongThingsSaysSo() {
+        String text = "a/b";
+        MediaTypeFormat format = MediaTypeFormat.STANDARD;
+        HubVectorsTest.CallerRead read = new HubVectorsTest.CallerRead(text, 0, 3);
+        read.format = format;
+        assertNull(read.handed(text, 0, 3, format));
+        assertNotNull(read.handed(new StringBuilder(text), 0, 3, format), "another sequence");
+        assertNotNull(read.handed(text, 1, 3, format), "another start");
+        assertNotNull(read.handed(text, 0, 2, format), "another end");
+        assertNotNull(read.handed(text, 0, 3, MediaTypeFormat.builder().build()), "another format");
+        HubJudgement.Answered parts = (HubJudgement.Answered) read.constraint(text, 0, 3, format,
+                MediaTypeConstraintException.Constraint.TYPES, 2, 3);
+        assertNotNull(parts.answer.besides(), "other parts");
+        HubVectorsTest.CallerWrite write = new HubVectorsTest.CallerWrite(null, text);
+        write.format = format;
+        assertNull(write.handed(new StringBuilder(text), format));
+        assertNotNull(write.handed("a/c", format), "another text");
+        assertNotNull(write.handed(text, MediaTypeFormat.builder().build()), "another format");
+        HubVectorsTest.CallerWrite same = new HubVectorsTest.CallerWrite(text, text);
+        same.format = format;
+        assertNotNull(same.handed(new StringBuilder(text), format), "an equal text that is not the one written");
+        Object made = new HubVectorsTest.Valued(text, 0, 3).of(text, 0, 3, 2, 3);
+        assertTrue(made instanceof String, "a value function handed other parts");
+        Object other = new HubVectorsTest.Valued(text, 0, 3).of(new StringBuilder(text), 0, 3, 1, 3);
+        assertTrue(other instanceof String, "a value function handed another sequence");
+        assertTrue(new HubVectorsTest.Valued(text, 0, 3).of(text, 0, 3, 1, 3) instanceof MediaType);
+
+        AcceptVectors.CallerRead accept = new AcceptVectors.CallerRead(text, 0, 3);
+        accept.format = AcceptFormat.STANDARD;
+        HubJudgement.Answered handed = (HubJudgement.Answered) accept.length(text, 0, 2, AcceptFormat.STANDARD,
+                AcceptConstraintException.Constraint.MAX_LENGTH, 3, 2);
+        assertNotNull(handed.answer.besides(), "another end");
+        AcceptVectors.CallerWrite field = new AcceptVectors.CallerWrite(text);
+        field.format = AcceptFormat.STANDARD;
+        HubJudgement.Answered syntax = (HubJudgement.Answered) field.syntax(new StringBuilder(text),
+                AcceptFormat.STANDARD, AcceptSyntaxException.Reason.NO_SLASH, 0);
+        assertNotNull(syntax.answer.besides(), "another text");
+        HubJudgement.Answered length = (HubJudgement.Answered) field.length(AcceptFormat.builder().build(),
+                AcceptConstraintException.Constraint.MAX_LENGTH, 3, 2);
+        assertNotNull(length.answer.besides(), "another format");
+    }
+
+    /** The runner's canonical text and its other spelling are its own, and read to the same value. */
+    @Test
+    void theRunnersSpellingsReadToTheValue() {
+        for (Case c : all()) {
+            if (c.value() == null || c.refused() != null && c.refused().options()) {
+                continue;
+            }
+            switch (c.format()) {
+                case "media-type" -> {
+                    String spelled = HubJudgement.respelled(c.value());
+                    int[] parts = HubJudgement.parts(spelled, 0, spelled.length());
+                    assertEquals(c.value(), HubJudgement.mediaType(MediaType.of(spelled, 0, spelled.length(),
+                            parts[0], parts[1])), c.id());
+                    assertFalse(spelled.equals(HubJudgement.canonical(c.value())), c.id());
+                }
+                case "media-range", "accept" -> {
+                    boolean field = c.format().equals("accept");
+                    Object made = AcceptVectors.make(c.value(), field);
+                    assertEquals(c.value(), field ? HubJudgement.accept(made) : HubJudgement.range(made), c.id());
+                }
+                default -> {
+                }
+            }
+        }
+    }
+
+    // The tallies and the README's list
+
+    @Test
+    void aTallyThatDiffersFromTheFigureFails() throws Throwable {
+        Map<String, Integer> figures = new HashMap<>(HubVectorsTest.FIGURES);
+        figures.merge("again", 1, Integer::sum);
+        List<DynamicTest> tests = HubVectorsTest.tests(CASES, figures);
+        for (DynamicTest test : tests.subList(0, tests.size() - 1)) {
+            test.getExecutable().execute();
+        }
+        AssertionFailedError failed = assertThrows(AssertionFailedError.class,
+                () -> tests.getLast().getExecutable().execute());
+        assertTrue(failed.getMessage().contains("it counts 118 of again, and the suite at the pin comes to 119"),
+                failed.getMessage());
+    }
+
+    @Test
+    void theReadmesListOfSpellingsIsHeldBothWays(@TempDir Path dir) throws IOException {
+        String readme = Files.readString(CASES.resolve("README.md"), StandardCharsets.UTF_8);
+        Files.writeString(dir.resolve("README.md"), readme, StandardCharsets.UTF_8);
+        Set<String> found = new TreeSet<>();
+        for (Case c : all()) {
+            if (HubVectorsTest.outOfBounds(c) != null) {
+                found.add(c.id());
+            }
+        }
+        assertEquals(13, found.size());
+        assertEquals(List.of(), HubVectorsTest.spellingsFaults(dir, found));
+        Set<String> fewer = new TreeSet<>(found);
+        fewer.remove("choice-accept-length.default.9");
+        assertEquals(1, HubVectorsTest.spellingsFaults(dir, fewer).size(), "a case the runner did not find");
+        Set<String> more = new TreeSet<>(found);
+        more.add("choice-length-limit.spelling.1");
+        assertEquals(1, HubVectorsTest.spellingsFaults(dir, more).size(), "a case the README does not list");
+        Files.writeString(dir.resolve("README.md"), readme.replace("`choice-length-limit.spelling.6`,\n", ""),
+                StandardCharsets.UTF_8);
+        assertEquals(1, HubVectorsTest.spellingsFaults(dir, found).size(), "a case dropped from the README");
+    }
+
+    /** What the wrong answers are, each a kind the contract's reader's own tests name. */
+    @Test
+    void theWrongAnswersAreEveryKindTheContractNames() {
+        Set<String> kinds = new TreeSet<>();
+        Function<Answer, Set<String>> of = a -> wrong(a).keySet();
+        kinds.addAll(of.apply(Answer.value(true)));
+        kinds.addAll(of.apply(Answer.value("a/b")));
+        kinds.addAll(of.apply(Answer.value(Map.of())));
+        kinds.addAll(of.apply(Answer.refused(Kind.SYNTAX, "NO_SLASH", 0, null, null)));
+        kinds.addAll(of.apply(Answer.refused(Kind.CONSTRAINT, "MAX_LENGTH", null, 3L, 2L)));
+        assertEquals(new TreeSet<>(List.of("a sink appended to", "nothing", "the bound", "the check",
+                "the constraint", "the count", "the index", "the kind", "the reason", "the text written",
+                "the value read", "the verdict")), kinds);
+    }
+}

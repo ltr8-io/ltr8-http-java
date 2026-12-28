@@ -643,7 +643,8 @@ class HubVectorsTest {
         if (broken != null) {
             HubJudgement.spelling(c.id());
         }
-        writes("written", value, c.written(), c.options(), expected, j);
+        // The parts are of the runner's own canonical text, so that a case's written is held by the write alone.
+        writes("written", value, HubJudgement.canonical(c.accepted()), c.options(), expected, j);
         j.ask("written: toString", Answer.value(c.written()), () -> Answer.value(value.toString()));
         if (c.options() == null) {
             plainWrites(value, expected, j);

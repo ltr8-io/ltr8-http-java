@@ -254,7 +254,7 @@ text read; a write chooses one spelling, the canonical text, which may be shorte
 `maxLength` though the text read was within them, and `isWritable` answers false of it. A media type's or a range's
 canonical text is never longer than the text read, and can be shorter: `a/b ; c=d`, read under `minLength(9)`, writes
 `a/b;c=d`. An `Accept`'s can be longer, by its `", "` joins: the hub's case `choice-accept-length.default.9`, 256
-ranges joined by bare commas, is 1,024 code points and `STANDARD` reads it, and its canonical text is 1,278, which
+ranges joined by bare commas, is 1,024 code points and `STANDARD` reads it, and its canonical text is 1,279, which
 `STANDARD` does not write ([below](#accept)). `readString` and `write(sink, String)` always go both ways.
 
 | Write | Text | Refused for | The same value means |
@@ -784,7 +784,8 @@ another, run the build with `JAVA_HOME` set to it.
 
 The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
 commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-http`, when it holds that
-commit, and otherwise from GitHub. Without it the tests fail, saying to run the script.
+commit, and otherwise from GitHub. Without it the tests fail, saying to run the script. The suite at the pin is written
+to version 3 of the ltr8-io case format, and the reader reads that version alone.
 
 ## Issues and contributions
 
@@ -793,7 +794,7 @@ same answers in each, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-http/blob/main/docs/differences.md). The patch is each
 port's own: a fix to that port alone, which changes no answer the suite asks for and moves no other port's number. The
 hub keeps the project's conformance suite, texts and the answers every port must give, and this library passes every
-case of it at the hub commit its file `SUITE_PIN` names, but those of octets that are no UTF-8, which it does not read.
+case of it at the hub commit its file `SUITE_PIN` names, but those given as octets, which it does not read.
 The suite at version `MAJOR.MINOR` is the hub at the tag `vMAJOR.MINOR.0`.
 
 A problem with this library, or with the project, is reported at the hub's

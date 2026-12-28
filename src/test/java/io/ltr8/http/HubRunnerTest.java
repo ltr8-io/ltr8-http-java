@@ -14,6 +14,7 @@ import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Refusal;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -592,6 +593,15 @@ class HubRunnerTest {
         asked.remove("MediaTypeFormat.readMediaType(String)");
         asked.add("HeldMediaTypes.mediaTypes()");
         assertEquals(1, Forms.tableFaults(asked, Forms.SET_ASIDE, Forms.METHODS.keySet()).size());
+        // Each name calls the method of its own signature, and a name that calls its sibling fails: the check and the
+        // write of a text, of one type and meant to answer alike.
+        Forms.METHODS.forEach((name, method) -> assertEquals(name, Forms.signature(method), "the method of " + name));
+        assertEquals(List.of(), Forms.methodFaults(Forms.METHODS));
+        Map<String, Method> swapped = new TreeMap<>(Forms.METHODS);
+        swapped.put("MediaTypeFormat.isWritable(CharSequence)",
+                Forms.METHODS.get("MediaTypeFormat.isValid(CharSequence)"));
+        assertEquals(List.of("fault of the reader: MediaTypeFormat.isWritable(CharSequence) calls"
+                + " MediaTypeFormat.isValid(CharSequence)"), Forms.methodFaults(swapped));
     }
 
     @Test
@@ -676,25 +686,36 @@ class HubRunnerTest {
      */
     @Test
     void everyRangedQuestionIsAskedOfARangeWithTextOnBothSides() {
+        // Every ranged call a required name holds, by its site and its name with the type of its text, so that each
+        // type a form is asked of is planted on its own.
         Map<String, Set<String>> ranged = new TreeMap<>();
-        for (Case c : samples()) {
-            HubJudgement.Judgement j = judgement(c);
-            for (Map.Entry<String, Forms.Calls> asked : j.calls.entrySet()) {
-                for (String call : asked.getValue().names) {
+        Map<String, List<Case>> byFormat = new LinkedHashMap<>();
+        for (Case c : all()) {
+            if (c.octets() != null) {
+                continue;
+            }
+            byFormat.computeIfAbsent(c.format(), k -> new ArrayList<>()).add(c);
+            for (String name : HubVectorsTest.required(c)) {
+                int colon = name.indexOf(": ");
+                for (String call : colon < 0 ? new String[0] : name.substring(colon + 2).split(" then ")) {
                     if (call.contains(" of a range of ")) {
-                        ranged.computeIfAbsent(asked.getValue().site + "\u0000" + call, k -> new TreeSet<>())
+                        ranged.computeIfAbsent(name.substring(0, colon) + "\u0000" + call, k -> new TreeSet<>())
                                 .add(c.format());
                     }
                 }
             }
         }
-        Map<String, List<Case>> byFormat = new LinkedHashMap<>();
-        for (Case c : all()) {
-            if (c.octets() == null) {
-                byFormat.computeIfAbsent(c.format(), k -> new ArrayList<>()).add(c);
+        // The samples ask no ranged call the required names do not hold.
+        for (Case c : samples()) {
+            for (Forms.Calls asked : judgement(c).calls.values()) {
+                for (String call : asked.names) {
+                    if (call.contains(" of a range of ")) {
+                        assertTrue(ranged.containsKey(asked.site + "\u0000" + call), asked.site + ": " + call);
+                    }
+                }
             }
         }
-        assertTrue(ranged.size() >= 40, "the ranged questions: " + ranged.size());
+        assertTrue(ranged.size() >= 80, "the ranged questions: " + ranged.size());
         List<String> passed = new ArrayList<>();
         for (Map.Entry<String, Set<String>> question : ranged.entrySet()) {
             String site = question.getKey().substring(0, question.getKey().indexOf('\u0000'));

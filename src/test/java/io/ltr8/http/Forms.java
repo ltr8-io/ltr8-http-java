@@ -142,9 +142,28 @@ final class Forms {
                 .map(Class::getSimpleName).collect(Collectors.joining(", ")) + ")";
     }
 
-    /** Where the table and the classes' public methods part, both ways; none where they agree. */
+    /**
+     * Where the table and the classes' public methods part, both ways, and where a method is held under a name not its
+     * own; none where they agree.
+     */
     static List<String> tableFaults() {
-        return tableFaults(ASKED, SET_ASIDE, METHODS.keySet());
+        List<String> faults = tableFaults(ASKED, SET_ASIDE, METHODS.keySet());
+        faults.addAll(methodFaults(METHODS));
+        return faults;
+    }
+
+    /**
+     * Where {@code methods} holds a method under a name other than its own signature, so that a call of that name would
+     * call another form; none where each is its own.
+     */
+    static List<String> methodFaults(Map<String, Method> methods) {
+        List<String> faults = new ArrayList<>();
+        methods.forEach((name, method) -> {
+            if (!signature(method).equals(name)) {
+                faults.add("fault of the reader: " + name + " calls " + signature(method));
+            }
+        });
+        return faults;
     }
 
     /** Where {@code asked} and {@code aside} part from {@code methods}, both ways, or overlap. */

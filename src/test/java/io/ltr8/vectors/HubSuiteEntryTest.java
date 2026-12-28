@@ -1,6 +1,7 @@
 package io.ltr8.vectors;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -93,5 +94,28 @@ class HubSuiteEntryTest {
         Throwable declared = run(cases, Set.of("lone_surrogates"), new HubSuite.Counts(1, Map.of()));
         assertTrue(declared != null && declared.getMessage().contains("which marks no case of the suite"),
                 String.valueOf(declared));
+    }
+
+    /**
+     * A suite whose README states another version of the case format is refused whole, before any case is read: of
+     * version 2, the version before, and of version 4, one not yet written. The entry point answers its one test,
+     * which fails naming both versions.
+     */
+    @Test
+    void theEntryPointRefusesASuiteOfAnotherVersion(@TempDir Path dir) throws Throwable {
+        assertEquals(Set.of(3), HubSuite.READS);
+        Path cases = suite(dir, 1);
+        String readme = Files.readString(cases.resolve("README.md"), StandardCharsets.UTF_8);
+        for (int other : List.of(2, 4)) {
+            Files.writeString(cases.resolve("README.md"), readme.replace("to version 3 of", "to version " + other
+                    + " of"), StandardCharsets.UTF_8);
+            List<DynamicTest> tests = HubSuite.tests(cases, "planted", FORMATS, c -> List.of(), Set.of(),
+                    new HubSuite.Counts(1, Map.of()), c -> List.of());
+            assertEquals(1, tests.size(), "version " + other);
+            AssertionFailedError refused = assertThrows(AssertionFailedError.class,
+                    () -> tests.getFirst().getExecutable().execute());
+            assertTrue(refused.getMessage().contains("it is written to version " + other
+                    + " of the case format; this reader reads version 3"), refused.getMessage());
+        }
     }
 }

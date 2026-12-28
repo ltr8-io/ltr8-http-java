@@ -202,21 +202,22 @@ class HubRunnerTest {
         Map<String, Map.Entry<Case, Predicate<String>>> wrong = new LinkedHashMap<>();
         Refusal r = c.refused();
         Predicate<String> reads = n -> n.startsWith("read: ") || n.startsWith("caller: ")
-                || n.startsWith("plain: STANDARD.read") || n.startsWith("plain: HeldMediaTypes");
-        Predicate<String> quiet = n -> (n.startsWith("quiet: ") || n.startsWith("plain: STANDARD.try"))
-                && !n.contains("String");
-        Predicate<String> textWrites = n -> n.startsWith("text: ") && !n.contains("isWritable");
-        Predicate<String> valueWrites = n -> (n.startsWith("written: ") || n.startsWith("value: ")
-                || n.startsWith("again: ") || n.startsWith("plain: STANDARD.write(StringBuilder, M")
-                || n.startsWith("plain: STANDARD.write(StringBuilder, A") || n.startsWith("unbounded: write"))
-                && !n.contains("isWritable") && !n.startsWith("again: read");
+                || n.matches("plain: \\w+Format\\.read.*") || n.startsWith("plain: HeldMediaTypes.parse");
+        Predicate<String> quiet = n -> (n.startsWith("quiet: ") || n.matches("plain: \\w+Format\\.tryRead.*"))
+                && !n.contains(".tryReadString(");
+        Predicate<String> textWrites = n -> (n.startsWith("text: ") || n.startsWith("text by a caller: "))
+                && !n.contains(".isWritable(");
+        Predicate<String> valueWrites = n -> (n.startsWith("written") || n.startsWith("value")
+                || n.startsWith("again") || n.matches("plain: \\w+Format\\.write\\(StringBuilder, (MediaType|MediaRange"
+                + "|Accept)\\).*") || n.startsWith("unbounded: ") && n.contains(".write("))
+                && !n.contains(".isWritable(") && !n.contains(".readMediaType(");
         switch (c.format()) {
             case "media-type", "media-range", "accept" -> {
                 if (r != null && r.options()) {
                     // A case of options refused states nothing else: its one question is planted wrong above.
                     return wrong;
                 } else if (c.value() != null) {
-                    Predicate<String> writes = valueWrites.and(n -> !n.endsWith("toString"));
+                    Predicate<String> writes = valueWrites.and(n -> !n.endsWith(".toString()"));
                     if (c.written() != null) {
                         wrong.put("written", Map.entry(with(c, null, null, respelled(c.written()), c.value()),
                                 writes));
@@ -229,11 +230,11 @@ class HubRunnerTest {
                     }
                 } else if (r == null) {
                     wrong.put("accepted", Map.entry(with(c, another(c.accepted()), null, c.written(), null),
-                            reads.or(quiet).and(n -> !n.contains("readString"))));
+                            reads.or(quiet).and(n -> !n.contains(".readString("))));
                     // Of the same length, so that a spelling out of bounds stays one, refused with the same count.
                     wrong.put("written", Map.entry(with(c, c.accepted(), null, respelled(c.written()), null),
                             valueWrites.and(n -> HubVectorsTest.outOfBounds(c) == null || n.startsWith("unbounded")
-                                    || n.endsWith("toString"))));
+                                    || n.endsWith(".toString()"))));
                 } else if (r.reason() != null) {
                     wrong.put("reason", Map.entry(with(c, null, refusal(r, r.reason() + "_PLANTED", r.index(), null,
                             null), null, null), reads.or(textWrites)));
@@ -294,7 +295,7 @@ class HubRunnerTest {
                 for (String name : answers.keySet()) {
                     // A value read again whose canonical text breaks a length the case sets is refused for that.
                     Answer answer = answers.get(name);
-                    boolean length = name.startsWith("again: ") && answer.isRefusal()
+                    boolean length = name.startsWith("again") && answer.isRefusal()
                             && !answer.name().equalsIgnoreCase(c.refused().constraint());
                     if (planted.getValue().getValue().test(name) && !length && !names(differences, name)) {
                         rest.add(name);
@@ -333,17 +334,26 @@ class HubRunnerTest {
             assertEquals(new LinkedHashSet<>(required).size(), required.size(), c.id() + " requires a name twice");
             least.merge(c.format() + ", " + HubJudgement.shape(c), required.size(), Math::min);
             if (c.format().equals("media-type") && c.input() != null && c.accepted() != null) {
-                assertTrue(required.containsAll(List.of("written: write(StringBuilder, MediaType)",
-                        "written: isWritable by parts of the canonical text", "text: write by parts of a range",
-                        "caller: readValue(CharBuffer, a value function)")), c.id());
+                assertTrue(required.containsAll(List.of(
+                        "written: MediaTypeFormat.write(StringBuilder, MediaType)",
+                        "written: MediaTypeFormat.isWritable(CharSequence, int, int, int, int) of String",
+                        "text: MediaTypeFormat.write(StringBuilder, CharSequence, int, int, int, int) of a range of"
+                                + " StringBuilder",
+                        "caller: MediaTypeFormat.readValue(CharSequence, MediaTypeValue) of CharBuffer")), c.id());
+            }
+            if (c.format().equals("media-type") && c.input() != null && c.options() == null
+                    && !HubJudgement.shape(c).equals("options")) {
+                assertTrue(required.containsAll(HubVectorsTest.plainReads()), c.id() + " requires the plain reads");
             }
             if (c.value() != null && List.of("media-type", "media-range", "accept").contains(c.format())) {
                 assertTrue(required.stream().anyMatch(n -> n.startsWith("made: ")), c.id());
-                assertTrue(required.stream().anyMatch(n -> n.startsWith("value: caller's write")), c.id());
+                assertTrue(required.stream().anyMatch(n -> n.startsWith("value by a caller: ")
+                        && n.contains(".write(")), c.id());
             }
             if (c.format().equals("accept") && c.input() != null && !HubJudgement.shape(c).equals("options")) {
-                assertTrue(required.containsAll(List.of("text: write(StringBuilder, String)",
-                        "text: caller's write(StringBuilder, String)", "text: isWritable(CharSequence)")), c.id());
+                assertTrue(required.containsAll(List.of("text: AcceptFormat.write(StringBuilder, String) of String",
+                        "text by a caller: AcceptFormat.write(StringBuilder, String) of String",
+                        "text: AcceptFormat.isWritable(CharSequence) of String")), c.id());
             }
         }
         least.forEach((shape, n) -> assertTrue(n >= 1, shape));
@@ -362,8 +372,8 @@ class HubRunnerTest {
                 new Refusal(null, null, "types", false), null, null);
         Map<String, Answer> answers = answers(c);
         assertEquals(Answer.refused(Kind.CONSTRAINT, "MIN_LENGTH", null, 7L, 9L),
-                answers.get("again: write(StringBuilder, MediaType)"));
-        assertEquals(Answer.value(false), answers.get("again: isWritable(MediaType)"));
+                answers.get("again: MediaTypeFormat.write(StringBuilder, MediaType)"));
+        assertEquals(Answer.value(false), answers.get("again: MediaTypeFormat.isWritable(MediaType)"));
         HubJudgement.tallies();
     }
 
@@ -441,6 +451,16 @@ class HubRunnerTest {
         assertNull(write.handed(new StringBuilder(text), format));
         assertNotNull(write.handed("a/c", format), "another text");
         assertNotNull(write.handed(text, MediaTypeFormat.builder().build()), "another format");
+        HubJudgement.Answered writeParts = (HubJudgement.Answered) write.constraint(text, format,
+                MediaTypeConstraintException.Constraint.TYPES, 1, 2);
+        assertNotNull(writeParts.answer.besides(), "a write refusal handed other parts");
+        assertNull(((HubJudgement.Answered) write.constraint(text, format,
+                MediaTypeConstraintException.Constraint.TYPES, 1, 3)).answer.besides());
+        HubJudgement.Answered writeLength = (HubJudgement.Answered) write.length(MediaTypeFormat.builder().build(),
+                MediaTypeConstraintException.Constraint.MAX_LENGTH, 3, 2);
+        assertNotNull(writeLength.answer.besides(), "a write refusal of a length handed another format");
+        assertNull(((HubJudgement.Answered) write.length(format, MediaTypeConstraintException.Constraint.MAX_LENGTH,
+                3, 2)).answer.besides());
         HubVectorsTest.CallerWrite same = new HubVectorsTest.CallerWrite(text, text);
         same.format = format;
         assertNotNull(same.handed(new StringBuilder(text), format), "an equal text that is not the one written");
@@ -543,5 +563,210 @@ class HubRunnerTest {
         assertEquals(new TreeSet<>(List.of("a sink appended to", "nothing", "the bound", "the check",
                 "the constraint", "the count", "the index", "the kind", "the reason", "the text written",
                 "the value read", "the verdict")), kinds);
+    }
+
+    // The forms: the name a question records is the method it calls, of the text and the range it was handed
+
+    /** The judgement of {@code c}, with no plant, whose questions and calls a test reads. */
+    private static HubJudgement.Judgement judgement(Case c) {
+        Map.Entry<HubJudgement.Judgement, List<String>> judged = HubJudgement.judgement(c, HubVectorsTest.required(c),
+                j -> HubVectorsTest.ask(c, j));
+        assertEquals(List.of(), judged.getValue(), c.id());
+        return judged.getKey();
+    }
+
+    @Test
+    void theTableOfFormsIsEveryPublicMethodBothWays() {
+        assertEquals(List.of(), Forms.tableFaults());
+        assertTrue(Forms.METHODS.keySet().containsAll(List.of("HeldMediaTypes.holding(Collection)",
+                "HeldMediaTypes.holding(MediaType[])", "HeldMediaTypes.mediaTypes()")));
+        assertEquals(Forms.METHODS.size(), Forms.ASKED.size() + Forms.SET_ASIDE.size());
+        // A public method the table does not hold, a form it holds that is no public method, and one both asked and
+        // set aside, each fail.
+        Set<String> asked = new TreeSet<>(Forms.ASKED);
+        asked.remove("HeldMediaTypes.parse(CharSequence)");
+        assertEquals(1, Forms.tableFaults(asked, Forms.SET_ASIDE, Forms.METHODS.keySet()).size());
+        asked.add("HeldMediaTypes.parse(CharSequence)");
+        asked.add("MediaTypeFormat.readMediaType(String)");
+        assertEquals(1, Forms.tableFaults(asked, Forms.SET_ASIDE, Forms.METHODS.keySet()).size());
+        asked.remove("MediaTypeFormat.readMediaType(String)");
+        asked.add("HeldMediaTypes.mediaTypes()");
+        assertEquals(1, Forms.tableFaults(asked, Forms.SET_ASIDE, Forms.METHODS.keySet()).size());
+    }
+
+    @Test
+    void aFormCalledOutsideTheTableOrOutsideAQuestionIsAFaultOfTheReader() {
+        assertThrows(IllegalStateException.class, () -> Forms.call(MediaTypeFormat.STANDARD,
+                "MediaTypeFormat.readMediaType(CharSequence)", "a/b"), "outside a question");
+        List<String> differences = HubJudgement.judged(samples().getFirst(), List.of(), j -> j.ask("q",
+                Answer.value("a/b"), () -> Answer.value(Forms.call(MediaTypeFormat.STANDARD,
+                        "MediaTypeFormat.minLength()"))));
+        assertTrue(differences.getFirst().contains("is no form the table asks"), String.valueOf(differences));
+        HubJudgement.tallies();
+        assertTrue(Forms.countFaults(Map.of()).size() == Forms.ASKED.size(), "a form the table asks and none called");
+        Map<String, Integer> every = new TreeMap<>();
+        Forms.ASKED.forEach(f -> every.put(f, 1));
+        assertEquals(List.of(), Forms.countFaults(every));
+        every.put("MediaTypeFormat.minLength()", 1);
+        assertEquals(1, Forms.countFaults(every).size(), "a form called that the table does not ask");
+    }
+
+    /**
+     * A question's name is what it called: a form swapped for its sibling, whole for ranged or ranged for whole, or
+     * of another type of text, or of all of a sequence for a range of it, records another name, and its case's
+     * required names fall short.
+     */
+    @Test
+    void aQuestionsNameIsTheFormItCalledOfTheTextItWasHanded() {
+        Case c = samples().stream().filter(s -> s.format().equals("media-type") && s.accepted() != null
+                && s.options() == null).findFirst().orElseThrow();
+        String text = c.input();
+        String buffer = "x" + text + "y";
+        String tryString = "MediaTypeFormat.tryReadString(CharSequence)";
+        String tryStringRange = "MediaTypeFormat.tryReadString(CharSequence, int, int)";
+        Map<String, Runnable> swaps = new LinkedHashMap<>();
+        MediaTypeFormat f = MediaTypeFormat.builder().build();
+        swaps.put("quiet: " + tryString + " of StringBuilder", () -> Forms.call(f, tryString,
+                new StringBuilder(text)));
+        swaps.put("quiet: " + tryStringRange + " of StringBuilder", () -> Forms.call(f, tryStringRange,
+                new StringBuilder(text), 0, text.length()));
+        swaps.put("quiet: " + tryStringRange + " of a range of String", () -> Forms.call(f, tryStringRange, buffer, 1,
+                1 + text.length()));
+        swaps.put("quiet: " + tryString + " of String on STANDARD", () -> Forms.call(MediaTypeFormat.STANDARD,
+                tryString, text));
+        swaps.put("quiet: " + tryString + " of String", () -> Forms.call(MediaTypeFormat.builder().build(),
+                tryString, text));
+        swaps.put("check: MediaTypeFormat.isValid(CharSequence) of String", () -> Forms.call(
+                MediaTypeFormat.builder().build(), "MediaTypeFormat.isValid(CharSequence)", text));
+        swaps.put("quiet", () -> MediaTypeFormat.STANDARD.tryReadString(text));
+        for (Map.Entry<String, Runnable> swap : swaps.entrySet()) {
+            HubJudgement.Judgement j = new HubJudgement.Judgement();
+            j.ask(swap.getKey().contains(":") ? swap.getKey().substring(0, swap.getKey().indexOf(':')) : swap.getKey(),
+                    Answer.value("a"), () -> {
+                        swap.getValue().run();
+                        return Answer.value("a");
+                    });
+            assertEquals(Set.of(swap.getKey()), j.asked, swap.getKey());
+        }
+        // Each media type case's required names are the names its questions record, and none of them twice.
+        HubJudgement.Judgement j = judgement(c);
+        assertEquals(new TreeSet<>(HubVectorsTest.required(c)), new TreeSet<>(j.asked), c.id());
+        HubJudgement.tallies();
+    }
+
+    /** The text about a range is text: a range read from 0, or to the sequence's end, would read it. */
+    @Test
+    void theTextAboutEachRangeIsNotEmpty() throws ReflectiveOperationException {
+        for (Map.Entry<Class<?>, List<String>> about : Map.of(HubVectorsTest.class, List.of("BEFORE", "AFTER"),
+                AcceptVectors.class, List.of("PAIR", "NAME_CHARACTER", "LIST_BEFORE", "LIST_AFTER"),
+                FieldGrammarVectors.class, List.of("PAIR")).entrySet()) {
+            for (String name : about.getValue()) {
+                java.lang.reflect.Field field = about.getKey().getDeclaredField(name);
+                field.setAccessible(true);
+                assertFalse(((String) field.get(null)).isEmpty(), about.getKey().getSimpleName() + "." + name);
+            }
+        }
+    }
+
+    /**
+     * Each question of a range, of every sample, is planted with its range from 0, and then with its range to the
+     * sequence's end, alone: each plant fails its question in some case of the suite of the formats that ask it, the
+     * first to fail ending the search. So no ranged question is asked of all of a sequence, or of a range that begins
+     * at its start, or one that ends at its end, whatever its name.
+     */
+    @Test
+    void everyRangedQuestionIsAskedOfARangeWithTextOnBothSides() {
+        Map<String, Set<String>> ranged = new TreeMap<>();
+        for (Case c : samples()) {
+            HubJudgement.Judgement j = judgement(c);
+            for (Map.Entry<String, Forms.Calls> asked : j.calls.entrySet()) {
+                for (String call : asked.getValue().names) {
+                    if (call.contains(" of a range of ")) {
+                        ranged.computeIfAbsent(asked.getValue().site + "\u0000" + call, k -> new TreeSet<>())
+                                .add(c.format());
+                    }
+                }
+            }
+        }
+        Map<String, List<Case>> byFormat = new LinkedHashMap<>();
+        for (Case c : all()) {
+            if (c.octets() == null) {
+                byFormat.computeIfAbsent(c.format(), k -> new ArrayList<>()).add(c);
+            }
+        }
+        assertTrue(ranged.size() >= 40, "the ranged questions: " + ranged.size());
+        List<String> passed = new ArrayList<>();
+        for (Map.Entry<String, Set<String>> question : ranged.entrySet()) {
+            String site = question.getKey().substring(0, question.getKey().indexOf('\u0000'));
+            String call = question.getKey().substring(question.getKey().indexOf('\u0000') + 1);
+            for (boolean fromZero : List.of(true, false)) {
+                Forms.RANGE_PLANT.set(new Forms.RangePlant(site, call, fromZero));
+                try {
+                    boolean failed = question.getValue().stream().flatMap(format -> byFormat.get(format).stream())
+                            .anyMatch(c -> HubVectorsTest.judge(c).stream().anyMatch(d -> d.startsWith(site + ": ")
+                                    && d.contains(call)));
+                    if (!failed) {
+                        passed.add(site + ": " + call + (fromZero ? ", from 0" : ", to the end"));
+                    }
+                } finally {
+                    Forms.RANGE_PLANT.remove();
+                }
+            }
+        }
+        HubJudgement.tallies();
+        assertEquals(List.of(), passed, "a range planted wrong that no sample saw");
+    }
+
+    /**
+     * A question of a format given a caller's refusal, of a case refused for a reason or a length, takes the caller's
+     * path: the form throws the caller's own exception, {@link HubJudgement.Answered}, and not the library's. A
+     * quiet read and a check throw nothing.
+     */
+    @Test
+    void aCallersRefusalIsTheOneTheFormThrows() {
+        int callers = 0;
+        for (Case c : samples()) {
+            String shape = HubJudgement.shape(c);
+            if (!shape.startsWith("refused") && !shape.equals("value refused")) {
+                continue;
+            }
+            HubJudgement.Judgement j = judgement(c);
+            for (Map.Entry<String, Forms.Calls> asked : j.calls.entrySet()) {
+                Forms.Calls calls = asked.getValue();
+                for (Map.Entry<String, Class<?>> thrown : calls.thrown.entrySet()) {
+                    if (calls.site.equals("caller") || calls.site.endsWith(" by a caller")) {
+                        if (!thrown.getKey().contains(".isWritable(")) {
+                            assertEquals(HubJudgement.Answered.class, thrown.getValue(), c.id() + ": " + asked.getKey());
+                            callers++;
+                        }
+                    } else if (calls.site.equals("quiet") || calls.site.equals("check")) {
+                        assertNull(thrown.getValue(), c.id() + ": " + asked.getKey());
+                    }
+                }
+            }
+        }
+        assertTrue(callers >= 100, "the caller's questions of refused cases: " + callers);
+        HubJudgement.tallies();
+    }
+
+    /** The README's writer's reasons, writer's options and limits, each planted wrong, are each a fault. */
+    @Test
+    void theReadmesWritersReasonsOptionsAndLimitsPlantedWrongAreFaults() throws IOException {
+        String readme = Files.readString(CASES.resolve("README.md"), StandardCharsets.UTF_8);
+        assertEquals(List.of(), HubVectorsTest.readmeFaults(readme));
+        String row = readme.lines().filter(l -> l.startsWith("| `QUOTED_CHARACTER` | `token-or-quoted-string` |"))
+                .findFirst().orElseThrow();
+        Map<String, String> planted = new LinkedHashMap<>();
+        planted.put("the reason's row dropped", readme.replace(row + "\n", ""));
+        planted.put("a reason of another format", readme.replace(row, row.replace("`token-or-quoted-string`",
+                "`media-type`")));
+        planted.put("an option a writer's", readme.replace("No option of this library is a writer's.\n",
+                "| Option | Of | What |\n|---|---|---|\n| `max_length` | `media-type` | a bound |\n"));
+        planted.put("a refusal a limit", readme.replace("No refusal of this library is a limit.", "A limit."));
+        planted.put("a ceiling moved", readme.replace("| `accept` | 1,024 | 8,192 |", "| `accept` | 1,024 | 4,096 |"));
+        for (Map.Entry<String, String> plant : planted.entrySet()) {
+            assertFalse(plant.getValue().equals(readme), plant.getKey() + " changed nothing");
+            assertFalse(HubVectorsTest.readmeFaults(plant.getValue()).isEmpty(), plant.getKey() + " passed");
+        }
     }
 }

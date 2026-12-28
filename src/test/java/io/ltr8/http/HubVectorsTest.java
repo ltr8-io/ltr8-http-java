@@ -25,6 +25,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -129,12 +130,14 @@ class HubVectorsTest {
 
     /**
      * The suite's tests of the suite in {@code cases}, and a last test of the runner's own tallies: those of the
-     * wrapper against {@code figures}, and the spellings out of bounds it found against the README's list of them.
-     * The reader's own tests give it a planted suite, or planted figures.
+     * wrapper against {@code figures}, the spellings out of bounds it found against the README's list of them, and the
+     * forms it called against those its table asks, each called and no other. The reader's own tests give it a planted
+     * suite, or planted figures.
      */
     static List<DynamicTest> tests(Path cases, Map<String, Integer> figures) {
         HubJudgement.tallies();
         HubJudgement.spellings();
+        Forms.counted();
         List<DynamicTest> tests = new ArrayList<>(HubSuite.tests(cases, "ltr8-http", FORMATS, c -> List.of(), LACKS,
                 COUNTS, HubVectorsTest::judge));
         tests.add(dynamicTest("the runner's tallies", () -> {
@@ -149,6 +152,8 @@ class HubVectorsTest {
                 }
             }
             faults.addAll(spellingsFaults(cases, HubJudgement.spellings()));
+            faults.addAll(Forms.countFaults(Forms.counted()));
+            faults.addAll(Forms.tableFaults());
             if (!faults.isEmpty()) {
                 fail(String.join("\n  ", faults));
             }
@@ -201,20 +206,10 @@ class HubVectorsTest {
      */
     @Test
     void theReadmesWritersReasonsOptionsAndLimitsAreThisPorts() throws IOException {
-        String readme = Files.readString(HubSuite.casesDirectory("ltr8-http").resolve("README.md"),
-                StandardCharsets.UTF_8);
-        assertEquals(Map.of("QUOTED_CHARACTER", Set.of("token-or-quoted-string")), table(readme,
-                "The writer's reasons"));
+        assertEquals(List.of(), readmeFaults(Files.readString(HubSuite.casesDirectory("ltr8-http").resolve("README.md"),
+                StandardCharsets.UTF_8)));
         assertEquals(Set.of("QUOTED_CHARACTER"), FORMATS.get("token-or-quoted-string").writerReasons());
-        String options = section(readme, "The writer's options");
-        assertTrue(options.contains("\nNo option of this library is a writer's.\n"), options);
-        assertEquals(Map.of(), table(readme, "The writer's options"));
         FORMATS.values().forEach(f -> assertEquals(Set.of(), f.writerOptions()));
-        String limits = section(readme, "The limits");
-        assertTrue(limits.contains("\nNo refusal of this library is a limit.\n"), limits);
-        for (String format : List.of("media-type", "media-range", "accept")) {
-            assertTrue(limits.contains("| `" + format + "` | 1,024 | 8,192 |"), format);
-        }
         assertEquals(List.of(1_024, 8_192), List.of(MediaTypeFormat.DEFAULT_MAX_LENGTH,
                 MediaTypeFormat.GREATEST_MAX_LENGTH));
         assertEquals(List.of(1_024, 8_192), List.of(AcceptFormat.DEFAULT_MAX_LENGTH, AcceptFormat.GREATEST_MAX_LENGTH));
@@ -222,9 +217,45 @@ class HubVectorsTest {
         assertEquals(HubJudgement.DEFAULT_MAX_LENGTH, AcceptFormat.STANDARD.maxLength());
     }
 
+    /**
+     * Where the README's The writer's reasons, The writer's options and The limits part from the runner's: the
+     * reasons' table against {@code QUOTED_CHARACTER} of {@code token-or-quoted-string}, the options' table against
+     * none, with its sentence, and the limits' sentence and ceilings. None where they agree.
+     */
+    static List<String> readmeFaults(String readme) {
+        List<String> faults = new ArrayList<>();
+        Map<String, Set<String>> reasons = table(readme, "The writer's reasons");
+        if (!reasons.equals(Map.of("QUOTED_CHARACTER", Set.of("token-or-quoted-string")))) {
+            faults.add("fault of the suite or of the reader: the README's writer's reasons are " + reasons
+                    + ", and this port's QUOTED_CHARACTER of token-or-quoted-string");
+        }
+        String options = section(readme, "The writer's options");
+        if (!options.contains("\nNo option of this library is a writer's.\n")) {
+            faults.add("fault of the suite or of the reader: the README does not say no option is a writer's");
+        }
+        Map<String, Set<String>> writers = table(readme, "The writer's options");
+        if (!writers.isEmpty()) {
+            faults.add("fault of the suite or of the reader: the README's writer's options are " + writers
+                    + ", and this port has none");
+        }
+        String limits = section(readme, "The limits");
+        if (!limits.contains("\nNo refusal of this library is a limit.\n")) {
+            faults.add("fault of the suite or of the reader: the README does not say no refusal is a limit");
+        }
+        for (String format : List.of("media-type", "media-range", "accept")) {
+            if (!limits.contains("| `" + format + "` | 1,024 | 8,192 |")) {
+                faults.add("fault of the suite or of the reader: the README's ceiling of " + format
+                        + " is not 1,024 and 8,192");
+            }
+        }
+        return faults;
+    }
+
     private static String section(String readme, String heading) {
         int from = readme.indexOf("\n## " + heading + "\n");
-        assertTrue(from >= 0, "the suite's README has no section " + heading);
+        if (from < 0) {
+            return "";
+        }
         int to = readme.indexOf("\n## ", from + 1);
         return readme.substring(from, to < 0 ? readme.length() : to);
     }
@@ -251,21 +282,20 @@ class HubVectorsTest {
     /** Every question the contract asks of a case, by its format and shape, named as the runner asks it. */
     static List<String> required(Case c) {
         return switch (c.format()) {
-            case "restricted-name" -> List.of("check: isRestrictedName(String)", "check: isRestrictedName(StringBuilder)");
+            case "restricted-name" -> named("check", of(RESTRICTED, "String"), of(RESTRICTED, "StringBuilder"));
             case "media-type" -> mediaTypeRequired(c);
             case "list-elements", "media-range", "accept", "accept-text", "accept-weight" -> AcceptVectors.required(c);
             default -> FieldGrammarVectors.required(c);
         };
     }
 
-    private static void ask(Case c, Judgement j) {
+    static void ask(Case c, Judgement j) {
         switch (c.format()) {
             case "restricted-name" -> {
                 Answer expected = Answer.value(c.accepted());
-                j.ask("check: isRestrictedName(String)", expected,
-                        () -> HubJudgement.check(() -> MediaType.isRestrictedName(c.input())));
-                j.ask("check: isRestrictedName(StringBuilder)", expected,
-                        () -> HubJudgement.check(() -> MediaType.isRestrictedName(new StringBuilder(c.input()))));
+                j.ask("check", expected, () -> HubJudgement.check(() -> Forms.check(null, RESTRICTED, c.input())));
+                j.ask("check", expected, () -> HubJudgement.check(() -> Forms.check(null, RESTRICTED,
+                        new StringBuilder(c.input()))));
             }
             case "media-type" -> mediaType(c, j);
             case "list-elements", "media-range", "accept", "accept-text", "accept-weight" -> AcceptVectors.ask(c, j);
@@ -273,40 +303,88 @@ class HubVectorsTest {
         }
     }
 
-    // The questions a case of a media type requires
+    // The forms of a media type, and the questions a case of one requires
 
-    private static final List<String> READS = List.of("read: readMediaType(String)",
-            "read: readMediaType(CharBuffer)", "read: readMediaType(StringBuilder, from, to)",
-            "read: readValue(String, MediaType::of)", "read: readValue(CharBuffer, from, to, a value function)",
-            "read: readValue(String, from, to, HeldMediaTypes.COMMON)", "read: readString(StringBuilder)",
-            "read: readString(String, from, to)", "caller: readMediaType(StringBuilder)",
-            "caller: readMediaType(String, from, to)", "caller: readValue(CharBuffer, a value function)",
-            "caller: readValue(StringBuilder, from, to, HeldMediaTypes.COMMON)", "caller: readString(String)",
-            "caller: readString(CharBuffer, from, to)", "quiet: tryReadMediaType(String)",
-            "quiet: tryReadMediaType(StringBuilder, from, to)", "quiet: tryReadValue(CharBuffer, MediaType::of)",
-            "quiet: tryReadValue(String, from, to, a value function)", "quiet: tryReadString(StringBuilder)",
-            "quiet: tryReadString(CharBuffer, from, to)", "check: isValid(String)",
-            "check: isValid(StringBuilder, from, to)");
+    private static final String READ = "MediaTypeFormat.readMediaType(CharSequence)";
+    private static final String READ_RANGE = "MediaTypeFormat.readMediaType(CharSequence, int, int)";
+    private static final String VALUE = "MediaTypeFormat.readValue(CharSequence, MediaTypeValue)";
+    private static final String VALUE_RANGE = "MediaTypeFormat.readValue(CharSequence, int, int, MediaTypeValue)";
+    private static final String STRING = "MediaTypeFormat.readString(CharSequence)";
+    private static final String STRING_RANGE = "MediaTypeFormat.readString(CharSequence, int, int)";
+    private static final String TRY_READ = "MediaTypeFormat.tryReadMediaType(CharSequence)";
+    private static final String TRY_READ_RANGE = "MediaTypeFormat.tryReadMediaType(CharSequence, int, int)";
+    private static final String TRY_VALUE = "MediaTypeFormat.tryReadValue(CharSequence, MediaTypeValue)";
+    private static final String TRY_VALUE_RANGE = "MediaTypeFormat.tryReadValue(CharSequence, int, int, MediaTypeValue)";
+    private static final String TRY_STRING = "MediaTypeFormat.tryReadString(CharSequence)";
+    private static final String TRY_STRING_RANGE = "MediaTypeFormat.tryReadString(CharSequence, int, int)";
+    private static final String VALID = "MediaTypeFormat.isValid(CharSequence)";
+    private static final String VALID_RANGE = "MediaTypeFormat.isValid(CharSequence, int, int)";
+    private static final String WRITE = "MediaTypeFormat.write(StringBuilder, MediaType)";
+    private static final String WRITE_PARTS = "MediaTypeFormat.write(StringBuilder, CharSequence, int, int, int, int)";
+    private static final String WRITE_STRING = "MediaTypeFormat.write(StringBuilder, String)";
+    private static final String WRITABLE = "MediaTypeFormat.isWritable(MediaType)";
+    private static final String WRITABLE_PARTS = "MediaTypeFormat.isWritable(CharSequence, int, int, int, int)";
+    private static final String WRITABLE_TEXT = "MediaTypeFormat.isWritable(CharSequence)";
+    private static final String PARSE = "HeldMediaTypes.parse(CharSequence)";
+    private static final String PARSE_RANGE = "HeldMediaTypes.parse(CharSequence, int, int)";
+    private static final String OF = "MediaType.of(CharSequence, int, int, int, int)";
+    private static final String TO_STRING = "MediaType.toString()";
+    private static final String RESTRICTED = "MediaType.isRestrictedName(CharSequence)";
 
-    private static final List<String> TEXT = List.of("text: write(StringBuilder, String)",
-            "text: caller's write(StringBuilder, String)", "text: isWritable(CharSequence)", "text: write by parts",
-            "text: caller's write by parts", "text: isWritable by parts", "text: write by parts of a range",
-            "text: caller's write by parts of a range", "text: isWritable by parts of a range");
+    private static String of(String form, String host) {
+        return Forms.of(form, host);
+    }
 
-    private static final List<String> PLAIN_READS = List.of("plain: STANDARD.readMediaType(String)",
-            "plain: STANDARD.readMediaType(CharBuffer, from, to)", "plain: STANDARD.tryReadMediaType(String)",
-            "plain: STANDARD.isValid(String)", "plain: HeldMediaTypes.COMMON.parse(String)",
-            "plain: HeldMediaTypes.COMMON.parse(StringBuilder, from, to)", "plain: STANDARD.write(StringBuilder, String)");
+    private static String range(String form, String host) {
+        return Forms.range(form, host);
+    }
 
-    private static final List<String> PLAIN_WRITES = List.of("plain: STANDARD.write(StringBuilder, MediaType)",
-            "plain: STANDARD.isWritable(MediaType)");
+    private static String on(String name, String constant) {
+        return name + " on " + constant;
+    }
+
+    private static List<String> named(String site, String... calls) {
+        return java.util.Arrays.stream(calls).map(call -> Forms.named(site, call)).toList();
+    }
+
+    private static final List<String> READS = concat(
+            named("read", of(READ, "String"), of(READ, "CharBuffer"), range(READ_RANGE, "StringBuilder"),
+                    of(VALUE, "String"), range(VALUE_RANGE, "CharBuffer"), range(VALUE_RANGE, "String"),
+                    of(STRING, "StringBuilder"), range(STRING_RANGE, "String")),
+            named("caller", of(READ, "StringBuilder"), range(READ_RANGE, "String"), of(VALUE, "CharBuffer"),
+                    range(VALUE_RANGE, "StringBuilder"), of(STRING, "String"), range(STRING_RANGE, "CharBuffer")),
+            named("quiet", of(TRY_READ, "String"), range(TRY_READ_RANGE, "StringBuilder"), of(TRY_VALUE, "CharBuffer"),
+                    range(TRY_VALUE_RANGE, "String"), of(TRY_STRING, "StringBuilder"),
+                    range(TRY_STRING_RANGE, "CharBuffer")),
+            named("check", of(VALID, "String"), range(VALID_RANGE, "StringBuilder")));
+
+    private static final List<String> TEXT = concat(
+            named("text", of(WRITE_STRING, "String"), of(WRITABLE_TEXT, "String"), of(WRITE_PARTS, "String"),
+                    of(WRITABLE_PARTS, "String"), range(WRITE_PARTS, "StringBuilder"),
+                    range(WRITABLE_PARTS, "StringBuilder")),
+            named("text by a caller", of(WRITE_STRING, "String"), of(WRITE_PARTS, "String"),
+                    range(WRITE_PARTS, "StringBuilder")));
+
+    private static final List<String> PLAIN_READS = named("plain", on(of(READ, "String"), "STANDARD"),
+            on(range(READ_RANGE, "CharBuffer"), "STANDARD"), on(of(TRY_READ, "String"), "STANDARD"),
+            on(of(VALID, "String"), "STANDARD"), on(of(PARSE, "String"), "COMMON"),
+            on(range(PARSE_RANGE, "StringBuilder"), "COMMON"), on(of(WRITE_STRING, "String"), "STANDARD"));
+
+    private static final List<String> PLAIN_WRITES = named("plain", on(WRITE, "STANDARD"), on(WRITABLE, "STANDARD"));
 
     /** The writes of a value, read, stated or read again, each under its stage's name. */
-    private static List<String> writes(String stage) {
-        return List.of(stage + ": write(StringBuilder, MediaType)", stage + ": caller's write(StringBuilder, MediaType)",
-                stage + ": isWritable(MediaType)", stage + ": write by parts of the canonical text",
-                stage + ": caller's write by parts of the canonical text",
-                stage + ": isWritable by parts of the canonical text");
+    static List<String> writes(String stage) {
+        return concat(named(stage, WRITE, WRITABLE, of(WRITE_PARTS, "String"), of(WRITABLE_PARTS, "String")),
+                named(stage + " by a caller", WRITE, of(WRITE_PARTS, "String")));
+    }
+
+    @SafeVarargs
+    private static List<String> concat(List<String>... lists) {
+        List<String> all = new ArrayList<>();
+        for (List<String> list : lists) {
+            all.addAll(list);
+        }
+        return List.copyOf(all);
     }
 
     private static List<String> mediaTypeRequired(Case c) {
@@ -316,9 +394,9 @@ class HubVectorsTest {
             return names;
         }
         if (c.value() != null) {
-            names.add("made: MediaType.of");
+            names.add(Forms.named("made", of(OF, "String")));
             names.addAll(writes("value"));
-            names.add("value: toString");
+            names.add(Forms.named("value", TO_STRING));
             if (c.options() == null) {
                 names.addAll(PLAIN_WRITES);
             }
@@ -331,18 +409,23 @@ class HubVectorsTest {
         }
         if (shape.equals("accepted")) {
             names.addAll(writes("written"));
-            names.add("written: toString");
+            names.add(Forms.named("written", TO_STRING));
             if (c.options() == null) {
                 names.addAll(PLAIN_WRITES);
             }
             if (outOfBounds(c) != null && c.options() != null && c.options().containsKey(outOfBounds(c))) {
-                names.addAll(List.of("unbounded: write(StringBuilder, MediaType)", "unbounded: isWritable(MediaType)"));
+                names.addAll(named("unbounded", WRITE, WRITABLE));
             }
         } else if (shape.equals("refused for a constraint")) {
-            names.add("again: readMediaType under the lengths alone");
+            names.add(Forms.named("again", of(READ, "String")));
             names.addAll(writes("again"));
         }
         return names;
+    }
+
+    /** The names of the plain reads a case of a media type with no options requires: a test of the runner's. */
+    static List<String> plainReads() {
+        return PLAIN_READS;
     }
 
     /**
@@ -435,6 +518,10 @@ class HubVectorsTest {
         return HubJudgement.outcome(call, Function.identity(), text, offset);
     }
 
+    private static Answer quiet(Supplier<Optional<?>> call, String text) {
+        return HubJudgement.quiet(call, HubJudgement::mediaType, text);
+    }
+
     /** Every read of the case's text, each with the answer the case asks of it. */
     private static void reads(Case c, Judgement j) {
         String text = c.input();
@@ -449,70 +536,59 @@ class HubVectorsTest {
         Answer quietString = c.accepted() != null ? Answer.value(text) : Answer.nothing();
         Answer valid = HubJudgement.whether(c.accepted() != null);
 
-        j.ask("read: readMediaType(String)", read, () -> read(() -> f.readMediaType(text), text, 0));
-        j.ask("read: readMediaType(CharBuffer)", read, () -> read(() -> f.readMediaType(CharBuffer.wrap(text)), text,
-                0));
-        j.ask("read: readMediaType(StringBuilder, from, to)", read,
-                () -> read(() -> f.readMediaType(new StringBuilder(buffer), from, to), text, from));
-        j.ask("read: readValue(String, MediaType::of)", read, () -> read(() -> f.readValue(text, MediaType::of), text,
-                0));
-        CharBuffer valued = CharBuffer.wrap(buffer);
-        j.ask("read: readValue(CharBuffer, from, to, a value function)", read,
-                () -> read(() -> f.readValue(valued, from, to, new Valued(valued, from, to)), text, from));
-        j.ask("read: readValue(String, from, to, HeldMediaTypes.COMMON)", read,
-                () -> read(() -> f.readValue(buffer, from, to, HeldMediaTypes.COMMON), text, from));
-        j.ask("read: readString(StringBuilder)", string, () -> readString(() -> f.readString(new StringBuilder(text)),
+        j.ask("read", read, () -> read(() -> Forms.call(f, READ, text), text, 0));
+        j.ask("read", read, () -> read(() -> Forms.call(f, READ, CharBuffer.wrap(text)), text, 0));
+        j.ask("read", read, () -> read(() -> Forms.call(f, READ_RANGE, new StringBuilder(buffer), from, to), text,
+                from));
+        j.ask("read", read, () -> read(() -> Forms.call(f, VALUE, text, (MediaTypeValue<MediaType>) MediaType::of),
                 text, 0));
-        j.ask("read: readString(String, from, to)", string, () -> readString(() -> f.readString(buffer, from, to),
+        CharBuffer valued = CharBuffer.wrap(buffer);
+        j.ask("read", read, () -> read(() -> Forms.call(f, VALUE_RANGE, valued, from, to, new Valued(valued, from, to)),
                 text, from));
+        j.ask("read", read, () -> read(() -> Forms.call(f, VALUE_RANGE, buffer, from, to, HeldMediaTypes.COMMON), text,
+                from));
+        j.ask("read", string, () -> readString(() -> Forms.call(f, STRING, new StringBuilder(text)), text, 0));
+        j.ask("read", string, () -> readString(() -> Forms.call(f, STRING_RANGE, buffer, from, to), text, from));
 
         StringBuilder whole = new StringBuilder(text);
         CallerRead byWhole = new CallerRead(whole, 0, text.length());
-        j.ask("caller: readMediaType(StringBuilder)", read,
-                () -> read(() -> HubJudgement.byCaller(() -> caller(options, byWhole, null).readMediaType(whole)), text, 0));
+        j.ask("caller", read, () -> read(() -> HubJudgement.byCaller(() -> Forms.call(caller(options, byWhole, null),
+                READ, whole)), text, 0));
         CallerRead byRange = new CallerRead(buffer, from, to);
-        j.ask("caller: readMediaType(String, from, to)", read,
-                () -> read(() -> HubJudgement.byCaller(() -> caller(options, byRange, null).readMediaType(buffer, from, to)),
-                        text, from));
+        j.ask("caller", read, () -> read(() -> HubJudgement.byCaller(() -> Forms.call(caller(options, byRange, null),
+                READ_RANGE, buffer, from, to)), text, from));
         CharBuffer wrapped = CharBuffer.wrap(text);
         CallerRead byValue = new CallerRead(wrapped, 0, text.length());
-        j.ask("caller: readValue(CharBuffer, a value function)", read, () -> read(() -> HubJudgement.byCaller(
-                () -> caller(options, byValue, null).readValue(wrapped, new Valued(wrapped, 0, text.length()))), text,
-                0));
+        j.ask("caller", read, () -> read(() -> HubJudgement.byCaller(() -> Forms.call(caller(options, byValue, null),
+                VALUE, wrapped, new Valued(wrapped, 0, text.length()))), text, 0));
         StringBuilder held = new StringBuilder(buffer);
         CallerRead byHeld = new CallerRead(held, from, to);
-        j.ask("caller: readValue(StringBuilder, from, to, HeldMediaTypes.COMMON)", read, () -> read(() -> HubJudgement
-                .byCaller(() -> caller(options, byHeld, null).readValue(held, from, to, HeldMediaTypes.COMMON)), text,
-                from));
+        j.ask("caller", read, () -> read(() -> HubJudgement.byCaller(() -> Forms.call(caller(options, byHeld, null),
+                VALUE_RANGE, held, from, to, HeldMediaTypes.COMMON)), text, from));
         CallerRead byString = new CallerRead(text, 0, text.length());
-        j.ask("caller: readString(String)", string, () -> readString(() -> HubJudgement.byCaller(
-                () -> caller(options, byString, null).readString(text)), text, 0));
+        j.ask("caller", string, () -> readString(() -> HubJudgement.byCaller(() -> Forms.call(
+                caller(options, byString, null), STRING, text)), text, 0));
         CharBuffer ranged = CharBuffer.wrap(buffer);
         CallerRead byStringRange = new CallerRead(ranged, from, to);
-        j.ask("caller: readString(CharBuffer, from, to)", string, () -> readString(() -> HubJudgement.byCaller(
-                () -> caller(options, byStringRange, null).readString(ranged, from, to)), text, from));
+        j.ask("caller", string, () -> readString(() -> HubJudgement.byCaller(() -> Forms.call(
+                caller(options, byStringRange, null), STRING_RANGE, ranged, from, to)), text, from));
 
         // A quiet read is asked of a format whose refusal answers what it is handed, so that one that consults it fails.
         MediaTypeFormat q = caller(options, new CallerRead("", 0, 0), null);
-        j.ask("quiet: tryReadMediaType(String)", quiet, () -> HubJudgement.quiet(() -> q.tryReadMediaType(text),
-                HubJudgement::mediaType, text));
-        j.ask("quiet: tryReadMediaType(StringBuilder, from, to)", quiet,
-                () -> HubJudgement.quiet(() -> q.tryReadMediaType(new StringBuilder(buffer), from, to),
-                        HubJudgement::mediaType, text));
-        j.ask("quiet: tryReadValue(CharBuffer, MediaType::of)", quiet,
-                () -> HubJudgement.quiet(() -> q.tryReadValue(CharBuffer.wrap(text), MediaType::of),
-                        HubJudgement::mediaType, text));
-        j.ask("quiet: tryReadValue(String, from, to, a value function)", quiet,
-                () -> HubJudgement.quiet(() -> q.tryReadValue(buffer, from, to, new Valued(buffer, from, to)),
-                        HubJudgement::mediaType, text));
-        j.ask("quiet: tryReadString(StringBuilder)", quietString,
-                () -> HubJudgement.quiet(() -> q.tryReadString(new StringBuilder(text)), Function.identity(), text));
-        j.ask("quiet: tryReadString(CharBuffer, from, to)", quietString,
-                () -> HubJudgement.quiet(() -> q.tryReadString(CharBuffer.wrap(buffer), from, to), Function.identity(),
-                        text));
-        j.ask("check: isValid(String)", valid, () -> HubJudgement.check(() -> q.isValid(text)));
-        j.ask("check: isValid(StringBuilder, from, to)", valid,
-                () -> HubJudgement.check(() -> q.isValid(new StringBuilder(buffer), from, to)));
+        j.ask("quiet", quiet, () -> quiet(() -> Forms.quiet(q, TRY_READ, text), text));
+        j.ask("quiet", quiet, () -> quiet(() -> Forms.quiet(q, TRY_READ_RANGE, new StringBuilder(buffer), from, to),
+                text));
+        j.ask("quiet", quiet, () -> quiet(() -> Forms.quiet(q, TRY_VALUE, CharBuffer.wrap(text),
+                (MediaTypeValue<MediaType>) MediaType::of), text));
+        j.ask("quiet", quiet, () -> quiet(() -> Forms.quiet(q, TRY_VALUE_RANGE, buffer, from, to,
+                new Valued(buffer, from, to)), text));
+        j.ask("quiet", quietString, () -> HubJudgement.quiet(() -> Forms.quiet(q, TRY_STRING, new StringBuilder(text)),
+                Function.identity(), text));
+        j.ask("quiet", quietString, () -> HubJudgement.quiet(() -> Forms.quiet(q, TRY_STRING_RANGE,
+                CharBuffer.wrap(buffer), from, to), Function.identity(), text));
+        j.ask("check", valid, () -> HubJudgement.check(() -> Forms.check(q, VALID, text)));
+        j.ask("check", valid, () -> HubJudgement.check(() -> Forms.check(q, VALID_RANGE, new StringBuilder(buffer),
+                from, to)));
     }
 
     /**
@@ -527,30 +603,31 @@ class HubVectorsTest {
         Answer written = c.accepted() != null ? Answer.value(text) : HubJudgement.read(c, Kind.SYNTAX);
         Answer writable = HubJudgement.whether(c.accepted() != null);
         int[] parts = HubJudgement.parts(text, 0, text.length());
-        j.ask("text: write(StringBuilder, String)", written, () -> HubJudgement.write(s -> f.write(s, text), text));
+        j.ask("text", written, () -> HubJudgement.write(s -> Forms.call(f, WRITE_STRING, s, text), text));
         CallerWrite byText = new CallerWrite(text, text);
-        j.ask("text: caller's write(StringBuilder, String)", written,
-                () -> HubJudgement.write(HubJudgement.writingByCaller(s -> caller(options, null, byText).write(s, text)),
-                        text));
-        j.ask("text: isWritable(CharSequence)", writable, () -> HubJudgement.check(() -> f.isWritable(text)));
-        j.ask("text: write by parts", written,
-                () -> HubJudgement.write(s -> f.write(s, text, 0, text.length(), parts[0], parts[1]), text));
+        j.ask("text by a caller", written, () -> HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byText), WRITE_STRING, s, text)), text));
+        j.ask("text", writable, () -> HubJudgement.check(() -> Forms.check(f, WRITABLE_TEXT, text)));
+        j.ask("text", written, () -> HubJudgement.write(s -> Forms.call(f, WRITE_PARTS, s, text, 0, text.length(),
+                parts[0], parts[1]), text));
         CallerWrite byParts = new CallerWrite(text, text);
-        j.ask("text: caller's write by parts", written, () -> HubJudgement.write(HubJudgement.writingByCaller(
-                s -> caller(options, null, byParts).write(s, text, 0, text.length(), parts[0], parts[1])), text));
-        j.ask("text: isWritable by parts", writable,
-                () -> HubJudgement.check(() -> f.isWritable(text, 0, text.length(), parts[0], parts[1])));
+        j.ask("text by a caller", written, () -> HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byParts), WRITE_PARTS, s, text, 0, text.length(), parts[0],
+                        parts[1])), text));
+        j.ask("text", writable, () -> HubJudgement.check(() -> Forms.check(f, WRITABLE_PARTS, text, 0, text.length(),
+                parts[0], parts[1])));
         StringBuilder buffer = new StringBuilder(BEFORE + text + AFTER);
         int from = BEFORE.length();
         int to = from + text.length();
         int[] ranged = HubJudgement.parts(buffer, from, to);
-        j.ask("text: write by parts of a range", written,
-                () -> HubJudgement.write(s -> f.write(s, buffer, from, to, ranged[0], ranged[1]), text, from));
+        j.ask("text", written, () -> HubJudgement.write(s -> Forms.call(f, WRITE_PARTS, s, buffer, from, to, ranged[0],
+                ranged[1]), text, from));
         CallerWrite byRange = new CallerWrite(null, text);
-        j.ask("text: caller's write by parts of a range", written, () -> HubJudgement.write(HubJudgement.writingByCaller(
-                s -> caller(options, null, byRange).write(s, buffer, from, to, ranged[0], ranged[1])), text));
-        j.ask("text: isWritable by parts of a range", writable,
-                () -> HubJudgement.check(() -> f.isWritable(buffer, from, to, ranged[0], ranged[1])));
+        j.ask("text by a caller", written, () -> HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byRange), WRITE_PARTS, s, buffer, from, to, ranged[0],
+                        ranged[1])), text));
+        j.ask("text", writable, () -> HubJudgement.check(() -> Forms.check(f, WRITABLE_PARTS, buffer, from, to,
+                ranged[0], ranged[1])));
     }
 
     /**
@@ -563,28 +640,26 @@ class HubVectorsTest {
         MediaTypeFormat f = builder(options).build();
         Answer writable = HubJudgement.whether(expected.isValue());
         int[] parts = HubJudgement.parts(canonical, 0, canonical.length());
-        j.ask(stage + ": write(StringBuilder, MediaType)", expected, () -> HubJudgement.write(s -> f.write(s, value),
-                null));
+        j.ask(stage, expected, () -> HubJudgement.write(s -> Forms.call(f, WRITE, s, value), null));
         CallerWrite byValue = new CallerWrite(null, canonical);
-        j.ask(stage + ": caller's write(StringBuilder, MediaType)", expected,
-                () -> HubJudgement.write(HubJudgement.writingByCaller(s -> caller(options, null, byValue).write(s, value)),
-                        null));
-        j.ask(stage + ": isWritable(MediaType)", writable, () -> HubJudgement.check(() -> f.isWritable(value)));
-        j.ask(stage + ": write by parts of the canonical text", expected, () -> HubJudgement.write(s -> f.write(s,
-                canonical, 0, canonical.length(), parts[0], parts[1]), canonical));
+        j.ask(stage + " by a caller", expected, () -> HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byValue), WRITE, s, value)), null));
+        j.ask(stage, writable, () -> HubJudgement.check(() -> Forms.check(f, WRITABLE, value)));
+        j.ask(stage, expected, () -> HubJudgement.write(s -> Forms.call(f, WRITE_PARTS, s, canonical, 0,
+                canonical.length(), parts[0], parts[1]), canonical));
         CallerWrite byParts = new CallerWrite(canonical, canonical);
-        j.ask(stage + ": caller's write by parts of the canonical text", expected, () -> HubJudgement.write(
-                HubJudgement.writingByCaller(s -> caller(options, null, byParts).write(s, canonical, 0,
-                        canonical.length(), parts[0], parts[1])), canonical));
-        j.ask(stage + ": isWritable by parts of the canonical text", writable, () -> HubJudgement.check(
-                () -> f.isWritable(canonical, 0, canonical.length(), parts[0], parts[1])));
+        j.ask(stage + " by a caller", expected, () -> HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byParts), WRITE_PARTS, s, canonical, 0, canonical.length(),
+                        parts[0], parts[1])), canonical));
+        j.ask(stage, writable, () -> HubJudgement.check(() -> Forms.check(f, WRITABLE_PARTS, canonical, 0,
+                canonical.length(), parts[0], parts[1])));
     }
 
     private static void plainWrites(MediaType value, Answer expected, Judgement j) {
-        j.ask("plain: STANDARD.write(StringBuilder, MediaType)", expected,
-                () -> HubJudgement.write(s -> MediaTypeFormat.STANDARD.write(s, value), null));
-        j.ask("plain: STANDARD.isWritable(MediaType)", HubJudgement.whether(expected.isValue()),
-                () -> HubJudgement.check(() -> MediaTypeFormat.STANDARD.isWritable(value)));
+        MediaTypeFormat standard = MediaTypeFormat.STANDARD;
+        j.ask("plain", expected, () -> HubJudgement.write(s -> Forms.call(standard, WRITE, s, value), null));
+        j.ask("plain", HubJudgement.whether(expected.isValue()),
+                () -> HubJudgement.check(() -> Forms.check(standard, WRITABLE, value)));
     }
 
     private static void plainReads(Case c, Judgement j) {
@@ -594,19 +669,18 @@ class HubVectorsTest {
         int from = BEFORE.length();
         int to = from + text.length();
         MediaTypeFormat standard = MediaTypeFormat.STANDARD;
-        j.ask("plain: STANDARD.readMediaType(String)", read, () -> read(() -> standard.readMediaType(text), text, 0));
-        j.ask("plain: STANDARD.readMediaType(CharBuffer, from, to)", read,
-                () -> read(() -> standard.readMediaType(CharBuffer.wrap(buffer), from, to), text, from));
-        j.ask("plain: STANDARD.tryReadMediaType(String)", HubJudgement.quiet(c),
-                () -> HubJudgement.quiet(() -> standard.tryReadMediaType(text), HubJudgement::mediaType, text));
-        j.ask("plain: STANDARD.isValid(String)", HubJudgement.whether(c.accepted() != null),
-                () -> HubJudgement.check(() -> standard.isValid(text)));
-        j.ask("plain: HeldMediaTypes.COMMON.parse(String)", read, () -> read(() -> HeldMediaTypes.COMMON.parse(text),
-                text, 0));
-        j.ask("plain: HeldMediaTypes.COMMON.parse(StringBuilder, from, to)", read,
-                () -> read(() -> HeldMediaTypes.COMMON.parse(new StringBuilder(buffer), from, to), text, from));
-        j.ask("plain: STANDARD.write(StringBuilder, String)", c.accepted() != null ? Answer.value(text) : read,
-                () -> HubJudgement.write(s -> standard.write(s, text), text));
+        HeldMediaTypes common = HeldMediaTypes.COMMON;
+        j.ask("plain", read, () -> read(() -> Forms.call(standard, READ, text), text, 0));
+        j.ask("plain", read, () -> read(() -> Forms.call(standard, READ_RANGE, CharBuffer.wrap(buffer), from, to), text,
+                from));
+        j.ask("plain", HubJudgement.quiet(c), () -> quiet(() -> Forms.quiet(standard, TRY_READ, text), text));
+        j.ask("plain", HubJudgement.whether(c.accepted() != null),
+                () -> HubJudgement.check(() -> Forms.check(standard, VALID, text)));
+        j.ask("plain", read, () -> read(() -> Forms.call(common, PARSE, text), text, 0));
+        j.ask("plain", read, () -> read(() -> Forms.call(common, PARSE_RANGE, new StringBuilder(buffer), from, to),
+                text, from));
+        j.ask("plain", c.accepted() != null ? Answer.value(text) : read,
+                () -> HubJudgement.write(s -> Forms.call(standard, WRITE_STRING, s, text), text));
     }
 
     /** A case of a text: every read and every write of it, then the writes of the value read, or read again. */
@@ -648,17 +722,17 @@ class HubVectorsTest {
         }
         // The parts are of the runner's own canonical text, so that a case's written is held by the write alone.
         writes("written", value, HubJudgement.canonical(c.accepted()), c.options(), expected, j);
-        j.ask("written: toString", Answer.value(c.written()), () -> Answer.value(value.toString()));
+        j.ask("written", Answer.value(c.written()), () -> Answer.value(Forms.call(value, TO_STRING)));
         if (c.options() == null) {
             plainWrites(value, expected, j);
         }
         if (broken != null && c.options() != null && c.options().containsKey(broken)) {
             Map<String, Object> unbounded = HubJudgement.without(c.options(), Set.of(broken));
             MediaTypeFormat f = builder(unbounded).build();
-            j.ask("unbounded: write(StringBuilder, MediaType)", Answer.value(c.written()),
-                    () -> HubJudgement.write(s -> f.write(s, value), null));
-            j.ask("unbounded: isWritable(MediaType)", HubJudgement.whether(true),
-                    () -> HubJudgement.check(() -> f.isWritable(value)));
+            j.ask("unbounded", Answer.value(c.written()), () -> HubJudgement.write(s -> Forms.call(f, WRITE, s, value),
+                    null));
+            j.ask("unbounded", HubJudgement.whether(true), () -> HubJudgement.check(() -> Forms.check(f, WRITABLE,
+                    value)));
         }
     }
 
@@ -670,8 +744,9 @@ class HubVectorsTest {
     private static void again(Case c, Judgement j) {
         MediaTypeFormat lengths = builder(HubJudgement.without(c.options(), ON_THE_VALUE)).build();
         MediaType[] value = new MediaType[1];
-        j.ask("again: readMediaType under the lengths alone", Answer.value("a media type"), () -> HubJudgement.outcome(
-                () -> value[0] = lengths.readMediaType(c.input()), read -> "a media type", c.input(), 0));
+        j.ask("again", Answer.value("a media type"), () -> HubJudgement.outcome(
+                () -> value[0] = (MediaType) Forms.call(lengths, READ, c.input()), read -> "a media type", c.input(),
+                0));
         if (value[0] == null) {
             return;
         }
@@ -688,8 +763,8 @@ class HubVectorsTest {
         String spelled = HubJudgement.respelled(c.value());
         int[] parts = HubJudgement.parts(spelled, 0, spelled.length());
         MediaType[] made = new MediaType[1];
-        j.ask("made: MediaType.of", Answer.value(c.value()), () -> HubJudgement.outcome(
-                () -> made[0] = MediaType.of(spelled, 0, spelled.length(), parts[0], parts[1]),
+        j.ask("made", Answer.value(c.value()), () -> HubJudgement.outcome(
+                () -> made[0] = (MediaType) Forms.call(null, OF, spelled, 0, spelled.length(), parts[0], parts[1]),
                 HubJudgement::mediaType, spelled, 0));
         if (made[0] == null) {
             return;
@@ -702,7 +777,7 @@ class HubVectorsTest {
         Answer expected = c.written() != null ? Answer.value(c.written())
                 : HubJudgement.refused(c.refused(), c.options(), Kind.SYNTAX, false);
         writes("value", made[0], canonical, c.options(), expected, j);
-        j.ask("value: toString", Answer.value(canonical), () -> Answer.value(made[0].toString()));
+        j.ask("value", Answer.value(canonical), () -> Answer.value(Forms.call(made[0], TO_STRING)));
         if (c.options() == null) {
             plainWrites(made[0], expected, j);
         }

@@ -68,53 +68,66 @@ final class FieldGrammarVectors {
 
     private static final List<String> SEQUENCES = List.of("String", "StringBuilder", "CharBuffer");
 
+    /** A form of the field grammar, by its name and its parameters. */
+    private static String form(String name, String parameters) {
+        return "FieldGrammar." + name + "(" + parameters + ")";
+    }
+
+    private static final String TEXT = "CharSequence";
+    private static final String RANGE = "CharSequence, int, int";
+
     /** Every question a case of the field grammar's {@code c.format()} requires, by name. */
     static List<String> required(Case c) {
         List<String> names = new ArrayList<>();
         switch (c.format()) {
-            case "tchar" -> names.add("check: isTchar(int)");
-            case "ows-char" -> names.add("check: isOwsChar(int)");
-            case "token" -> whole(names, "isToken");
-            case "field-name" -> whole(names, "isFieldName");
-            case "token-end" -> whole(names, "tokenEnd");
-            case "token-start" -> whole(names, "tokenStart");
-            case "ows-end" -> whole(names, "owsEnd");
-            case "ows-start" -> whole(names, "owsStart");
+            case "tchar" -> names.add(Forms.named("check", form("isTchar", "int")));
+            case "ows-char" -> names.add(Forms.named("check", form("isOwsChar", "int")));
+            case "token" -> whole(names, form("isToken", TEXT), form("isToken", RANGE));
+            case "field-name" -> whole(names, form("isFieldName", TEXT), form("isFieldName", RANGE));
+            case "token-end" -> whole(names, form("tokenEnd", RANGE), form("tokenEnd", RANGE));
+            case "token-start" -> whole(names, form("tokenStart", RANGE), form("tokenStart", RANGE));
+            case "ows-end" -> whole(names, form("owsEnd", RANGE), form("owsEnd", RANGE));
+            case "ows-start" -> whole(names, form("owsStart", RANGE), form("owsStart", RANGE));
             case "quoted-string" -> reads(names, "QuotedString");
             case "field-value" -> reads(names, "FieldValue");
-            case "token-or-quoted-string" -> SEQUENCES.forEach(s -> names.add("write: tokenOrQuotedString(" + s + ")"));
+            case "token-or-quoted-string" -> SEQUENCES.forEach(s -> names.add(Forms.named("write",
+                    Forms.of(form("tokenOrQuotedString", TEXT), s))));
             default -> names.add("no question of the format " + c.format());
         }
         return names;
     }
 
-    private static void whole(List<String> names, String name) {
-        names.add("read: " + name + "(String)");
-        names.add("read: " + name + "(StringBuilder)");
-        SEQUENCES.forEach(s -> names.add("read: " + name + "(" + s + ", from, to)"));
+    private static void whole(List<String> names, String whole, String ranged) {
+        names.add(Forms.named("read", Forms.of(whole, "String")));
+        names.add(Forms.named("read", Forms.of(whole, "StringBuilder")));
+        SEQUENCES.forEach(s -> names.add(Forms.named("read", Forms.range(ranged, s))));
     }
 
     private static void reads(List<String> names, String name) {
-        names.addAll(List.of("read: parse" + name + "(String)", "read: parse" + name + "(StringBuilder)",
-                "quiet: tryParse" + name + "(String)", "check: is" + name + "(String)"));
+        Reads r = new Reads(name, "");
+        for (String form : List.of(r.parse(), r.tryParse(), r.is())) {
+            names.add(Forms.named(form.startsWith("FieldGrammar.parse") ? "read" : form.contains("tryParse") ? "quiet"
+                    : "check", Forms.of(form, "String")));
+        }
+        names.add(Forms.named("read", Forms.of(r.parse(), "StringBuilder")));
         for (String s : SEQUENCES) {
-            String range = "(" + s + ", from, to)";
-            names.addAll(List.of("read: parse" + name + range, "quiet: tryParse" + name + range,
-                    "check: is" + name + range));
+            names.addAll(List.of(Forms.named("read", Forms.range(r.parseRange(), s)),
+                    Forms.named("quiet", Forms.range(r.tryParseRange(), s)),
+                    Forms.named("check", Forms.range(r.isRange(), s))));
         }
     }
 
     /** Asks the library every question of the case. */
     static void ask(Case c, Judgement j) {
         switch (c.format()) {
-            case "tchar" -> character(c, j, "check: isTchar(int)", FieldGrammar::isTchar);
-            case "ows-char" -> character(c, j, "check: isOwsChar(int)", FieldGrammar::isOwsChar);
-            case "token" -> whether(c, j, "isToken", "a", FieldGrammar::isToken, FieldGrammar::isToken);
-            case "field-name" -> whether(c, j, "isFieldName", "a", FieldGrammar::isFieldName, FieldGrammar::isFieldName);
-            case "token-end" -> index(c, j, "tokenEnd", "a", FieldGrammar::tokenEnd);
-            case "token-start" -> index(c, j, "tokenStart", "a", FieldGrammar::tokenStart);
-            case "ows-end" -> index(c, j, "owsEnd", " ", FieldGrammar::owsEnd);
-            case "ows-start" -> index(c, j, "owsStart", " ", FieldGrammar::owsStart);
+            case "tchar" -> character(c, j, form("isTchar", "int"));
+            case "ows-char" -> character(c, j, form("isOwsChar", "int"));
+            case "token" -> whether(c, j, form("isToken", TEXT), form("isToken", RANGE), "a");
+            case "field-name" -> whether(c, j, form("isFieldName", TEXT), form("isFieldName", RANGE), "a");
+            case "token-end" -> index(c, j, form("tokenEnd", RANGE), "a", "a");
+            case "token-start" -> index(c, j, form("tokenStart", RANGE), "a", " ");
+            case "ows-end" -> index(c, j, form("owsEnd", RANGE), " ", " ");
+            case "ows-start" -> index(c, j, form("owsStart", RANGE), " ", "a");
             case "quoted-string" -> read(c, j, QUOTED_STRING);
             case "field-value" -> read(c, j, FIELD_VALUE);
             case "token-or-quoted-string" -> write(c, j);
@@ -122,62 +135,63 @@ final class FieldGrammarVectors {
         }
     }
 
-    private interface Ranged<T> {
-        T ask(CharSequence text, int from, int to);
-    }
-
-    /** The case's text inside {@code about}, which begins with a character beyond U+FFFF, over each kind of sequence. */
+    /**
+     * The case's text after a character beyond U+FFFF and {@code before}, and before {@code after}, over each kind of
+     * sequence.
+     */
     private record Buffer(String name, CharSequence text, int from, int to) {
 
         static List<Buffer> about(String text, String about) {
+            return about(text, about, about);
+        }
+
+        static List<Buffer> about(String text, String about, String after) {
             String before = PAIR + about;
-            String buffer = before + text + about;
+            String buffer = before + text + after;
             int from = before.length();
             int to = from + text.length();
             return List.of(new Buffer("String", buffer, from, to),
                     new Buffer("StringBuilder", new StringBuilder(buffer), from, to),
                     new Buffer("CharBuffer", CharBuffer.wrap(buffer), from, to));
         }
-
-        String range() {
-            return "(" + name + ", from, to)";
-        }
     }
 
-    private static void character(Case c, Judgement j, String name, Function<Integer, Boolean> question) {
+    private static void character(Case c, Judgement j, String form) {
         String text = c.input();
         if (text.isEmpty() || text.codePointCount(0, text.length()) != 1) {
             j.fault("fault of the suite: the input is not one code point");
             return;
         }
-        j.ask(name, Answer.value(c.accepted()), () -> HubJudgement.check(() -> question.apply(text.codePointAt(0))));
+        j.ask("check", Answer.value(c.accepted()), () -> HubJudgement.check(() -> Forms.check(null, form,
+                text.codePointAt(0))));
     }
 
-    private static void whether(Case c, Judgement j, String name, String about, Function<CharSequence, Boolean> whole,
-                                Ranged<Boolean> ranged) {
+    private static void whether(Case c, Judgement j, String whole, String ranged, String about) {
         Answer expected = Answer.value(c.accepted());
-        j.ask("read: " + name + "(String)", expected, () -> HubJudgement.check(() -> whole.apply(c.input())));
-        j.ask("read: " + name + "(StringBuilder)", expected,
-                () -> HubJudgement.check(() -> whole.apply(new StringBuilder(c.input()))));
+        j.ask("read", expected, () -> HubJudgement.check(() -> Forms.check(null, whole, c.input())));
+        j.ask("read", expected, () -> HubJudgement.check(() -> Forms.check(null, whole,
+                new StringBuilder(c.input()))));
         for (Buffer b : Buffer.about(c.input(), about)) {
-            j.ask("read: " + name + b.range(), expected,
-                    () -> HubJudgement.check(() -> ranged.ask(b.text(), b.from(), b.to())));
+            j.ask("read", expected, () -> HubJudgement.check(() -> Forms.check(null, ranged, b.text(), b.from(),
+                    b.to())));
         }
     }
 
     /**
-     * A run's index, whole and ranged. {@code about} is of the run's own characters, so that a run read past the range
-     * ends or begins beyond it.
+     * A run's index, whole and ranged. {@code about}, before the range, is of the run's own characters, so that a run
+     * read back past the range's start begins beyond it; {@code after} is of them where the run is read forward, so
+     * that one read past the range's end ends beyond it, and of none where it is read back from the end, so that one
+     * read back from past the range's end finds no run.
      */
-    private static void index(Case c, Judgement j, String name, String about, Ranged<Integer> question) {
+    private static void index(Case c, Judgement j, String form, String about, String after) {
         String text = c.input();
         Answer expected = Answer.value(HubSuite.integer(c.accepted()));
-        j.ask("read: " + name + "(String)", expected, () -> at(text, question.ask(text, 0, text.length()), 0));
-        j.ask("read: " + name + "(StringBuilder)", expected,
-                () -> at(text, question.ask(new StringBuilder(text), 0, text.length()), 0));
-        for (Buffer b : Buffer.about(text, about)) {
-            j.ask("read: " + name + b.range(), expected,
-                    () -> at(text, question.ask(b.text(), b.from(), b.to()), b.from()));
+        j.ask("read", expected, () -> at(text, (Integer) Forms.call(null, form, text, 0, text.length()), 0));
+        j.ask("read", expected, () -> at(text, (Integer) Forms.call(null, form, new StringBuilder(text), 0,
+                text.length()), 0));
+        for (Buffer b : Buffer.about(text, about, after)) {
+            j.ask("read", expected, () -> at(text, (Integer) Forms.call(null, form, b.text(), b.from(), b.to()),
+                    b.from()));
         }
     }
 
@@ -191,21 +205,40 @@ final class FieldGrammarVectors {
     }
 
     /**
-     * A read's three forms, each whole and over a range. {@code about} stands on each side of a range: a quote, which a
-     * quoted string read past the range would close on, or a space, which a field value read past it would hold.
+     * A read's three forms, each whole and over a range, by the name they share. {@code about} stands on each side of
+     * a range: a quote, which a quoted string read past the range would close on, or a space, which a field value read
+     * past it would hold.
      */
-    private record Reads(String name, String about, Function<CharSequence, String> parse, Ranged<String> parseRange,
-                         Function<CharSequence, Optional<String>> tryParse, Ranged<Optional<String>> tryParseRange,
-                         Function<CharSequence, Boolean> is, Ranged<Boolean> isRange) {
+    private record Reads(String name, String about) {
+
+        String parse() {
+            return form("parse" + name, TEXT);
+        }
+
+        String parseRange() {
+            return form("parse" + name, RANGE);
+        }
+
+        String tryParse() {
+            return form("tryParse" + name, TEXT);
+        }
+
+        String tryParseRange() {
+            return form("tryParse" + name, RANGE);
+        }
+
+        String is() {
+            return form("is" + name, TEXT);
+        }
+
+        String isRange() {
+            return form("is" + name, RANGE);
+        }
     }
 
-    private static final Reads QUOTED_STRING = new Reads("QuotedString", "\"", FieldGrammar::parseQuotedString,
-            FieldGrammar::parseQuotedString, FieldGrammar::tryParseQuotedString, FieldGrammar::tryParseQuotedString,
-            FieldGrammar::isQuotedString, FieldGrammar::isQuotedString);
+    private static final Reads QUOTED_STRING = new Reads("QuotedString", "\"");
 
-    private static final Reads FIELD_VALUE = new Reads("FieldValue", " ", FieldGrammar::parseFieldValue,
-            FieldGrammar::parseFieldValue, FieldGrammar::tryParseFieldValue, FieldGrammar::tryParseFieldValue,
-            FieldGrammar::isFieldValue, FieldGrammar::isFieldValue);
+    private static final Reads FIELD_VALUE = new Reads("FieldValue", " ");
 
     private static void read(Case c, Judgement j, Reads r) {
         String text = c.input();
@@ -213,20 +246,18 @@ final class FieldGrammarVectors {
         Answer quiet = HubJudgement.quiet(c);
         Answer valid = HubJudgement.whether(c.accepted() != null);
         Function<Object, Object> same = Function.identity();
-        j.ask("read: parse" + r.name() + "(String)", read,
-                () -> HubJudgement.outcome(() -> r.parse().apply(text), same, text, 0));
-        j.ask("read: parse" + r.name() + "(StringBuilder)", read,
-                () -> HubJudgement.outcome(() -> r.parse().apply(new StringBuilder(text)), same, text, 0));
-        j.ask("quiet: tryParse" + r.name() + "(String)", quiet,
-                () -> HubJudgement.quiet(() -> r.tryParse().apply(text), same, text));
-        j.ask("check: is" + r.name() + "(String)", valid, () -> HubJudgement.check(() -> r.is().apply(text)));
+        j.ask("read", read, () -> HubJudgement.outcome(() -> Forms.call(null, r.parse(), text), same, text, 0));
+        j.ask("read", read, () -> HubJudgement.outcome(() -> Forms.call(null, r.parse(), new StringBuilder(text)), same,
+                text, 0));
+        j.ask("quiet", quiet, () -> HubJudgement.quiet(() -> Forms.quiet(null, r.tryParse(), text), same, text));
+        j.ask("check", valid, () -> HubJudgement.check(() -> Forms.check(null, r.is(), text)));
         for (Buffer b : Buffer.about(text, r.about())) {
-            j.ask("read: parse" + r.name() + b.range(), read, () -> HubJudgement.outcome(
-                    () -> r.parseRange().ask(b.text(), b.from(), b.to()), same, text, b.from()));
-            j.ask("quiet: tryParse" + r.name() + b.range(), quiet, () -> HubJudgement.quiet(
-                    () -> r.tryParseRange().ask(b.text(), b.from(), b.to()), same, text));
-            j.ask("check: is" + r.name() + b.range(), valid,
-                    () -> HubJudgement.check(() -> r.isRange().ask(b.text(), b.from(), b.to())));
+            j.ask("read", read, () -> HubJudgement.outcome(() -> Forms.call(null, r.parseRange(), b.text(), b.from(),
+                    b.to()), same, text, b.from()));
+            j.ask("quiet", quiet, () -> HubJudgement.quiet(() -> Forms.quiet(null, r.tryParseRange(), b.text(),
+                    b.from(), b.to()), same, text));
+            j.ask("check", valid, () -> HubJudgement.check(() -> Forms.check(null, r.isRange(), b.text(), b.from(),
+                    b.to())));
         }
     }
 
@@ -238,11 +269,9 @@ final class FieldGrammarVectors {
         String value = (String) c.value();
         Answer expected = c.written() != null ? Answer.value(c.written())
                 : HubJudgement.refused(c.refused(), null, Kind.FIELD, false);
-        List<CharSequence> given = List.of(value, new StringBuilder(value), CharBuffer.wrap(value));
-        for (int i = 0; i < given.size(); i++) {
-            CharSequence sequence = given.get(i);
-            j.ask("write: tokenOrQuotedString(" + SEQUENCES.get(i) + ")", expected,
-                    () -> written(() -> FieldGrammar.tokenOrQuotedString(sequence), value));
+        for (CharSequence sequence : List.of(value, new StringBuilder(value), CharBuffer.wrap(value))) {
+            j.ask("write", expected, () -> written(() -> (String) Forms.call(null, form("tokenOrQuotedString", TEXT),
+                    sequence), value));
         }
     }
 

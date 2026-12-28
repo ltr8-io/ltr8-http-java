@@ -69,25 +69,59 @@ final class AcceptVectors {
 
     private static final List<String> SEQUENCES = List.of("String", "StringBuilder", "CharBuffer");
 
+    private static final String START = "FieldGrammar.listElementStart(CharSequence, int, int)";
+    private static final String END = "FieldGrammar.listElementEnd(CharSequence, int, int)";
+    private static final String READ_ACCEPT = "AcceptFormat.readAccept(CharSequence)";
+    private static final String READ_ACCEPT_RANGE = "AcceptFormat.readAccept(CharSequence, int, int)";
+    private static final String TO_STRING = "Accept.toString()";
+    private static final String WEIGHT = "Accept.weight(MediaType)";
+    private static final String WRITE_ACCEPT = "AcceptFormat.write(StringBuilder, Accept)";
+    private static final String STRING = "AcceptFormat.readString(CharSequence)";
+    private static final String STRING_RANGE = "AcceptFormat.readString(CharSequence, int, int)";
+    private static final String TRY_STRING = "AcceptFormat.tryReadString(CharSequence)";
+    private static final String TRY_STRING_RANGE = "AcceptFormat.tryReadString(CharSequence, int, int)";
+    private static final String WRITE_STRING = "AcceptFormat.write(StringBuilder, String)";
+    private static final String WRITABLE_TEXT = "AcceptFormat.isWritable(CharSequence)";
+
+    private static String of(String form, String host) {
+        return Forms.of(form, host);
+    }
+
+    private static String range(String form, String host) {
+        return Forms.range(form, host);
+    }
+
+    private static String standard(String name) {
+        return name + " on STANDARD";
+    }
+
+    /** The name of a walk of a list: the start of each element, then where it ends, where it has any. */
+    private static String walked(String site, boolean elements, Function<String, String> named) {
+        return elements ? Forms.named(site, named.apply(START), named.apply(END)) : Forms.named(site, named.apply(START));
+    }
+
     /** Every question a case of {@code Accept} or the list rule requires, by name. */
     static List<String> required(Case c) {
         List<String> names = new ArrayList<>();
         switch (c.format()) {
             case "list-elements" -> {
-                names.add("walk: listElements(String)");
-                names.add("walk: listElements(StringBuilder)");
-                SEQUENCES.forEach(s -> names.add("walk: listElements(" + s + ", from, to)"));
+                boolean elements = c.accepted() instanceof List<?> l && !l.isEmpty();
+                names.add(walked("walk", elements, form -> of(form, "String")));
+                names.add(walked("walk", elements, form -> of(form, "StringBuilder")));
+                SEQUENCES.forEach(s -> names.add(walked("walk", elements, form -> range(form, s))));
             }
             case "media-range", "accept" -> formatRequired(c, names);
             case "accept-text" -> {
-                names.add("text: readAccept(String) then toString");
-                names.add("text: readAccept(StringBuilder) then toString");
-                SEQUENCES.forEach(s -> names.add("text: readAccept(" + s + ", from, to) then toString"));
-                names.add("text: write(StringBuilder, Accept)");
+                names.add(Forms.named("text", standard(of(READ_ACCEPT, "String")), TO_STRING));
+                names.add(Forms.named("text", standard(of(READ_ACCEPT, "StringBuilder")), TO_STRING));
+                SEQUENCES.forEach(s -> names.add(Forms.named("text", standard(range(READ_ACCEPT_RANGE, s)),
+                        TO_STRING)));
+                names.add(Forms.named("text", standard(of(READ_ACCEPT, "String")), standard(WRITE_ACCEPT)));
             }
             case "accept-weight" -> {
-                names.add("weight: readAccept(String) then weight");
-                SEQUENCES.forEach(s -> names.add("weight: readAccept(" + s + ", from, to) then weight"));
+                names.add(Forms.named("weight", standard(of(READ_ACCEPT, "String")), WEIGHT));
+                SEQUENCES.forEach(s -> names.add(Forms.named("weight", standard(range(READ_ACCEPT_RANGE, s)),
+                        WEIGHT)));
             }
             default -> names.add("no question of the format " + c.format());
         }
@@ -95,71 +129,66 @@ final class AcceptVectors {
     }
 
     private static void formatRequired(Case c, List<String> names) {
-        boolean field = c.format().equals("accept");
-        String type = field ? "Accept" : "MediaRange";
+        Of of = c.format().equals("accept") ? FIELD : RANGE;
         names.add("options: build");
         String shape = HubJudgement.shape(c);
         if (shape.equals("options")) {
             return;
         }
         if (c.value() != null) {
-            names.add("made: " + (field ? "new Accept(List)" : "MediaRange.read"));
-            names.addAll(writes("value", type));
-            names.add("value: toString");
+            names.add("made: " + (of.field() ? "new Accept(List)" : "MediaRange.read"));
+            names.addAll(writes("value", of));
+            names.add(Forms.named("value", of.toText()));
             if (c.options() == null) {
-                names.addAll(plainWrites(type));
+                names.addAll(plainWrites(of));
             }
             return;
         }
-        String read = field ? "readAccept" : "readMediaRange";
-        String valid = field ? "isValid" : "isValidMediaRange";
-        names.add("read: " + read + "(String)");
-        names.add("read: " + read + "(StringBuilder)");
-        SEQUENCES.forEach(s -> names.add("read: " + read + "(" + s + ", from, to)"));
-        names.add("caller: " + read + "(StringBuilder)");
-        names.add("caller: " + read + "(CharBuffer, from, to)");
-        names.add("quiet: try" + capital(read) + "(String)");
-        SEQUENCES.forEach(s -> names.add("quiet: try" + capital(read) + "(" + s + ", from, to)"));
-        names.add("check: " + valid + "(String)");
-        names.add("check: " + valid + "(StringBuilder, from, to)");
-        if (field) {
-            names.addAll(List.of("read: readString(String)", "read: readString(CharBuffer, from, to)",
-                    "caller: readString(StringBuilder)", "quiet: tryReadString(String)",
-                    "quiet: tryReadString(StringBuilder, from, to)", "text: write(StringBuilder, String)",
-                    "text: caller's write(StringBuilder, String)", "text: isWritable(CharSequence)"));
+        names.add(Forms.named("read", of(of.read(), "String")));
+        names.add(Forms.named("read", of(of.read(), "StringBuilder")));
+        SEQUENCES.forEach(s -> names.add(Forms.named("read", range(of.readRange(), s))));
+        names.add(Forms.named("caller", of(of.read(), "StringBuilder")));
+        names.add(Forms.named("caller", range(of.readRange(), "CharBuffer")));
+        names.add(Forms.named("quiet", of(of.tryRead(), "String")));
+        SEQUENCES.forEach(s -> names.add(Forms.named("quiet", range(of.tryReadRange(), s))));
+        names.add(Forms.named("check", of(of.valid(), "String")));
+        names.add(Forms.named("check", range(of.validRange(), "StringBuilder")));
+        if (of.field()) {
+            names.addAll(List.of(Forms.named("read", of(STRING, "String")),
+                    Forms.named("read", range(STRING_RANGE, "CharBuffer")),
+                    Forms.named("caller", of(STRING, "StringBuilder")), Forms.named("quiet", of(TRY_STRING, "String")),
+                    Forms.named("quiet", range(TRY_STRING_RANGE, "StringBuilder")),
+                    Forms.named("text", of(WRITE_STRING, "String")),
+                    Forms.named("text by a caller", of(WRITE_STRING, "String")),
+                    Forms.named("text", of(WRITABLE_TEXT, "String"))));
         }
         if (c.options() == null) {
-            names.add("plain: STANDARD." + read + "(String)");
-            names.add("plain: STANDARD.try" + capital(read) + "(String)");
+            names.add(Forms.named("plain", standard(of(of.read(), "String"))));
+            names.add(Forms.named("plain", standard(of(of.tryRead(), "String"))));
         }
         if (shape.equals("accepted")) {
-            names.addAll(writes("written", type));
-            names.add("written: toString");
+            names.addAll(writes("written", of));
+            names.add(Forms.named("written", of.toText()));
             if (c.options() == null) {
-                names.addAll(plainWrites(type));
-                if (field) {
+                names.addAll(plainWrites(of));
+                if (of.field()) {
                     names.add("readme: the lenient reading");
                 }
             }
             String broken = HubVectorsTest.outOfBounds(c);
             if (broken != null && c.options() != null && c.options().containsKey(broken)) {
-                names.addAll(List.of("unbounded: write(StringBuilder, " + type + ")",
-                        "unbounded: isWritable(" + type + ")"));
+                names.addAll(List.of(Forms.named("unbounded", of.write()), Forms.named("unbounded", of.writable())));
             }
         }
     }
 
-    private static String capital(String name) {
-        return Character.toUpperCase(name.charAt(0)) + name.substring(1);
+    private static List<String> writes(String stage, Of of) {
+        return List.of(Forms.named(stage, of.write()), Forms.named(stage + " by a caller", of.write()),
+                Forms.named(stage, of.writable()));
     }
 
-    private static List<String> writes(String stage, String type) {
-        return List.of(stage + ": write(StringBuilder, " + type + ")",
-                stage + ": caller's write(StringBuilder, " + type + ")", stage + ": isWritable(" + type + ")");
-    }
-
-    private static List<String> plainWrites(String type) {
-        return List.of("plain: STANDARD.write(StringBuilder, " + type + ")", "plain: STANDARD.isWritable(" + type + ")");
+    private static List<String> plainWrites(Of of) {
+        return List.of(Forms.named("plain", standard(of.write())), Forms.named("plain", standard(of.writable())));
     }
 
     /** Asks the library every question of the case. */
@@ -189,10 +218,6 @@ final class AcceptVectors {
         static List<Buffer> about(String text) {
             return about(text, NAME_CHARACTER, NAME_CHARACTER);
         }
-
-        String range() {
-            return "(" + name + ", from, to)";
-        }
     }
 
     // list-elements
@@ -200,11 +225,10 @@ final class AcceptVectors {
     private static void list(Case c, Judgement j) {
         String text = c.input();
         Answer expected = Answer.value(c.accepted());
-        j.ask("walk: listElements(String)", expected, () -> walk(text, text, 0, text.length(), 0));
-        j.ask("walk: listElements(StringBuilder)", expected,
-                () -> walk(text, new StringBuilder(text), 0, text.length(), 0));
+        j.ask("walk", expected, () -> walk(text, text, 0, text.length(), 0));
+        j.ask("walk", expected, () -> walk(text, new StringBuilder(text), 0, text.length(), 0));
         for (Buffer b : Buffer.about(text, LIST_BEFORE, LIST_AFTER)) {
-            j.ask("walk: listElements" + b.range(), expected, () -> walk(text, b.text(), b.from(), b.to(), b.from()));
+            j.ask("walk", expected, () -> walk(text, b.text(), b.from(), b.to(), b.from()));
         }
     }
 
@@ -215,9 +239,9 @@ final class AcceptVectors {
      */
     private static Answer walk(String text, CharSequence sequence, int from, int to, int offset) {
         List<Map<String, Object>> elements = new ArrayList<>();
-        for (int start = FieldGrammar.listElementStart(sequence, from, to), end; start < to;
-                start = FieldGrammar.listElementStart(sequence, end, to)) {
-            end = FieldGrammar.listElementEnd(sequence, start, to);
+        int start = (Integer) Forms.call(null, START, sequence, from, to);
+        for (int end; start < to; start = (Integer) Forms.call(null, START, sequence, end, to)) {
+            end = (Integer) Forms.call(null, END, sequence, start, to);
             if (start < from || end <= start || end > to) {
                 return Answer.value(elements).besides("the element [" + start + ", " + end + ") of the range ["
                         + from + ", " + to + ")");
@@ -227,7 +251,9 @@ final class AcceptVectors {
             element.put("to", BigInteger.valueOf(Case.codePoints(text, end - offset)));
             elements.add(element);
         }
-        return Answer.value(elements);
+        // Where no element is left, the start is the range's end, and no further.
+        return start == to ? Answer.value(elements) : Answer.value(elements).besides("the walk ended at " + start
+                + ", past the range's end " + to);
     }
 
     // media-range and accept
@@ -265,43 +291,44 @@ final class AcceptVectors {
         return format;
     }
 
-    /** The reads, writes and checks of one of the two formats: a range or a field. */
-    private record Of(boolean field, String read, Function<Object, Object> value) {
+    /** The forms of one of the two formats, a range or a field, each by its signature. */
+    private record Of(boolean field, String name, Function<Object, Object> value) {
 
-        Object read(AcceptFormat f, CharSequence text) {
-            return field ? f.readAccept(text) : f.readMediaRange(text);
+        String read() {
+            return "AcceptFormat.read" + name + "(CharSequence)";
         }
 
-        Object read(AcceptFormat f, CharSequence text, int from, int to) {
-            return field ? f.readAccept(text, from, to) : f.readMediaRange(text, from, to);
+        String readRange() {
+            return "AcceptFormat.read" + name + "(CharSequence, int, int)";
         }
 
-        Optional<?> tryRead(AcceptFormat f, CharSequence text) {
-            return field ? f.tryReadAccept(text) : f.tryReadMediaRange(text);
+        String tryRead() {
+            return "AcceptFormat.tryRead" + name + "(CharSequence)";
         }
 
-        Optional<?> tryRead(AcceptFormat f, CharSequence text, int from, int to) {
-            return field ? f.tryReadAccept(text, from, to) : f.tryReadMediaRange(text, from, to);
+        String tryReadRange() {
+            return "AcceptFormat.tryRead" + name + "(CharSequence, int, int)";
         }
 
-        boolean isValid(AcceptFormat f, CharSequence text) {
-            return field ? f.isValid(text) : f.isValidMediaRange(text);
+        String valid() {
+            return field ? "AcceptFormat.isValid(CharSequence)" : "AcceptFormat.isValidMediaRange(CharSequence)";
         }
 
-        boolean isValid(AcceptFormat f, CharSequence text, int from, int to) {
-            return field ? f.isValid(text, from, to) : f.isValidMediaRange(text, from, to);
+        String validRange() {
+            return field ? "AcceptFormat.isValid(CharSequence, int, int)"
+                    : "AcceptFormat.isValidMediaRange(CharSequence, int, int)";
         }
 
-        void write(AcceptFormat f, StringBuilder sink, Object value) {
-            if (field) {
-                f.write(sink, (Accept) value);
-            } else {
-                f.write(sink, (MediaRange) value);
-            }
+        String write() {
+            return "AcceptFormat.write(StringBuilder, " + type() + ")";
         }
 
-        boolean isWritable(AcceptFormat f, Object value) {
-            return field ? f.isWritable((Accept) value) : f.isWritable((MediaRange) value);
+        String writable() {
+            return "AcceptFormat.isWritable(" + type() + ")";
+        }
+
+        String toText() {
+            return type() + ".toString()";
         }
 
         String type() {
@@ -313,8 +340,8 @@ final class AcceptVectors {
         }
     }
 
-    private static final Of RANGE = new Of(false, "readMediaRange", HubJudgement::range);
-    private static final Of FIELD = new Of(true, "readAccept", HubJudgement::accept);
+    private static final Of RANGE = new Of(false, "MediaRange", HubJudgement::range);
+    private static final Of FIELD = new Of(true, "Accept", HubJudgement::accept);
 
     private static void format(Case c, Judgement j) {
         Of of = c.format().equals("accept") ? FIELD : RANGE;
@@ -345,47 +372,41 @@ final class AcceptVectors {
         Answer read = HubJudgement.read(c, Kind.SYNTAX);
         Answer quiet = HubJudgement.quiet(c);
         Answer valid = HubJudgement.whether(c.accepted() != null);
-        String name = of.read();
-        String tryName = "try" + capital(name);
-        j.ask("read: " + name + "(String)", read, () -> read(() -> of.read(f, text), of, text, 0));
-        j.ask("read: " + name + "(StringBuilder)", read,
-                () -> read(() -> of.read(f, new StringBuilder(text)), of, text, 0));
+        j.ask("read", read, () -> read(() -> Forms.call(f, of.read(), text), of, text, 0));
+        j.ask("read", read, () -> read(() -> Forms.call(f, of.read(), new StringBuilder(text)), of, text, 0));
         for (Buffer b : Buffer.about(text)) {
-            j.ask("read: " + name + b.range(), read,
-                    () -> read(() -> of.read(f, b.text(), b.from(), b.to()), of, text, b.from()));
+            j.ask("read", read, () -> read(() -> Forms.call(f, of.readRange(), b.text(), b.from(), b.to()), of, text,
+                    b.from()));
         }
         StringBuilder whole = new StringBuilder(text);
         CallerRead byWhole = new CallerRead(whole, 0, text.length());
-        j.ask("caller: " + name + "(StringBuilder)", read, () -> read(() -> HubJudgement.byCaller(
-                () -> of.read(caller(options, byWhole, null), whole)), of, text, 0));
+        j.ask("caller", read, () -> read(() -> HubJudgement.byCaller(
+                () -> Forms.call(caller(options, byWhole, null), of.read(), whole)), of, text, 0));
         Buffer ranged = Buffer.about(text).get(2);
         CallerRead byRange = new CallerRead(ranged.text(), ranged.from(), ranged.to());
-        j.ask("caller: " + name + "(CharBuffer, from, to)", read, () -> read(() -> HubJudgement.byCaller(
-                () -> of.read(caller(options, byRange, null), ranged.text(), ranged.from(), ranged.to())), of, text,
-                ranged.from()));
+        j.ask("caller", read, () -> read(() -> HubJudgement.byCaller(() -> Forms.call(caller(options, byRange, null),
+                of.readRange(), ranged.text(), ranged.from(), ranged.to())), of, text, ranged.from()));
 
         // A quiet read is asked of a format whose refusal answers what it is handed, so that one that consults it fails.
         AcceptFormat q = caller(options, new CallerRead("", 0, 0), null);
-        j.ask("quiet: " + tryName + "(String)", quiet, () -> HubJudgement.quiet(() -> of.tryRead(q, text), of.value(),
-                text));
+        j.ask("quiet", quiet, () -> HubJudgement.quiet(() -> Forms.quiet(q, of.tryRead(), text), of.value(), text));
         for (Buffer b : Buffer.about(text)) {
-            j.ask("quiet: " + tryName + b.range(), quiet,
-                    () -> HubJudgement.quiet(() -> of.tryRead(q, b.text(), b.from(), b.to()), of.value(), text));
+            j.ask("quiet", quiet, () -> HubJudgement.quiet(() -> Forms.quiet(q, of.tryReadRange(), b.text(), b.from(),
+                    b.to()), of.value(), text));
         }
-        String validName = of.field() ? "isValid" : "isValidMediaRange";
-        j.ask("check: " + validName + "(String)", valid, () -> HubJudgement.check(() -> of.isValid(q, text)));
+        j.ask("check", valid, () -> HubJudgement.check(() -> Forms.check(q, of.valid(), text)));
         Buffer checked = Buffer.about(text).get(1);
-        j.ask("check: " + validName + "(StringBuilder, from, to)", valid, () -> HubJudgement.check(
-                () -> of.isValid(q, checked.text(), checked.from(), checked.to())));
+        j.ask("check", valid, () -> HubJudgement.check(() -> Forms.check(q, of.validRange(), checked.text(),
+                checked.from(), checked.to())));
 
         if (of.field()) {
             fieldText(c, j, f, q);
         }
         if (options == null) {
             AcceptFormat standard = AcceptFormat.STANDARD;
-            j.ask("plain: STANDARD." + name + "(String)", read, () -> read(() -> of.read(standard, text), of, text, 0));
-            j.ask("plain: STANDARD." + tryName + "(String)", quiet,
-                    () -> HubJudgement.quiet(() -> of.tryRead(standard, text), of.value(), text));
+            j.ask("plain", read, () -> read(() -> Forms.call(standard, of.read(), text), of, text, 0));
+            j.ask("plain", quiet, () -> HubJudgement.quiet(() -> Forms.quiet(standard, of.tryRead(), text), of.value(),
+                    text));
         }
     }
 
@@ -396,25 +417,24 @@ final class AcceptVectors {
         Answer string = c.accepted() != null ? Answer.value(text) : HubJudgement.read(c, Kind.SYNTAX);
         Answer quietString = c.accepted() != null ? Answer.value(text) : Answer.nothing();
         Function<Object, Object> same = Function.identity();
-        j.ask("read: readString(String)", string, () -> HubJudgement.outcome(() -> f.readString(text), same, text, 0));
+        j.ask("read", string, () -> HubJudgement.outcome(() -> Forms.call(f, STRING, text), same, text, 0));
         Buffer ranged = Buffer.about(text).get(2);
-        j.ask("read: readString(CharBuffer, from, to)", string, () -> HubJudgement.outcome(
-                () -> f.readString(ranged.text(), ranged.from(), ranged.to()), same, text, ranged.from()));
+        j.ask("read", string, () -> HubJudgement.outcome(() -> Forms.call(f, STRING_RANGE, ranged.text(),
+                ranged.from(), ranged.to()), same, text, ranged.from()));
         StringBuilder whole = new StringBuilder(text);
         CallerRead byString = new CallerRead(whole, 0, text.length());
-        j.ask("caller: readString(StringBuilder)", string, () -> HubJudgement.outcome(() -> HubJudgement.byCaller(
-                () -> caller(options, byString, null).readString(whole)), same, text, 0));
-        j.ask("quiet: tryReadString(String)", quietString,
-                () -> HubJudgement.quiet(() -> q.tryReadString(text), same, text));
+        j.ask("caller", string, () -> HubJudgement.outcome(() -> HubJudgement.byCaller(
+                () -> Forms.call(caller(options, byString, null), STRING, whole)), same, text, 0));
+        j.ask("quiet", quietString, () -> HubJudgement.quiet(() -> Forms.quiet(q, TRY_STRING, text), same, text));
         Buffer held = Buffer.about(text).get(1);
-        j.ask("quiet: tryReadString(StringBuilder, from, to)", quietString, () -> HubJudgement.quiet(
-                () -> q.tryReadString(held.text(), held.from(), held.to()), same, text));
-        j.ask("text: write(StringBuilder, String)", string, () -> HubJudgement.write(s -> f.write(s, text), text));
+        j.ask("quiet", quietString, () -> HubJudgement.quiet(() -> Forms.quiet(q, TRY_STRING_RANGE, held.text(),
+                held.from(), held.to()), same, text));
+        j.ask("text", string, () -> HubJudgement.write(s -> Forms.call(f, WRITE_STRING, s, text), text));
         CallerWrite byText = new CallerWrite(text);
-        j.ask("text: caller's write(StringBuilder, String)", string, () -> HubJudgement.write(
-                HubJudgement.writingByCaller(s -> caller(options, null, byText).write(s, text)), text));
-        j.ask("text: isWritable(CharSequence)", HubJudgement.whether(c.accepted() != null),
-                () -> HubJudgement.check(() -> f.isWritable(text)));
+        j.ask("text by a caller", string, () -> HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byText), WRITE_STRING, s, text)), text));
+        j.ask("text", HubJudgement.whether(c.accepted() != null),
+                () -> HubJudgement.check(() -> Forms.check(f, WRITABLE_TEXT, text)));
     }
 
     /**
@@ -424,22 +444,19 @@ final class AcceptVectors {
     private static void writes(String stage, Of of, Object value, Map<String, Object> options, Answer expected,
                                Judgement j) {
         AcceptFormat f = builder(options).build();
-        String type = of.type();
-        j.ask(stage + ": write(StringBuilder, " + type + ")", expected,
-                () -> HubJudgement.write(s -> of.write(f, s, value), null));
+        j.ask(stage, expected, () -> HubJudgement.write(s -> Forms.call(f, of.write(), s, value), null));
         CallerWrite byValue = new CallerWrite(null);
-        j.ask(stage + ": caller's write(StringBuilder, " + type + ")", expected, () -> HubJudgement.write(
-                HubJudgement.writingByCaller(s -> of.write(caller(options, null, byValue), s, value)), null));
-        j.ask(stage + ": isWritable(" + type + ")", HubJudgement.whether(expected.isValue()),
-                () -> HubJudgement.check(() -> of.isWritable(f, value)));
+        j.ask(stage + " by a caller", expected, () -> HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byValue), of.write(), s, value)), null));
+        j.ask(stage, HubJudgement.whether(expected.isValue()),
+                () -> HubJudgement.check(() -> Forms.check(f, of.writable(), value)));
     }
 
     private static void plainWrites(Of of, Object value, Answer expected, Judgement j) {
-        String type = of.type();
-        j.ask("plain: STANDARD.write(StringBuilder, " + type + ")", expected,
-                () -> HubJudgement.write(s -> of.write(AcceptFormat.STANDARD, s, value), null));
-        j.ask("plain: STANDARD.isWritable(" + type + ")", HubJudgement.whether(expected.isValue()),
-                () -> HubJudgement.check(() -> of.isWritable(AcceptFormat.STANDARD, value)));
+        AcceptFormat standard = AcceptFormat.STANDARD;
+        j.ask("plain", expected, () -> HubJudgement.write(s -> Forms.call(standard, of.write(), s, value), null));
+        j.ask("plain", HubJudgement.whether(expected.isValue()),
+                () -> HubJudgement.check(() -> Forms.check(standard, of.writable(), value)));
     }
 
     /**
@@ -450,7 +467,8 @@ final class AcceptVectors {
     private static void written(Case c, Of of, Judgement j) {
         Object value;
         try {
-            value = of.read(builder(c.options()).build(), c.input());
+            value = c.format().equals("accept") ? builder(c.options()).build().readAccept(c.input())
+                    : builder(c.options()).build().readMediaRange(c.input());
         } catch (RuntimeException e) {
             j.fault("the value read could not be read to be written: " + e);
             return;
@@ -465,7 +483,7 @@ final class AcceptVectors {
             HubJudgement.spelling(c.id());
         }
         writes("written", of, value, c.options(), expected, j);
-        j.ask("written: toString", Answer.value(c.written()), () -> Answer.value(value.toString()));
+        j.ask("written", Answer.value(c.written()), () -> Answer.value(Forms.call(value, of.toText())));
         if (c.options() == null) {
             plainWrites(of, value, expected, j);
             if (of.field()) {
@@ -476,10 +494,10 @@ final class AcceptVectors {
         }
         if (broken != null && c.options() != null && c.options().containsKey(broken)) {
             AcceptFormat f = builder(HubJudgement.without(c.options(), Set.of(broken))).build();
-            j.ask("unbounded: write(StringBuilder, " + of.type() + ")", Answer.value(c.written()),
-                    () -> HubJudgement.write(s -> of.write(f, s, value), null));
-            j.ask("unbounded: isWritable(" + of.type() + ")", HubJudgement.whether(true),
-                    () -> HubJudgement.check(() -> of.isWritable(f, value)));
+            j.ask("unbounded", Answer.value(c.written()),
+                    () -> HubJudgement.write(s -> Forms.call(f, of.write(), s, value), null));
+            j.ask("unbounded", HubJudgement.whether(true),
+                    () -> HubJudgement.check(() -> Forms.check(f, of.writable(), value)));
         }
     }
 
@@ -502,7 +520,7 @@ final class AcceptVectors {
         Answer expected = c.written() != null ? Answer.value(c.written())
                 : HubJudgement.refused(c.refused(), c.options(), Kind.SYNTAX, false);
         writes("value", of, made[0], c.options(), expected, j);
-        j.ask("value: toString", Answer.value(canonical), () -> Answer.value(made[0].toString()));
+        j.ask("value", Answer.value(canonical), () -> Answer.value(Forms.call(made[0], of.toText())));
         if (c.options() == null) {
             plainWrites(of, made[0], expected, j);
         }
@@ -527,15 +545,15 @@ final class AcceptVectors {
         String text = c.input();
         Answer expected = Answer.value(c.accepted());
         AcceptFormat standard = AcceptFormat.STANDARD;
-        j.ask("text: readAccept(String) then toString", expected, () -> canonical(() -> standard.readAccept(text)));
-        j.ask("text: readAccept(StringBuilder) then toString", expected,
-                () -> canonical(() -> standard.readAccept(new StringBuilder(text))));
+        j.ask("text", expected, () -> canonical(() -> (Accept) Forms.call(standard, READ_ACCEPT, text)));
+        j.ask("text", expected,
+                () -> canonical(() -> (Accept) Forms.call(standard, READ_ACCEPT, new StringBuilder(text))));
         for (Buffer b : Buffer.about(text)) {
-            j.ask("text: readAccept" + b.range() + " then toString", expected,
-                    () -> canonical(() -> standard.readAccept(b.text(), b.from(), b.to())));
+            j.ask("text", expected, () -> canonical(() -> (Accept) Forms.call(standard, READ_ACCEPT_RANGE, b.text(),
+                    b.from(), b.to())));
         }
-        j.ask("text: write(StringBuilder, Accept)", expected,
-                () -> HubJudgement.write(s -> standard.write(s, standard.readAccept(text)), null));
+        j.ask("text", expected, () -> HubJudgement.write(s -> Forms.call(standard, WRITE_ACCEPT, s,
+                Forms.call(standard, READ_ACCEPT, text)), null));
     }
 
     /** Writes and reads a value again, whatever the length the case read it under. */
@@ -544,7 +562,7 @@ final class AcceptVectors {
     /** The canonical text of the field read, which reads back to the same ranges, or what else it is besides. */
     private static Answer canonical(Supplier<Accept> read) {
         Accept accept = read.get();
-        String text = accept.toString();
+        String text = (String) Forms.call(accept, TO_STRING);
         return accept.equals(WIDEST_FORMAT.tryReadAccept(text).orElse(null)) ? Answer.value(text)
                 : Answer.value(text).besides("a text that does not read back to the same ranges");
     }
@@ -567,11 +585,12 @@ final class AcceptVectors {
             return;
         }
         Answer expected = Answer.value(c.written());
-        j.ask("weight: readAccept(String) then weight", expected,
-                () -> Answer.value(Integer.toString(AcceptFormat.STANDARD.readAccept(field).weight(mediaType))));
+        AcceptFormat standard = AcceptFormat.STANDARD;
+        j.ask("weight", expected, () -> Answer.value(Integer.toString((Integer) Forms.call(
+                Forms.call(standard, READ_ACCEPT, field), WEIGHT, mediaType))));
         for (Buffer b : Buffer.about(field)) {
-            j.ask("weight: readAccept" + b.range() + " then weight", expected, () -> Answer.value(Integer.toString(
-                    AcceptFormat.STANDARD.readAccept(b.text(), b.from(), b.to()).weight(mediaType))));
+            j.ask("weight", expected, () -> Answer.value(Integer.toString((Integer) Forms.call(
+                    Forms.call(standard, READ_ACCEPT_RANGE, b.text(), b.from(), b.to()), WEIGHT, mediaType))));
         }
     }
 

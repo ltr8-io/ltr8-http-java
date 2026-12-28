@@ -114,25 +114,35 @@ final class HubJudgement {
 
     // One case's judgement
 
-    /** One case's judgement: what differed, and each question asked, named as it was compared. */
+    /** One case's judgement: what differed, and each question asked, named as it was compared, with its calls. */
     static final class Judgement {
         final List<String> differences = new ArrayList<>();
         final Set<String> asked = new LinkedHashSet<>();
+        final Map<String, Forms.Calls> calls = new LinkedHashMap<>();
 
         /**
-         * Asks the library {@code name}, by {@code call}, and compares its answer, whole, with {@code expected}. A
-         * name asked twice is a fault of the reader: each is one entry point, asked once.
+         * Asks the library a question at {@code site}, by {@code call}, and compares its answer, whole, with
+         * {@code expected}. Its name is the site and the name of each form {@code call} called through
+         * {@link Forms#call}, as it called it, so that a question that calls another form, or another text, is
+         * another question; one that calls none is the site alone. A name asked twice is a fault of the reader: each
+         * is one question, asked once.
          */
-        void ask(String name, Answer expected, Supplier<Answer> call) {
-            if (!asked.add(name)) {
-                differences.add("fault of the reader: it asked " + name + " twice");
-            }
+        void ask(String site, Answer expected, Supplier<Answer> call) {
+            Forms.Calls made = new Forms.Calls(site);
+            Forms.Calls outer = Forms.begin(made);
             Answer answer;
             try {
                 answer = call.get();
             } catch (RuntimeException | StackOverflowError e) {
                 answer = Answer.raised(e);
+            } finally {
+                Forms.end(outer);
             }
+            String name = made.name();
+            if (!asked.add(name)) {
+                differences.add("fault of the reader: it asked " + name + " twice");
+            }
+            calls.put(name, made);
             answer = PLANT.get().apply(name, answer);
             if (!expected.equals(answer)) {
                 differences.add(name + ": " + answer + ", expected " + expected);
@@ -200,6 +210,11 @@ final class HubJudgement {
      * not ask. It counts the case, by its format and shape.
      */
     static List<String> judged(Case c, List<String> required, Consumer<Judgement> judge) {
+        return judgement(c, required, judge).getValue();
+    }
+
+    /** {@link #judged}, with the judgement itself, whose questions and calls a test of the runner reads. */
+    static Map.Entry<Judgement, List<String>> judgement(Case c, List<String> required, Consumer<Judgement> judge) {
         tally("judged");
         tally(c.format() + ", " + shape(c));
         Judgement judgement = new Judgement();
@@ -210,7 +225,7 @@ final class HubJudgement {
                 differences.add("fault of the reader: it asked no " + name);
             }
         }
-        return differences;
+        return Map.entry(judgement, differences);
     }
 
     // Expected answers

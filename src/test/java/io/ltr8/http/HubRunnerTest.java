@@ -349,6 +349,23 @@ class HubRunnerTest {
         least.forEach((shape, n) -> assertTrue(n >= 1, shape));
     }
 
+    /** A question whose call raises anything else is answered so, and agrees with no value, nothing or refusal. */
+    @Test
+    void aCallThatRaisesIsAnAnswerOfItsOwn() {
+        for (Answer expected : List.of(Answer.nothing(), Answer.value("a/b"),
+                Answer.refused(Kind.SYNTAX, "NO_SLASH", null, null, null))) {
+            List<String> differences = HubJudgement.judged(samples().getFirst(), List.of("q"), j -> j.ask("q",
+                    expected, () -> {
+                        throw new IllegalStateException("planted");
+                    }));
+            assertTrue(names(differences, "q"), expected + ": " + differences);
+        }
+        HubJudgement.tallies();
+        Answer raised = HubJudgement.refusal(new IllegalStateException("planted"));
+        assertNotNull(raised.raised());
+        assertFalse(raised.absent() || raised.isValue() || raised.isRefusal(), String.valueOf(raised));
+    }
+
     @Test
     void aWriteThatAppendsBeforeItRefusesIsSeen() {
         Answer refused = HubJudgement.write(s -> {

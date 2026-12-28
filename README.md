@@ -219,12 +219,12 @@ refusal alone, with the parts as a read of it would hand them. A value write bre
 successful write and `isWritable` spell nothing. A refusal of the length is handed no text at all, since the text may be
 long, but the format, the constraint, the count and the bound: of a value, its canonical text's length, counted and not
 made. `AcceptFormat`'s only refusal of a value is its length, so a write of an `Accept` or a range spells nothing. The
-library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value. Of a write
-by parts of a range it is not called for the syntax: the format throws its own exception, whose index counts from the
-start of the sequence given, as a read of the range counts it, where a caller's refusal is handed the range's text and
-an index from that text's start. No interface
-has a default or a factory of lambdas, so that each kind of refusal is answered by the caller. Each format has its own
-pair, nested in it, since a media type's and `Accept`'s reasons and constraints are of different types.
+library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value. Of a write by
+parts of a range it is not called for the syntax: the format throws its own exception, whose index counts from the start
+of the sequence given, as a read of the range counts it, where a caller's refusal is handed the range's text and an
+index from that text's start. No interface has a default or a factory of lambdas, so that each kind of refusal is
+answered by the caller. Each format has its own pair, nested in it, since a media type's and `Accept`'s reasons and
+constraints are of different types.
 
 | Method | Reached by | What a caller does with it |
 |---|---|---|

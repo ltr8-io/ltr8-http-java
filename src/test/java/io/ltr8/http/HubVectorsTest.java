@@ -275,7 +275,6 @@ class HubVectorsTest {
         return listed;
     }
 
-    /** Judges a case through the wrapper, which holds the questions asked to those its shape requires. */
     /**
      * The faults of the forms over a run, beside its cases': a form of the table that no case called, or one called that
      * the table does not ask, from {@code counted}; and the table against the classes' public methods.
@@ -286,6 +285,7 @@ class HubVectorsTest {
         return faults;
     }
 
+    /** Judges a case through the wrapper, which holds the questions asked to those its shape requires. */
     static List<String> judge(Case c) {
         return HubJudgement.judged(c, required(c), j -> ask(c, j));
     }

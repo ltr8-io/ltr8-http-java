@@ -44,8 +44,13 @@ final class AcceptVectors {
     /** Beside a range or a field: a range's character, which a read past either end would take into a name. */
     private static final String NAME_CHARACTER = "z";
 
-    /** Before and after a list: a walk begun before the range, or run past it, would find another element. */
-    private static final String LIST_BEFORE = "a,";
+    /**
+     * Before and after a list: a walk begun before the range would find another element, and one begun a character
+     * before it would take the {@code a} into the first. After it a comma, which a start sought past the range's end
+     * steps over to find another element, and which an end sought past it stops on, trimming the whitespace a last
+     * element ends with; no one character does both, since a comma ends an element and anything else begins one.
+     */
+    private static final String LIST_BEFORE = "a,a";
     private static final String LIST_AFTER = ",a";
 
     private AcceptVectors() {
@@ -235,14 +240,17 @@ final class AcceptVectors {
     /**
      * Walks {@code [from, to)} of {@code sequence} by {@link FieldGrammar#listElementStart} and
      * {@link FieldGrammar#listElementEnd}, as their Javadoc has a caller walk a list: the elements, in code points of
-     * the case's text. A walk that does not move on, or leaves the range, answers that besides.
+     * the case's text. A walk that does not move on, or leaves the range, answers that besides and ends: each start is
+     * held to the end before it, and each end past its start and within the range, so that it ends whatever the library
+     * answers.
      */
     private static Answer walk(String text, CharSequence sequence, int from, int to, int offset) {
         List<Map<String, Object>> elements = new ArrayList<>();
         int start = (Integer) Forms.call(null, START, sequence, from, to);
+        int before = from;
         for (int end; start < to; start = (Integer) Forms.call(null, START, sequence, end, to)) {
             end = (Integer) Forms.call(null, END, sequence, start, to);
-            if (start < from || end <= start || end > to) {
+            if (start < before || end <= start || end > to) {
                 return Answer.value(elements).besides("the element [" + start + ", " + end + ") of the range ["
                         + from + ", " + to + ")");
             }
@@ -250,6 +258,7 @@ final class AcceptVectors {
             element.put("from", BigInteger.valueOf(Case.codePoints(text, start - offset)));
             element.put("to", BigInteger.valueOf(Case.codePoints(text, end - offset)));
             elements.add(element);
+            before = end;
         }
         // Where no element is left, the start is the range's end, and no further.
         return start == to ? Answer.value(elements) : Answer.value(elements).besides("the walk ended at " + start

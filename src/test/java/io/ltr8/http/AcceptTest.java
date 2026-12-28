@@ -508,10 +508,16 @@ class AcceptTest {
     private static List<int[]> elements(String text) {
         List<int[]> elements = new ArrayList<>();
         int n = text.length();
+        int before = 0;
         for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;
                 from = FieldGrammar.listElementStart(text, to, n)) {
             to = FieldGrammar.listElementEnd(text, from, n);
+            // Each start is at or after the end before it, and each end past its start, so that the walk ends.
+            int at = from, until = to, after = before;
+            assertTrue(before <= from && from < to && to <= n, () -> text + ": the element [" + at + ", " + until
+                    + ") after " + after);
             elements.add(new int[] {from, to});
+            before = to;
         }
         return elements;
     }

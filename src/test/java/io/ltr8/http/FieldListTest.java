@@ -23,11 +23,16 @@ class FieldListTest {
     /** The elements of the list over {@code [from, to)}, each as the text it spans. */
     static List<String> elements(CharSequence text, int from, int to) {
         List<String> elements = new ArrayList<>();
+        int before = from;
         for (int start = FieldGrammar.listElementStart(text, from, to), end; start < to;
                 start = FieldGrammar.listElementStart(text, end, to)) {
             end = FieldGrammar.listElementEnd(text, start, to);
-            assertTrue(from <= start && start < end && end <= to, () -> text + ": " + elements);
+            // Each start is at or after the end before it, and each end past its start, so that the walk ends.
+            int at = start, until = end, after = before;
+            assertTrue(before <= start && start < end && end <= to, () -> text + ": the element [" + at + ", " + until
+                    + ") after " + after + ", " + elements);
             elements.add(text.subSequence(start, end).toString());
+            before = end;
         }
         return elements;
     }
@@ -204,14 +209,22 @@ class FieldListTest {
         assertEquals(100, joined.weight(MediaTypeFormat.STANDARD.readMediaType("image/png")));
     }
 
-    /** The README's lenient reading, as it is written there. */
+    /**
+     * The README's lenient reading, as it is written there, with a check the README's has not: each start at or after
+     * the end before it, and each end past its start, so that a wrong answer of the library fails and ends the walk.
+     */
     static List<MediaRange> lenient(String text) {
         int n = text.length();
         List<MediaRange> ranges = new ArrayList<>();
+        int before = 0;
         for (int from = FieldGrammar.listElementStart(text, 0, n), to; from < n;
                 from = FieldGrammar.listElementStart(text, to, n)) {
             to = FieldGrammar.listElementEnd(text, from, n);
+            int at = from, until = to, after = before;
+            assertTrue(before <= from && from < to && to <= n, () -> text + ": the element [" + at + ", " + until
+                    + ") after " + after);
             AcceptFormat.STANDARD.tryReadMediaRange(text, from, to).ifPresent(ranges::add);
+            before = to;
         }
         return ranges;
     }

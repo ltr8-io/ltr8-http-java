@@ -45,7 +45,9 @@ is this port's own.
     to throw. A read's is handed the very sequence the read was given, with the range. A length's is handed the count
     of code points and the bound, a `long` each. A write's is text-only and whole, each index from the text's start:
     the caller's `String`, the range written by parts, or a refused `MediaType`'s canonical text, and never the value;
-    a write's refusal of the length is handed no text. The library's own exceptions hold nothing of the text.
+    a write's refusal of the length is handed no text. The library's own exceptions hold nothing of the text. Of a
+    write by parts of a range, the library's own exception counts its index from the start of the sequence given, as a
+    read of the range does, and a caller's refusal is handed the range's text, with its index from that text's start.
 - Breaking: the formats replace the parser. `MediaTypeParser`, with `ANY`, its `Builder` and
   `reading(value, refusal)`, and `MediaTypeRefusal`, with `of`, `throwing` and its three function interfaces, are
   removed, as are `MediaType.parse`, `tryParse`, `isValid` and `parser()`. The README's table, What the parsers

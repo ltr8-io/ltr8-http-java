@@ -349,6 +349,14 @@ final class HubJudgement {
      * appended besides; and of a write of {@code text}, its refusal's index into it as code points.
      */
     static Answer write(Consumer<StringBuilder> write, String text) {
+        return write(write, text, 0);
+    }
+
+    /**
+     * {@link #write(Consumer, String)} of a write whose refusal counts its index from {@code offset}, where
+     * {@code text} begins in the sequence the write was given.
+     */
+    static Answer write(Consumer<StringBuilder> write, String text, int offset) {
         StringBuilder sink = new StringBuilder(BEFORE);
         Answer refused;
         try {
@@ -359,7 +367,7 @@ final class HubJudgement {
             refused = refusal(e);
         }
         if (text != null) {
-            refused = inCodePoints(refused, text, 0);
+            refused = inCodePoints(refused, text, offset);
         }
         return sink.toString().equals(BEFORE) ? refused
                 : refused.besides("appended " + HubSuite.show(sink.substring(Math.min(BEFORE.length(), sink.length()))));

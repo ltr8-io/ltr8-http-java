@@ -515,7 +515,11 @@ class HubVectorsTest {
                 () -> HubJudgement.check(() -> q.isValid(new StringBuilder(buffer), from, to)));
     }
 
-    /** Every write of the case's text as given, whole, by parts and by the parts of a range of a larger text. */
+    /**
+     * Every write of the case's text as given, whole, by parts and by the parts of a range of a larger text. The
+     * library's own refusal of a write by parts of a range counts its index from the larger text's start, as a read
+     * of the range does; a caller's is handed the range's text, with its index from that text's start.
+     */
     private static void textWrites(Case c, Judgement j) {
         String text = c.input();
         Map<String, Object> options = c.options();
@@ -536,13 +540,12 @@ class HubVectorsTest {
                 s -> caller(options, null, byParts).write(s, text, 0, text.length(), parts[0], parts[1])), text));
         j.ask("text: isWritable by parts", writable,
                 () -> HubJudgement.check(() -> f.isWritable(text, 0, text.length(), parts[0], parts[1])));
-        // A write by parts of a range hands its refusal the range's text, and counts its index from the range's start.
         StringBuilder buffer = new StringBuilder(BEFORE + text + AFTER);
         int from = BEFORE.length();
         int to = from + text.length();
         int[] ranged = HubJudgement.parts(buffer, from, to);
         j.ask("text: write by parts of a range", written,
-                () -> HubJudgement.write(s -> f.write(s, buffer, from, to, ranged[0], ranged[1]), text));
+                () -> HubJudgement.write(s -> f.write(s, buffer, from, to, ranged[0], ranged[1]), text, from));
         CallerWrite byRange = new CallerWrite(null, text);
         j.ask("text: caller's write by parts of a range", written, () -> HubJudgement.write(HubJudgement.writingByCaller(
                 s -> caller(options, null, byRange).write(s, buffer, from, to, ranged[0], ranged[1])), text));

@@ -48,8 +48,8 @@ and `charset`'s value folds (RFC 9110 §8.3.2). `suffix()` is RFC 6839's structu
 
 Refused with a `MediaTypeSyntaxException`: anything beyond US-ASCII, a repeated parameter, a parameter with no
 value, and a media range (`text/*`), which is `Accept`'s pattern over media types and not one. Its `reason()` is a
-code saying what is wrong, its `index()` where in the text, counted from the start of the sequence a read was
-given and, of a write by parts, from the range's start, and both are the contract; `detail()` is a sentence for a
+code saying what is wrong, its `index()` where in the text, counted from the start of the sequence a read or a
+write by parts was given, a range of it or all of it, and both are the contract; `detail()` is a sentence for a
 person, whose words may change.
 A minor version may add a reason; a caller that matches every reason keeps a default arm.
 `MediaType.isRestrictedName` judges a type, subtype or suffix on its own.
@@ -219,7 +219,10 @@ refusal alone, with the parts as a read of it would hand them. A value write bre
 successful write and `isWritable` spell nothing. A refusal of the length is handed no text at all, since the text may be
 long, but the format, the constraint, the count and the bound: of a value, its canonical text's length, counted and not
 made. `AcceptFormat`'s only refusal of a value is its length, so a write of an `Accept` or a range spells nothing. The
-library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value. No interface
+library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value. Of a write
+by parts of a range it is not called for the syntax: the format throws its own exception, whose index counts from the
+start of the sequence given, as a read of the range counts it, where a caller's refusal is handed the range's text and
+an index from that text's start. No interface
 has a default or a factory of lambdas, so that each kind of refusal is answered by the caller. Each format has its own
 pair, nested in it, since a media type's and `Accept`'s reasons and constraints are of different types.
 

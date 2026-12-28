@@ -85,22 +85,39 @@ JDKs on the development machine are installed with SDKMAN, one directory a versi
 
 The tests include the project's conformance suite, which `HubVectorsTest` reads through `HubSuite` from
 `.suite/cases/`: the hub's `conformance/cases/` at the commit `SUITE_PIN` names, whose `README.md` is the contract the
-reader is written to. `scripts/fetch-suite.sh` fetches it, from the sibling `../ltr8-http` when that holds the commit
-and otherwise from GitHub, replaces a `.suite/` at another commit and leaves one at the pin alone. CI runs it before
-the build. Without `.suite/`, or with `.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the
-script; it never skips. `.suite/` is ignored by git and is in no jar. The reader parses the suite with `Json`, a strict
-JSON reader in the test sources, since the JDK has none and JUnit stays the tests' one dependency. Moving the pin is a
-change of its own, and the report gives the count of cases run and of those skipped, which `HubVectorsTest` asserts.
-The skipped are the cases of octets that are no UTF-8, which no `CharSequence` holds and the hub's
-`docs/differences.md` declares. `HubVectorsTest` judges the media type's two formats itself, the field grammar's
-eleven through `FieldGrammarVectors`, and the five of `Accept` and the list rule through `AcceptVectors`, and a format
-the reader does not know fails it. Each case is asked of every entry
-point that answers it: the whole text, and a range of it inside text that a read past the range would take, over a
-`String`, a `StringBuilder` and a `CharBuffer`; and `parse`, `tryParse` and `is` alike. A case that asks other than
-its format's number of questions, `FieldGrammarVectors.QUESTIONS` or `AcceptVectors.QUESTIONS` (and
-`QUESTIONS_UNDER_OPTIONS` for a case that sets options), fails, so a format read and not asked is seen. An
-index the library answers counts UTF-16 units, and the reader converts it to the code points the suite counts. The
-writer's refusal is held to its reason alone, as the suite states it; `FieldGrammarTest` holds its index.
+reader is written to, version 3 of the case format; the reader refuses any other version. `scripts/fetch-suite.sh`
+fetches it, from the sibling `../ltr8-http` when that holds the commit and otherwise from GitHub, replaces a `.suite/`
+at another commit and leaves one at the pin alone. CI runs it before the build. Without `.suite/`, or with
+`.suite/PIN` other than `SUITE_PIN`, the reader fails and says to run the script; it never skips. `.suite/` is ignored
+by git and is in no jar. The reader parses the suite with `Json`, a strict JSON reader in the test sources, since the
+JDK has none and JUnit stays the tests' one dependency. Moving the pin is a change of its own, and the report gives the
+count of cases run and of those skipped, which `HubVectorsTest` asserts, with the cases of each format and shape the
+runner judged, `HubVectorsTest.FIGURES`. The skipped are the cases given as octets, which no read of this library takes
+and the hub's `docs/differences.md` declares, `octets` the one capability the port lacks. `HubVectorsTest` judges the
+media type's format itself, the field grammar's eleven through `FieldGrammarVectors`, and the five of `Accept` and the
+list rule through `AcceptVectors`, and a format the reader does not know fails it.
+
+Every question a case is asked calls the library through `Forms.call`, by the signature of a public method, which it
+looks up among the class's public methods and invokes, and the question records the name of what it called: the
+signature, the type of the text, `a range of` it where the range ends before the sequence does, and `STANDARD` or
+`COMMON` where it was called on one. `Forms` holds every public method of the formats, the field grammar and the values,
+each asked or set aside with why, both ways against `getMethods()`, and every form it asks is called over the suite. The
+case's `HubJudgement.Judgement` compares the library's answer whole: a value, nothing, or a refusal of a kind, its
+reason or constraint, its index in code points, its count and its bound, and anything else wrong of it, such as a sink
+appended to before a refusal or a caller's refusal handed another text. Each read is asked whole and over a range of
+text that a read begun before the range or run past it would take, or end on, over a `String`, a `StringBuilder` and a
+`CharBuffer`, through the library's refusal and a caller's; each value read, made from a case's `value` or read again
+written through every write and check of the case's format; and each text written as given. A walk of a list holds each
+start to the end before it, and each end past its start and within the range, so that it ends and fails whatever the
+library answers. The wrapper, `HubJudgement.judged`, holds the names asked to those the case's format and shape require
+(`HubVectorsTest.required`), so a question left out fails. A spelling out of bounds is found by its rule, the code
+points of `written` against the case's lengths, and the cases found are held both ways to the README's list.
+`HubRunnerTest` proves each comparison: every question of real cases given every kind of wrong answer, and every part of
+a case an expected answer rests on planted wrong. It proves the names too: a form swapped for its sibling records
+another name; each ranged question, called from 0 or to its sequence's end in place of its range, fails some case; and a
+question of a caller's refusal of a refused case throws the caller's own exception. A value is made for a write as the
+hub's `docs/surface.md` says: by `MediaType.of`, and by the package-private `MediaRange.read` and `new Accept(List)`,
+from a spelling of the runner's own that is not the canonical text.
 
 `MediaTypeParseAllocationTest` runs alone, in the interpreter (`-Xint`), on the task `parseAllocation`, which `test`
 depends on: the interpreter allocates exactly what the bytecode does, the same on every run, where C2's figure moves
@@ -257,10 +274,12 @@ Each is easy to break silently; the test that holds it is named.
   `AcceptTest.aRangeReadAloneAnswersAsItsElementInTheList`.
 - **A refusal holds nothing of the text** (ltr8-io/ltr8-io-standards#64): no message, field, accessor or cause holds a
   character of it or a value made from it, the media type a constraint refuses included, so that it is safe to log.
-  A message states the reason, the index and a name's length; only an argument the caller gave, a type or suffix
-  listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs every refused text down every path:
-  a new path is a new row, and `noRefusalOfAcceptHoldsAPieceOfTheTextOrACause` its rows of `Accept` and a range
-  alone; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar.
+  A message states the reason, the index and a name's length, or a length's count and bound; only an argument the
+  caller gave, a type or suffix listed to the builder, is quoted. `RefusalHoldsNothingOfTheTextTest`, which runs
+  every refused text down every path: a new path is a new row, and `noRefusalOfAcceptHoldsAPieceOfTheTextOrACause`
+  its rows of `Accept` and a range alone; `FieldGrammarTest.aRefusalHoldsNothingOfTheText` for the field grammar. A
+  refusal for a length carries its count beside its bound, read and write, the library's and a caller's alike:
+  `LengthCountTest`.
 - **A media type's parameters are read by `FieldGrammar`'s code, not by a copy of it**, so a quoted value and a
   quoted string answer alike, character for character, reason for reason and index for index, and the one choice of
   `obs-text`, `FieldGrammar.OBS_TEXT`, decides both.
@@ -286,8 +305,8 @@ Each is easy to break silently; the test that holds it is named.
   than the text read, and an `Accept`'s can be, by its `", "` joins. `isWritable` answers as the write would, and
   `readString` with `write(sink, String)` always goes both ways.
   `FormatTest.aMediaTypeReadIsWrittenByTheSameFormatButWhereItsCanonicalTextIsShorterThanMinLength`,
-  `aValueReadIsRefusedByItsOwnFormatWhereItsCanonicalTextIsOutsideTheBounds`, and `AcceptVectors.UNWRITABLE`, the
-  suite's one such case.
+  `aValueReadIsRefusedByItsOwnFormatWhereItsCanonicalTextIsOutsideTheBounds`, and `HubVectorsTest`, which writes the
+  suite's thirteen spellings out of bounds by the rule and holds them to the README's list.
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the media type's

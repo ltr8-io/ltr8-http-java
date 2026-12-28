@@ -182,14 +182,14 @@ class LengthBoundTest {
     @Test
     void aRefusalStatesTheBoundInForce() {
         MediaTypeFormat parser = MediaTypeFormat.builder().minLength(4).maxLength(6).build();
-        assertEquals("the text is longer than maxLength, 6 code points", refusal(() -> parser.readMediaType("text/html"))
+        assertEquals("the text has 9 code points, more than maxLength, 6", refusal(() -> parser.readMediaType("text/html"))
                 .getMessage());
-        assertEquals("the text is shorter than minLength, 4 code points",
+        assertEquals("the text has 3 code points, fewer than minLength, 4",
                 refusal(() -> ranged(parser, "text/html", 3, 6)).getMessage());
         for (Supplier<MediaType> read : List.<Supplier<MediaType>>of(() ->
                 MediaTypeFormat.STANDARD.readMediaType("a".repeat(1_025)),
                 () -> HeldMediaTypes.COMMON.parse("a".repeat(1_025)))) {
-            assertEquals("the text is longer than maxLength, 1024 code points", refusal(read).getMessage());
+            assertEquals("the text has 1025 code points, more than maxLength, 1024", refusal(read).getMessage());
         }
     }
 

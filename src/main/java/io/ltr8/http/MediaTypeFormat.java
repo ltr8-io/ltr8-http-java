@@ -259,7 +259,9 @@ public final class MediaTypeFormat {
      *         handed the range's text, {@code text} itself where the range is all of it and otherwise
      *         {@code text.subSequence(from, to)}, with the reason and the index, or the constraint and the parts, the
      *         read gives, each index counted from the range's start; or, for its length, the count and the bound and
-     *         no text
+     *         no text. The library's own refusal, {@link WriteRefusal#throwing()}, throws a
+     *         {@link MediaTypeSyntaxException} whose index counts from the start of {@code text}, as a read of the
+     *         range does, and not from {@code from}
      * @throws IllegalArgumentException if the range's length is within the bounds and {@code slash} or
      *         {@code subtypeEnd} is not where a read finds it, which no read hands a value function
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
@@ -478,6 +480,11 @@ public final class MediaTypeFormat {
         if (mode == READ) {
             throw readRefusal.syntax(text, from, to, this, reason, index);
         }
+        if (writeRefusal == ThrowingRefusals.MEDIA_TYPE_WRITE) {
+            // The library's own exception counts its index from the start of the sequence given, as a read of the
+            // range does; a caller's refusal is handed the range's text, with its index into that text.
+            throw new MediaTypeSyntaxException(text, from, to, reason, index);
+        }
         throw writeRefusal.syntax(written(text, from, to), this, reason, index < 0 ? index : index - from);
     }
 
@@ -655,7 +662,9 @@ public final class MediaTypeFormat {
 
         /**
          * The refusal a format writes with where it is given none: a {@link MediaTypeSyntaxException} or a
-         * {@link MediaTypeConstraintException}, holding nothing of the value.
+         * {@link MediaTypeConstraintException}, holding nothing of the value. Of a write by parts of a range, a
+         * format with this refusal throws its {@code MediaTypeSyntaxException} itself, its index counted from the
+         * start of the sequence given, as a read of the range counts it, and not from the range's start.
          */
         static WriteRefusal throwing() {
             return ThrowingRefusals.MEDIA_TYPE_WRITE;

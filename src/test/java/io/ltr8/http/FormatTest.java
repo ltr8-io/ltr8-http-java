@@ -343,6 +343,66 @@ class FormatTest {
         assertEquals("", sink.toString());
     }
 
+    /**
+     * A write by parts of a range of a larger text refused for its syntax throws, by the library's own refusal, the
+     * exception a read of the range throws, its index from the sequence's start, and hands a caller's refusal the
+     * range's text, its index from that text's start.
+     */
+    @Test
+    void aWriteByPartsOfARangeCountsTheLibrarysIndexFromTheSequencesStartAndACallersFromTheRangesStart() {
+        // Each text is a range of a larger one, from above 0: a separator, a type's first character, a type's length
+        // and a subtype's length, whose detail counts its own length in the sequence given.
+        String sub = "b".repeat(128);
+        List<CharSequence> texts = List.of("[a/b c]", new StringBuilder("[[_a/b]"), "<</" + sub + ">",
+                CharBuffer.wrap("<a/" + sub + ">"));
+        List<int[]> ranges = List.of(new int[] {1, 6, 2, 4}, new int[] {2, 6, 4, 6}, new int[] {2, 131, 2, 131},
+                new int[] {1, 131, 2, 131});
+        List<Reason> reasons = List.of(Reason.SEPARATOR, Reason.TYPE_CHARACTER, Reason.TYPE_LENGTH,
+                Reason.SUBTYPE_LENGTH);
+        List<Integer> indexes = List.of(5, 2, 2, 3);
+        List<String> handed = new ArrayList<>();
+        MediaTypeFormat caller = MediaTypeFormat.builder().writeRefusal(new MediaTypeFormat.WriteRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, MediaTypeFormat format, Reason reason, int index) {
+                handed.add(text + " " + reason + " " + index);
+                return new IllegalStateException();
+            }
+
+            @Override
+            public RuntimeException length(MediaTypeFormat format, Constraint constraint, long count, long bound) {
+                return new IllegalArgumentException("no length is refused");
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, MediaTypeFormat format, Constraint constraint,
+                    int slash, int subtypeEnd) {
+                return new IllegalArgumentException("no option is set");
+            }
+        }).build();
+        for (int i = 0; i < texts.size(); i++) {
+            CharSequence text = texts.get(i);
+            int[] r = ranges.get(i);
+            StringBuilder sink = new StringBuilder("ab");
+            MediaTypeSyntaxException written = assertThrows(MediaTypeSyntaxException.class,
+                    () -> MediaTypeFormat.STANDARD.write(sink, text, r[0], r[1], r[2], r[3]));
+            MediaTypeSyntaxException read = assertThrows(MediaTypeSyntaxException.class,
+                    () -> MediaTypeFormat.STANDARD.readMediaType(text, r[0], r[1]));
+            assertEquals(reasons.get(i), written.reason(), text.toString());
+            assertEquals(indexes.get(i), written.index(), "the library's own: from the sequence's start, not from "
+                    + r[0]);
+            assertEquals(read.index(), written.index(), "as a read of the range counts it");
+            assertEquals(read.getMessage(), written.getMessage());
+            assertEquals(read.detail(), written.detail());
+            assertThrows(IllegalStateException.class, () -> caller.write(sink, text, r[0], r[1], r[2], r[3]));
+            assertEquals(text.subSequence(r[0], r[1]) + " " + reasons.get(i) + " " + (indexes.get(i) - r[0]),
+                    handed.get(i), "a caller's: handed the range's text, its index from that text's start");
+            assertEquals("ab", sink.toString(), "nothing appended");
+        }
+        // All of a sequence: the two counts are one.
+        assertEquals(4, assertThrows(MediaTypeSyntaxException.class,
+                () -> MediaTypeFormat.STANDARD.write(new StringBuilder(), "a/b c", 0, 5, 1, 3)).index());
+    }
+
     /** A ranged read's length refusal is handed the count of the range, not of the text before it. */
     @Test
     void aRangedReadsLengthRefusalCountsTheRangeAlone() {

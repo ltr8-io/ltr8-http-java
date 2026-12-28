@@ -18,7 +18,7 @@ final class ThrowingRefusals {
         @Override
         public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
                 MediaTypeConstraintException.Constraint constraint, long count, long bound) {
-            return new MediaTypeConstraintException(constraint, bound);
+            return new MediaTypeConstraintException(constraint, count, bound);
         }
 
         @Override
@@ -39,7 +39,7 @@ final class ThrowingRefusals {
         @Override
         public RuntimeException length(MediaTypeFormat format, MediaTypeConstraintException.Constraint constraint,
                 long count, long bound) {
-            return new MediaTypeConstraintException(constraint, bound);
+            return new MediaTypeConstraintException(constraint, count, bound);
         }
 
         @Override
@@ -60,7 +60,7 @@ final class ThrowingRefusals {
         @Override
         public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
                 AcceptConstraintException.Constraint constraint, long count, long bound) {
-            return new AcceptConstraintException(constraint, bound);
+            return new AcceptConstraintException(constraint, count, bound);
         }
     };
 
@@ -75,7 +75,7 @@ final class ThrowingRefusals {
         @Override
         public RuntimeException length(AcceptFormat format, AcceptConstraintException.Constraint constraint, long count,
                 long bound) {
-            return new AcceptConstraintException(constraint, bound);
+            return new AcceptConstraintException(constraint, count, bound);
         }
     };
 

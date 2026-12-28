@@ -48,8 +48,8 @@ and `charset`'s value folds (RFC 9110 §8.3.2). `suffix()` is RFC 6839's structu
 
 Refused with a `MediaTypeSyntaxException`: anything beyond US-ASCII, a repeated parameter, a parameter with no
 value, and a media range (`text/*`), which is `Accept`'s pattern over media types and not one. Its `reason()` is a
-code saying what is wrong, its `index()` where in the text, counted from the start of the sequence a read was
-given and, of a write by parts, from the range's start, and both are the contract; `detail()` is a sentence for a
+code saying what is wrong, its `index()` where in the text, counted from the start of the sequence a read or a
+write by parts was given, a range of it or all of it, and both are the contract; `detail()` is a sentence for a
 person, whose words may change.
 A minor version may add a reason; a caller that matches every reason keeps a default arm.
 `MediaType.isRestrictedName` judges a type, subtype or suffix on its own.
@@ -57,7 +57,8 @@ A minor version may add a reason; a caller that matches every reason keeps a def
 A refusal holds nothing of the text, and is safe to log: no character of it, no part of it and nothing made from it,
 in its message, its accessors or a cause, of which it has none. Its message states the reason, the index and, where a
 name's length is the reason, that length, as
-`at index 0, the text has a type of 128 characters, and a type is 1 to 127 (RFC 6838 §4.2)`. A caller who wants to
+`at index 0, the text has a type of 128 characters, and a type is 1 to 127 (RFC 6838 §4.2)`, and of a refusal for the
+text's length its count and its bound, each a figure and nothing of the text. A caller who wants to
 show the text quotes it itself, with ltr8-unicode-units' `Quote.of`. An argument the caller gave, a type or suffix
 listed to a format's builder, is the caller's own and is quoted in the message that refuses it. Refusals are not
 meant to be serialized; no serialized form is kept between versions.
@@ -114,9 +115,10 @@ past it, each with none read. Only a text between is counted, and no more of it 
 reads at most 2n units and the cost does not grow with the text. The refusal
 is a `MediaTypeConstraintException` and no `MediaTypeSyntaxException`. Its `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH`
 where a caller has set a `minLength`; its `bound()` is that option's figure, 1,024 by default, which a caller reads to
-tell which of its own settings refused the text, and its message states it too, as
-`the text is longer than maxLength, 1024 code points`. A constraint judged on the media type has no figure, and its
-`bound()` is -1.
+tell which of its own settings refused the text, and its `count()` is the text's code points, those of the text read
+or of the canonical text a write would have written. Its message states both, as
+`the text has 1025 code points, more than maxLength, 1024`. A constraint judged on the media type has no figure and no
+count, and its `bound()` and `count()` are -1.
 
 **To tell a text too long from one that is no media type** where `tryReadMediaType` is empty or `isValid` false,
 read the text and catch the one exception or the other, or build the format with a `ReadRefusal`
@@ -217,9 +219,12 @@ refusal alone, with the parts as a read of it would hand them. A value write bre
 successful write and `isWritable` spell nothing. A refusal of the length is handed no text at all, since the text may be
 long, but the format, the constraint, the count and the bound: of a value, its canonical text's length, counted and not
 made. `AcceptFormat`'s only refusal of a value is its length, so a write of an `Accept` or a range spells nothing. The
-library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value. No interface
-has a default or a factory of lambdas, so that each kind of refusal is answered by the caller. Each format has its own
-pair, nested in it, since a media type's and `Accept`'s reasons and constraints are of different types.
+library's own refusal ignores what it is handed, and its exception holds nothing of the text or the value. Of a write by
+parts of a range it is not called for the syntax: the format throws its own exception, whose index counts from the start
+of the sequence given, as a read of the range counts it, where a caller's refusal is handed the range's text and an
+index from that text's start. No interface has a default or a factory of lambdas, so that each kind of refusal is
+answered by the caller. Each format has its own pair, nested in it, since a media type's and `Accept`'s reasons and
+constraints are of different types.
 
 | Method | Reached by | What a caller does with it |
 |---|---|---|
@@ -252,7 +257,7 @@ text read; a write chooses one spelling, the canonical text, which may be shorte
 `maxLength` though the text read was within them, and `isWritable` answers false of it. A media type's or a range's
 canonical text is never longer than the text read, and can be shorter: `a/b ; c=d`, read under `minLength(9)`, writes
 `a/b;c=d`. An `Accept`'s can be longer, by its `", "` joins: the hub's case `choice-accept-length.default.9`, 256
-ranges joined by bare commas, is 1,024 code points and `STANDARD` reads it, and its canonical text is 1,278, which
+ranges joined by bare commas, is 1,024 code points and `STANDARD` reads it, and its canonical text is 1,279, which
 `STANDARD` does not write ([below](#accept)). `readString` and `write(sink, String)` always go both ways.
 
 | Write | Text | Refused for | The same value means |
@@ -578,10 +583,11 @@ representations by the weights it is given. The library has no method that choos
 media type has keep their names, of the range they are found in, and `WEIGHT` is a `q` whose value is not a weight.
 The ranges are judged from the left, each wholly before the next, and each as a media type is, its weight's value
 last. An index counts UTF-16 units from the start of the sequence given. A text longer than its bound is refused
-with an `AcceptConstraintException`, whose `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where one is set, and whose
-`bound()` is the figure. Both are an `AcceptParserException`, a sealed base of their own beside
+with an `AcceptConstraintException`, whose `constraint()` is `MAX_LENGTH`, or `MIN_LENGTH` where one is set, whose
+`bound()` is the figure and whose `count()` is the text's code points, of the text read or of the canonical text a
+write would have written. Both are an `AcceptParserException`, a sealed base of their own beside
 `MediaTypeParserException` and not under it, which extends `IllegalArgumentException`; neither read throws the other's
-kinds. A refusal holds nothing of the text: its message states the reason and the index.
+kinds. A refusal holds nothing of the text: its message states the reason and the index, or the count and the bound.
 
 **One media range alone.** `AcceptFormat`'s `readMediaRange(text)`, `tryReadMediaRange` and `isValidMediaRange` read
 one element of an `Accept` list, the range and its weight, by the same code `readAccept` reads each element with, so a
@@ -652,7 +658,7 @@ with the read called from a frame 103 deep. `STANDARD` is `MediaTypeFormat.STAND
 | `STANDARD.tryReadMediaType` | `Optional<MediaType>` | 16: the `Optional` | | 0 |
 | `STANDARD.isValid` | `boolean` | 0 | | 0 |
 | `STANDARD.isValid` of `text/plain;a=1;b=2` | `boolean` | 304: the names read, held to find a repeat | | 320, `text/plain;a=1;A=2` |
-| no parameters, `types("application")`, `suffixes("json")`: `readMediaType` of `application/ld+json` | `MediaType` (128) | 0 | 2,920, `text/html;charset`; 2,920, `application/xml`, a `MediaTypeConstraintException` | |
+| no parameters, `types("application")`, `suffixes("json")`: `readMediaType` of `application/ld+json` | `MediaType` (128) | 0 | 2,920, `text/html;charset`; 2,928, `application/xml`, a `MediaTypeConstraintException` | |
 | the same format, `tryReadMediaType` | `Optional<MediaType>` | 16 | | 0 |
 | the same format, `isValid` | `boolean` | 0 | | 0 |
 
@@ -665,7 +671,7 @@ and nothing for a refusal.
 
 | Functions | On success | Refusal of the text | Refusal by a constraint |
 |---|---|---|---|
-| `MediaType::of`, `ReadRefusal.throwing()` | the `MediaType`, nothing beyond | 2,920 | 2,920 |
+| `MediaType::of`, `ReadRefusal.throwing()` | the `MediaType`, nothing beyond | 2,920 | 2,928 |
 | a value function returning a held `MediaType`, a refusal answering a held exception | 0 | 0; 320 for `text/plain;a=1;A=2` | 0 |
 
 `HeldMediaTypes.COMMON`, through its own `parse` (whole, ranged and over a `StringBuilder`) and as the value function
@@ -678,7 +684,7 @@ of a format's `readValue`, with no option set and with the configured format's:
 
 A refusal costs what `readMediaType`'s does.
 
-A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,896.
+A text refused for its length, past 1,024 code points, allocates nothing but where it throws, and there 2,904.
 
 `FieldGrammar`. The questions that answer a `boolean` or an index are measured whole, ranged and over a
 `StringBuilder` among them; `parseQuotedString` of `"utf-8"`, `parseFieldValue` and `tryParseFieldValue` whole or
@@ -703,7 +709,7 @@ The other reads and the writes, `FormatParseAllocationTest`. A write is into a `
 | `tryReadValue` with a function returning a held value | 16: the `Optional` |
 | `write` of `application/json`, configured or not; `write` of a `String`; `isWritable` of `application/json`, and of parts | 0 |
 | `write` of `text/html;charset=utf-8` | 88: the walks of the map of parameters, to count the text and then to write it |
-| a write refused, thrown, `text/html;charset=utf-8` under no parameters | 3,056 |
+| a write refused, thrown, `text/html;charset=utf-8` under no parameters | 3,064 |
 | the same write refused through a refusal that answers an exception it holds | 152: the walk of the map that counts the text, as `isWritable` makes it, and the canonical text spelled for the refusal, 80 |
 | the same value refused for its length, `maxLength(10)`, through such a refusal | 72: the walk that counts it; no text is spelled |
 | a write of a `String`, or by parts of all of a text, refused through such a refusal, for its syntax, its length or an option | 0 |
@@ -781,7 +787,8 @@ another, run the build with `JAVA_HOME` set to it.
 
 The tests include the project's conformance suite, which `scripts/fetch-suite.sh` copies into `.suite/` at the hub
 commit the file `SUITE_PIN` names: from a clone of the hub beside this repository, `../ltr8-http`, when it holds that
-commit, and otherwise from GitHub. Without it the tests fail, saying to run the script.
+commit, and otherwise from GitHub. Without it the tests fail, saying to run the script. The suite at the pin is written
+to version 3 of the ltr8-io case format, and the reader reads that version alone.
 
 ## Issues and contributions
 
@@ -790,7 +797,7 @@ same answers in each, but for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-http/blob/main/docs/differences.md). The patch is each
 port's own: a fix to that port alone, which changes no answer the suite asks for and moves no other port's number. The
 hub keeps the project's conformance suite, texts and the answers every port must give, and this library passes every
-case of it at the hub commit its file `SUITE_PIN` names, but those of octets that are no UTF-8, which it does not read.
+case of it at the hub commit its file `SUITE_PIN` names, but those given as octets, which it does not read.
 The suite at version `MAJOR.MINOR` is the hub at the tag `vMAJOR.MINOR.0`.
 
 A problem with this library, or with the project, is reported at the hub's

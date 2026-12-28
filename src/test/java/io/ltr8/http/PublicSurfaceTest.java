@@ -73,7 +73,7 @@ class PublicSurfaceTest {
                 Set.of(AcceptParserException.class.getPermittedSubclasses()));
         assertEquals(Set.of(), publicMembers(AcceptParserException.class));
         assertEquals(Set.of("reason()", "index()", "detail()"), publicMembers(AcceptSyntaxException.class));
-        assertEquals(Set.of("constraint()", "bound()"), publicMembers(AcceptConstraintException.class));
+        assertEquals(Set.of("constraint()", "bound()", "count()"), publicMembers(AcceptConstraintException.class));
         assertEquals(List.of("NO_SLASH", "TYPE_LENGTH", "TYPE_CHARACTER", "SUBTYPE_LENGTH", "SUBTYPE_CHARACTER",
                 "TRAILING_WHITESPACE", "SEPARATOR", "PARAMETER_NAME", "UNCLOSED_QUOTE", "QUOTED_PAIR",
                 "QUOTED_CHARACTER", "NO_VALUE", "DUPLICATE_PARAMETER", "WEIGHT"),
@@ -188,7 +188,7 @@ class PublicSurfaceTest {
 
     @Test
     void theConstraintExceptionHasExactlyTheSettledMembers() {
-        assertEquals(Set.of("constraint()", "bound()"), publicMembers(MediaTypeConstraintException.class));
+        assertEquals(Set.of("constraint()", "bound()", "count()"), publicMembers(MediaTypeConstraintException.class));
         assertEquals(MediaTypeParserException.class, MediaTypeConstraintException.class.getSuperclass());
     }
 

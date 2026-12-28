@@ -1,6 +1,10 @@
 package io.ltr8.http;
 
-import io.ltr8.unicode.units.CodePoints;
+import static io.ltr8.http.HubJudgement.Answer;
+import static io.ltr8.http.HubJudgement.Answered;
+import static io.ltr8.http.HubJudgement.Judgement;
+import static io.ltr8.http.HubJudgement.Kind;
+
 import io.ltr8.vectors.HubSuite;
 import io.ltr8.vectors.HubSuite.Case;
 import io.ltr8.vectors.HubSuite.Format;
@@ -9,20 +13,19 @@ import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The hub's cases of {@code Accept} and of RFC 9110 section 5.6.1's list rule, each judged through every entry point
- * that asks it: the whole text, over a {@code String} and a {@code StringBuilder}, and a range of it inside text chosen
+ * The hub's cases of {@code Accept} and of RFC 9110 section 5.6.1's list rule, each asked of every entry point that
+ * answers it: the whole text, over a {@code String} and a {@code StringBuilder}, and a range of it inside text chosen
  * so that a read past either end of the range changes the answer, over a {@code String}, a {@code StringBuilder} and a
- * {@code CharBuffer}; and {@code read}, {@code tryRead} and the check alike, of a format of the case's options
- * of each. An index the library answers counts
+ * {@code CharBuffer}; {@code read}, {@code tryRead} and the check alike, of a format of the case's options, through
+ * the library's refusal and a caller's; each value read or stated written by every write of that format, and a field
+ * written as given. Each is a question of the case's {@link Judgement}, by name. An index the library answers counts
  * UTF-16 units, and is converted to the code points a case states.
  */
 final class AcceptVectors {
@@ -41,10 +44,14 @@ final class AcceptVectors {
     /** Beside a range or a field: a range's character, which a read past either end would take into a name. */
     private static final String NAME_CHARACTER = "z";
 
-    /** Before and after a list: a walk begun before the range, or run past it, would find another element. */
-    private static final String LIST_BEFORE = "a,";
+    /**
+     * Before and after a list: a walk begun before the range would find another element, and one begun a character
+     * before it would take the {@code a} into the first. After it a comma, which a start sought past the range's end
+     * steps over to find another element, and which an end sought past it stops on, trimming the whitespace a last
+     * element ends with; no one character does both, since a comma ends an element and anything else begins one.
+     */
+    private static final String LIST_BEFORE = "a,a";
     private static final String LIST_AFTER = ",a";
-
 
     private AcceptVectors() {
     }
@@ -54,7 +61,7 @@ final class AcceptVectors {
         for (AcceptSyntaxException.Reason reason : AcceptSyntaxException.Reason.values()) {
             reasons.put(reason.name(), true);
         }
-        Format read = new Format(OPTIONS, reasons, OPTIONS, Set.of("max_length")).writingNothing();
+        Format read = new Format(OPTIONS, reasons, OPTIONS, Set.of("max_length"));
         Format answers = new Format(Set.of(), Map.of(), Set.of()).writingNothing();
         Map<String, Format> formats = new LinkedHashMap<>();
         formats.put("list-elements", answers);
@@ -65,65 +72,139 @@ final class AcceptVectors {
         return Map.copyOf(formats);
     }
 
-    /**
-     * How many a case asks of a format of its options: {@code readMediaRange} or {@code readAccept} of the two whole
-     * and three ranged, {@code tryRead} of the same whole and of three ranged, and the check whole and ranged; and of a
-     * field, {@code readString} and the write of the text.
-     */
-    private static final int FORMAT_RANGE = 11;
-    private static final int FORMAT_FIELD = 13;
+    private static final List<String> SEQUENCES = List.of("String", "StringBuilder", "CharBuffer");
 
-    /**
-     * How many questions a case of each format asks where it sets no option. {@code list-elements}: a walk of the whole
-     * text and of a {@code StringBuilder}, and of a range in three sequences. {@code media-range} and {@code accept}:
-     * the format's, {@link #FORMAT_RANGE} and {@link #FORMAT_FIELD}. {@code accept-text}: the canonical text of the two
-     * whole reads and of three ranged, and the write of the value read. {@code accept-weight}: the weight of the field
-     * read whole and of three ranged. A case that asks fewer, or more, fails, so that a format read and not asked is
-     * seen.
-     */
-    static final Map<String, Integer> QUESTIONS = Map.of("list-elements", 5, "media-range", FORMAT_RANGE,
-            "accept", FORMAT_FIELD, "accept-text", 6, "accept-weight", 4);
+    private static final String START = "FieldGrammar.listElementStart(CharSequence, int, int)";
+    private static final String END = "FieldGrammar.listElementEnd(CharSequence, int, int)";
+    private static final String READ_ACCEPT = "AcceptFormat.readAccept(CharSequence)";
+    private static final String READ_ACCEPT_RANGE = "AcceptFormat.readAccept(CharSequence, int, int)";
+    private static final String TO_STRING = "Accept.toString()";
+    private static final String WEIGHT = "Accept.weight(MediaType)";
+    private static final String WRITE_ACCEPT = "AcceptFormat.write(StringBuilder, Accept)";
+    private static final String STRING = "AcceptFormat.readString(CharSequence)";
+    private static final String STRING_RANGE = "AcceptFormat.readString(CharSequence, int, int)";
+    private static final String TRY_STRING = "AcceptFormat.tryReadString(CharSequence)";
+    private static final String TRY_STRING_RANGE = "AcceptFormat.tryReadString(CharSequence, int, int)";
+    private static final String WRITE_STRING = "AcceptFormat.write(StringBuilder, String)";
+    private static final String WRITABLE_TEXT = "AcceptFormat.isWritable(CharSequence)";
 
-    /**
-     * How many a case that sets options asks: the format's questions. A case that refuses its options asks one, the
-     * building of the format.
-     */
-    static final Map<String, Integer> QUESTIONS_UNDER_OPTIONS = Map.of("media-range", FORMAT_RANGE,
-            "accept", FORMAT_FIELD);
-
-    /** What a case differs in, and how many questions it asked of the library. */
-    private static final class Report extends ArrayList<String> {
-        int asked;
+    private static String of(String form, String host) {
+        return Forms.of(form, host);
     }
 
-    /** The differences between the case and what the library answers, empty where it holds. */
-    static List<String> judge(Case c) {
-        Report differences = new Report();
-        int required;
+    private static String range(String form, String host) {
+        return Forms.range(form, host);
+    }
+
+    private static String standard(String name) {
+        return name + " on STANDARD";
+    }
+
+    /** The name of a walk of a list: the start of each element, then where it ends, where it has any. */
+    private static String walked(String site, boolean elements, Function<String, String> named) {
+        return elements ? Forms.named(site, named.apply(START), named.apply(END)) : Forms.named(site, named.apply(START));
+    }
+
+    /** Every question a case of {@code Accept} or the list rule requires, by name. */
+    static List<String> required(Case c) {
+        List<String> names = new ArrayList<>();
         switch (c.format()) {
             case "list-elements" -> {
-                list(c, differences);
-                required = QUESTIONS.get(c.format());
+                boolean elements = c.accepted() instanceof List<?> l && !l.isEmpty();
+                names.add(walked("walk", elements, form -> of(form, "String")));
+                names.add(walked("walk", elements, form -> of(form, "StringBuilder")));
+                SEQUENCES.forEach(s -> names.add(walked("walk", elements, form -> range(form, s))));
             }
-            case "media-range", "accept" -> required = read(c, c.format().equals("accept"), differences);
+            case "media-range", "accept" -> formatRequired(c, names);
             case "accept-text" -> {
-                text(c, differences);
-                required = QUESTIONS.get(c.format());
+                names.add(Forms.named("text", standard(of(READ_ACCEPT, "String")), TO_STRING));
+                names.add(Forms.named("text", standard(of(READ_ACCEPT, "StringBuilder")), TO_STRING));
+                SEQUENCES.forEach(s -> names.add(Forms.named("text", standard(range(READ_ACCEPT_RANGE, s)),
+                        TO_STRING)));
+                names.add(Forms.named("text", standard(of(READ_ACCEPT, "String")), standard(WRITE_ACCEPT)));
             }
             case "accept-weight" -> {
-                weight(c, differences);
-                required = QUESTIONS.get(c.format());
+                names.add(Forms.named("weight", standard(of(READ_ACCEPT, "String")), WEIGHT));
+                SEQUENCES.forEach(s -> names.add(Forms.named("weight", standard(range(READ_ACCEPT_RANGE, s)),
+                        WEIGHT)));
             }
-            default -> {
-                differences.add("the format " + c.format() + " is no question of Accept");
-                return differences;
+            default -> names.add("no question of the format " + c.format());
+        }
+        return names;
+    }
+
+    private static void formatRequired(Case c, List<String> names) {
+        Of of = c.format().equals("accept") ? FIELD : RANGE;
+        names.add("options: build");
+        String shape = HubJudgement.shape(c);
+        if (shape.equals("options")) {
+            return;
+        }
+        if (c.value() != null) {
+            names.add("made: " + (of.field() ? "new Accept(List)" : "MediaRange.read"));
+            names.addAll(writes("value", of));
+            names.add(Forms.named("value", of.toText()));
+            if (c.options() == null) {
+                names.addAll(plainWrites(of));
+            }
+            return;
+        }
+        names.add(Forms.named("read", of(of.read(), "String")));
+        names.add(Forms.named("read", of(of.read(), "StringBuilder")));
+        SEQUENCES.forEach(s -> names.add(Forms.named("read", range(of.readRange(), s))));
+        names.add(Forms.named("caller", of(of.read(), "StringBuilder")));
+        names.add(Forms.named("caller", range(of.readRange(), "CharBuffer")));
+        names.add(Forms.named("quiet", of(of.tryRead(), "String")));
+        SEQUENCES.forEach(s -> names.add(Forms.named("quiet", range(of.tryReadRange(), s))));
+        names.add(Forms.named("check", of(of.valid(), "String")));
+        names.add(Forms.named("check", range(of.validRange(), "StringBuilder")));
+        if (of.field()) {
+            names.addAll(List.of(Forms.named("read", of(STRING, "String")),
+                    Forms.named("read", range(STRING_RANGE, "CharBuffer")),
+                    Forms.named("caller", of(STRING, "StringBuilder")), Forms.named("quiet", of(TRY_STRING, "String")),
+                    Forms.named("quiet", range(TRY_STRING_RANGE, "StringBuilder")),
+                    Forms.named("text", of(WRITE_STRING, "String")),
+                    Forms.named("text by a caller", of(WRITE_STRING, "String")),
+                    Forms.named("text", of(WRITABLE_TEXT, "String"))));
+        }
+        if (c.options() == null) {
+            names.add(Forms.named("plain", standard(of(of.read(), "String"))));
+            names.add(Forms.named("plain", standard(of(of.tryRead(), "String"))));
+        }
+        if (shape.equals("accepted")) {
+            names.addAll(writes("written", of));
+            names.add(Forms.named("written", of.toText()));
+            if (c.options() == null) {
+                names.addAll(plainWrites(of));
+                if (of.field()) {
+                    names.add("readme: the lenient reading");
+                }
+            }
+            String broken = HubVectorsTest.outOfBounds(c);
+            if (broken != null && c.options() != null && c.options().containsKey(broken)) {
+                names.addAll(List.of(Forms.named("unbounded", of.write()), Forms.named("unbounded", of.writable())));
             }
         }
-        if (differences.asked != required) {
-            differences.add("the case asked " + differences.asked + " questions of the library, where its format asks "
-                    + required);
+    }
+
+    private static List<String> writes(String stage, Of of) {
+        return List.of(Forms.named(stage, of.write()), Forms.named(stage + " by a caller", of.write()),
+                Forms.named(stage, of.writable()));
+    }
+
+    private static List<String> plainWrites(Of of) {
+        return List.of(Forms.named("plain", standard(of.write())), Forms.named("plain", standard(of.writable())));
+    }
+
+    /** Asks the library every question of the case. */
+    static void ask(Case c, Judgement j) {
+        switch (c.format()) {
+            case "list-elements" -> list(c, j);
+            case "media-range", "accept" -> format(c, j);
+            case "accept-text" -> text(c, j);
+            case "accept-weight" -> weight(c, j);
+            default -> j.fault("the format " + c.format() + " is no question of Accept");
         }
-        return differences;
     }
 
     /** The case's text inside {@code before} and {@code after}, over each kind of sequence. */
@@ -139,391 +220,452 @@ final class AcceptVectors {
                     new Buffer("CharBuffer", CharBuffer.wrap(buffer), from, to));
         }
 
-        String range() {
-            return "(" + name + ", from, to)";
+        static List<Buffer> about(String text) {
+            return about(text, NAME_CHARACTER, NAME_CHARACTER);
         }
     }
 
     // list-elements
 
-    private static void list(Case c, Report differences) {
+    private static void list(Case c, Judgement j) {
         String text = c.input();
-        walk("listElements", text, text, 0, text.length(), 0, c, differences);
-        walk("listElements(StringBuilder)", text, new StringBuilder(text), 0, text.length(), 0, c, differences);
+        Answer expected = Answer.value(c.accepted());
+        j.ask("walk", expected, () -> walk(text, text, 0, text.length(), 0));
+        j.ask("walk", expected, () -> walk(text, new StringBuilder(text), 0, text.length(), 0));
         for (Buffer b : Buffer.about(text, LIST_BEFORE, LIST_AFTER)) {
-            walk("listElements" + b.range(), text, b.text(), b.from(), b.to(), b.from(), c, differences);
+            j.ask("walk", expected, () -> walk(text, b.text(), b.from(), b.to(), b.from()));
         }
     }
 
     /**
      * Walks {@code [from, to)} of {@code sequence} by {@link FieldGrammar#listElementStart} and
-     * {@link FieldGrammar#listElementEnd}, as their Javadoc has a caller walk a list, and holds the elements, in code
-     * points of the case's text, to the case. A walk that does not move on, or leaves the range, fails.
+     * {@link FieldGrammar#listElementEnd}, as their Javadoc has a caller walk a list: the elements, in code points of
+     * the case's text. A walk that does not move on, or leaves the range, answers that besides and ends: each start is
+     * held to the end before it, and each end past its start and within the range, so that it ends whatever the library
+     * answers.
      */
-    private static void walk(String name, String text, CharSequence sequence, int from, int to, int offset, Case c,
-                             Report differences) {
-        differences.asked++;
+    private static Answer walk(String text, CharSequence sequence, int from, int to, int offset) {
         List<Map<String, Object>> elements = new ArrayList<>();
-        try {
-            for (int start = FieldGrammar.listElementStart(sequence, from, to), end; start < to;
-                    start = FieldGrammar.listElementStart(sequence, end, to)) {
-                end = FieldGrammar.listElementEnd(sequence, start, to);
-                if (start < from || end <= start || end > to) {
-                    differences.add(name + " answered the element [" + start + ", " + end + ") of the range [" + from
-                            + ", " + to + ")");
-                    return;
-                }
-                Map<String, Object> element = new LinkedHashMap<>();
-                element.put("from", position(text, start - offset));
-                element.put("to", position(text, end - offset));
-                elements.add(element);
+        int start = (Integer) Forms.call(null, START, sequence, from, to);
+        int before = from;
+        for (int end; start < to; start = (Integer) Forms.call(null, START, sequence, end, to)) {
+            end = (Integer) Forms.call(null, END, sequence, start, to);
+            if (start < before || end <= start || end > to) {
+                return Answer.value(elements).besides("the element [" + start + ", " + end + ") of the range ["
+                        + from + ", " + to + ")");
             }
-        } catch (RuntimeException e) {
-            differences.add(name + " raised " + e + ", expected the elements " + HubSuite.describe(c.accepted()));
-            return;
+            Map<String, Object> element = new LinkedHashMap<>();
+            element.put("from", BigInteger.valueOf(Case.codePoints(text, start - offset)));
+            element.put("to", BigInteger.valueOf(Case.codePoints(text, end - offset)));
+            elements.add(element);
+            before = end;
         }
-        if (!elements.equals(c.accepted())) {
-            differences.add(HubSuite.differs(name + " answered", c.accepted(), elements));
-        }
-    }
-
-    /** The code points before a UTF-16 index, which raises where it is outside the text or inside a character. */
-    private static BigInteger position(String text, int index) {
-        return BigInteger.valueOf(Case.codePoints(text, index));
+        // Where no element is left, the start is the range's end, and no further.
+        return start == to ? Answer.value(elements) : Answer.value(elements).besides("the walk ended at " + start
+                + ", past the range's end " + to);
     }
 
     // media-range and accept
 
-    /** Judges a case of {@code media-range} or {@code accept}, answering the number of questions it must ask. */
-    private static int read(Case c, boolean field, Report differences) {
+    /** A builder of the format of {@code options}, each as the case sets it, and nothing else. */
+    static AcceptFormat.Builder builder(Map<String, Object> options) {
         AcceptFormat.Builder builder = AcceptFormat.builder();
-        if (c.option("min_length") != null) {
-            builder.minLength(HubSuite.integer(c.option("min_length")));
+        if (options == null) {
+            return builder;
         }
-        if (c.option("max_length") != null) {
-            builder.maxLength(HubSuite.integer(c.option("max_length")));
+        if (options.get("min_length") != null) {
+            builder.minLength(HubSuite.longValue(options.get("min_length")));
         }
-        boolean optionsRefused = c.refused() != null && c.refused().options();
-        AcceptFormat format;
-        try {
-            format = builder.build();
-        } catch (IllegalArgumentException e) {
-            differences.asked++;
-            if (!optionsRefused) {
-                differences.add("building the format was refused: " + e.getMessage());
-            }
-            return 1;
+        if (options.get("max_length") != null) {
+            builder.maxLength(HubSuite.longValue(options.get("max_length")));
         }
-        if (optionsRefused) {
-            differences.asked++;
-            differences.add("the format was built, and the case refuses its options");
-            return 1;
-        }
-        String text = c.input();
-        Function<Object, Object> value = field ? AcceptVectors::ranges : AcceptVectors::range;
-        formatted(c, format, field, value, differences);
-        if (field && c.options() == null && c.accepted() != null) {
-            // The README's lenient reading gives what a strict read gives of a field it accepts: a check of the
-            // README's example, and no question of the format, so it is not counted.
-            List<MediaRange> lenient = FieldListTest.lenient(text);
-            if (!ranges(new Accept(lenient)).equals(c.accepted())) {
-                differences.add(HubSuite.differs("the README's lenient reading", c.accepted(),
-                        ranges(new Accept(lenient))));
-            }
-        }
-        return field ? FORMAT_FIELD : FORMAT_RANGE;
+        return builder;
     }
 
-    /** The case through a format of its options, as {@link #FORMAT_RANGE} and {@link #FORMAT_FIELD} count it. */
-    private static void formatted(Case c, AcceptFormat format, boolean field, Function<Object, Object> value,
-                                  Report differences) {
-        String text = c.input();
-        String read = field ? "format.readAccept" : "format.readMediaRange";
-        raising(read, text, () -> field ? format.readAccept(text) : format.readMediaRange(text), 0, c, value,
-                differences);
-        raising(read + "(StringBuilder)", text, () -> field ? format.readAccept(new StringBuilder(text))
-                : format.readMediaRange(new StringBuilder(text)), 0, c, value, differences);
-        for (Buffer b : Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER)) {
-            raising(read + b.range(), text, () -> field ? format.readAccept(b.text(), b.from(), b.to())
-                    : format.readMediaRange(b.text(), b.from(), b.to()), b.from(), c, value, differences);
+    private static AcceptFormat caller(Map<String, Object> options, CallerRead read, CallerWrite write) {
+        AcceptFormat.Builder builder = builder(options);
+        if (read != null) {
+            builder.readRefusal(read);
         }
-        quiet("format.tryRead", field ? format.tryReadAccept(text) : format.tryReadMediaRange(text), c, value,
-                differences);
-        for (Buffer b : Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER)) {
-            quiet("format.tryRead" + b.range(), field ? format.tryReadAccept(b.text(), b.from(), b.to())
-                    : format.tryReadMediaRange(b.text(), b.from(), b.to()), c, value, differences);
+        if (write != null) {
+            builder.writeRefusal(write);
         }
-        boolean accepts = c.accepted() != null;
-        same("format.isValid", field ? format.isValid(text) : format.isValidMediaRange(text), accepts, differences);
-        Buffer ranged = Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER).get(1);
-        same("format.isValid" + ranged.range(), field ? format.isValid(ranged.text(), ranged.from(), ranged.to())
-                : format.isValidMediaRange(ranged.text(), ranged.from(), ranged.to()), accepts, differences);
-        if (accepts) {
-            // The value read is writable by the same format, but where its canonical text is outside the format's
-            // bounds, which UNWRITABLE names; and the canonical text reads back to it. No question of the case, so it
-            // is not counted.
-            Object made = field ? format.readAccept(text) : format.readMediaRange(text);
-            long length = made.toString().length();
-            boolean writable = length >= format.minLength()
-                    && length <= format.maxLength();
-            if (writable == UNWRITABLE.contains(c.id())) {
-                differences.add("the write rule: the value read is " + (writable ? "" : "not ") + "writable, of "
-                        + length + " code points, and UNWRITABLE says otherwise");
-            }
-            boolean answered = field ? format.isWritable((Accept) made) : format.isWritable((MediaRange) made);
-            if (answered != writable) {
-                differences.add("format.isWritable answered " + answered + " of the value read");
-            }
-            AcceptFormat writing = writable ? format : WIDEST_FORMAT;
-            StringBuilder sink = new StringBuilder();
-            Object again;
-            if (field) {
-                writing.write(sink, (Accept) made);
-                again = writing.readAccept(sink).equals(made);
-            } else {
-                writing.write(sink, (MediaRange) made);
-                again = writing.readMediaRange(sink).equals(made);
-            }
-            if (!Boolean.TRUE.equals(again)) {
-                differences.add("the format's write of the value read wrote " + sink + ", which reads to another");
-            }
+        AcceptFormat format = builder.build();
+        if (read != null) {
+            read.format = format;
         }
-        if (!field) {
+        if (write != null) {
+            write.format = format;
+        }
+        return format;
+    }
+
+    /** The forms of one of the two formats, a range or a field, each by its signature. */
+    private record Of(boolean field, String name, Function<Object, Object> value) {
+
+        String read() {
+            return "AcceptFormat.read" + name + "(CharSequence)";
+        }
+
+        String readRange() {
+            return "AcceptFormat.read" + name + "(CharSequence, int, int)";
+        }
+
+        String tryRead() {
+            return "AcceptFormat.tryRead" + name + "(CharSequence)";
+        }
+
+        String tryReadRange() {
+            return "AcceptFormat.tryRead" + name + "(CharSequence, int, int)";
+        }
+
+        String valid() {
+            return field ? "AcceptFormat.isValid(CharSequence)" : "AcceptFormat.isValidMediaRange(CharSequence)";
+        }
+
+        String validRange() {
+            return field ? "AcceptFormat.isValid(CharSequence, int, int)"
+                    : "AcceptFormat.isValidMediaRange(CharSequence, int, int)";
+        }
+
+        String write() {
+            return "AcceptFormat.write(StringBuilder, " + type() + ")";
+        }
+
+        String writable() {
+            return "AcceptFormat.isWritable(" + type() + ")";
+        }
+
+        String toText() {
+            return type() + ".toString()";
+        }
+
+        String type() {
+            return field ? "Accept" : "MediaRange";
+        }
+
+        String canonical(Object value) {
+            return field ? HubJudgement.canonicalField(value) : HubJudgement.canonical(value);
+        }
+    }
+
+    private static final Of RANGE = new Of(false, "MediaRange", HubJudgement::range);
+    private static final Of FIELD = new Of(true, "Accept", HubJudgement::accept);
+
+    private static void format(Case c, Judgement j) {
+        Of of = c.format().equals("accept") ? FIELD : RANGE;
+        boolean optionsRefused = c.refused() != null && c.refused().options();
+        j.ask("options: build", Answer.value(optionsRefused ? "no format" : "a format"),
+                () -> HubVectorsTest.built(() -> builder(c.options()).build()));
+        if (optionsRefused) {
             return;
         }
-        raising("format.readString", text, () -> {
-            String string = format.readString(text);
-            return string.equals(text) ? format.readAccept(text) : "the text " + string;
-        }, 0, c, value, differences);
-        StringBuilder sink = new StringBuilder("x");
-        raising("format.write(String)", text, () -> {
-            format.write(sink, text);
-            return sink.toString().equals("x" + text) ? format.readAccept(text) : "the text " + sink;
-        }, 0, c, value, differences);
-        if (!accepts && !sink.toString().equals("x")) {
-            differences.add("format.write(String) appended to the sink where it refused");
+        if (c.value() != null) {
+            value(c, of, j);
+            return;
         }
-        if (format.isWritable(text) != accepts) {
-            differences.add("format.isWritable(String) answered " + !accepts + " where the write did not");
-        }
-        if (!accepts) {
-            // The caller's write refusal is handed the text, or of a length the count and the bound, and the format: no
-            // question of the case, not counted.
-            AcceptFormat.Builder same = AcceptFormat.builder().writeRefusal(HANDING);
-            same.minLength(format.minLength());
-            same.maxLength(format.maxLength());
-            AcceptFormat handing = same.build();
-            try {
-                handing.write(sink, text);
-                differences.add("format.write(String) wrote a text the case refuses, with the caller's refusal");
-            } catch (Handed handed) {
-                Object expected = c.refused().constraint() == null ? text : CodePoints.length(text) + "/"
-                        + (c.refused().constraint().startsWith("min") ? handing.minLength() : handing.maxLength());
-                if (!(c.refused().constraint() == null ? handed.text == text : expected.equals(handed.text))
-                        || handed.format != handing) {
-                    differences.add("the write refusal of a String was not handed the text and the format, or of a"
-                            + " length the count and the bound");
-                }
-            }
+        reads(c, of, j);
+        if (c.accepted() != null) {
+            written(c, of, j);
         }
     }
 
-    /** What a write refusal was handed: the text, or of a length the count and the bound; and the format. */
-    private static final class Handed extends RuntimeException {
-        final Object text;
-        final Object format;
+    private static Answer read(Supplier<Object> call, Of of, String text, int offset) {
+        return HubJudgement.outcome(call, of.value(), text, offset);
+    }
 
-        Handed(Object text, Object format) {
-            super(null, null, false, false);
-            this.text = text;
-            this.format = format;
+    private static void reads(Case c, Of of, Judgement j) {
+        String text = c.input();
+        Map<String, Object> options = c.options();
+        AcceptFormat f = builder(options).build();
+        Answer read = HubJudgement.read(c, Kind.SYNTAX);
+        Answer quiet = HubJudgement.quiet(c);
+        Answer valid = HubJudgement.whether(c.accepted() != null);
+        j.ask("read", read, () -> read(() -> Forms.call(f, of.read(), text), of, text, 0));
+        j.ask("read", read, () -> read(() -> Forms.call(f, of.read(), new StringBuilder(text)), of, text, 0));
+        for (Buffer b : Buffer.about(text)) {
+            j.ask("read", read, () -> read(() -> Forms.call(f, of.readRange(), b.text(), b.from(), b.to()), of, text,
+                    b.from()));
+        }
+        StringBuilder whole = new StringBuilder(text);
+        CallerRead byWhole = new CallerRead(whole, 0, text.length());
+        j.ask("caller", read, () -> read(() -> HubJudgement.byCaller(
+                () -> Forms.call(caller(options, byWhole, null), of.read(), whole)), of, text, 0));
+        Buffer ranged = Buffer.about(text).get(2);
+        CallerRead byRange = new CallerRead(ranged.text(), ranged.from(), ranged.to());
+        j.ask("caller", read, () -> read(() -> HubJudgement.byCaller(() -> Forms.call(caller(options, byRange, null),
+                of.readRange(), ranged.text(), ranged.from(), ranged.to())), of, text, ranged.from()));
+
+        // A quiet read is asked of a format whose refusal answers what it is handed, so that one that consults it fails.
+        AcceptFormat q = caller(options, new CallerRead("", 0, 0), null);
+        j.ask("quiet", quiet, () -> HubJudgement.quiet(() -> Forms.quiet(q, of.tryRead(), text), of.value(), text));
+        for (Buffer b : Buffer.about(text)) {
+            j.ask("quiet", quiet, () -> HubJudgement.quiet(() -> Forms.quiet(q, of.tryReadRange(), b.text(), b.from(),
+                    b.to()), of.value(), text));
+        }
+        j.ask("check", valid, () -> HubJudgement.check(() -> Forms.check(q, of.valid(), text)));
+        Buffer checked = Buffer.about(text).get(1);
+        j.ask("check", valid, () -> HubJudgement.check(() -> Forms.check(q, of.validRange(), checked.text(),
+                checked.from(), checked.to())));
+
+        if (of.field()) {
+            fieldText(c, j, f, q);
+        }
+        if (options == null) {
+            AcceptFormat standard = AcceptFormat.STANDARD;
+            j.ask("plain", read, () -> read(() -> Forms.call(standard, of.read(), text), of, text, 0));
+            j.ask("plain", quiet, () -> HubJudgement.quiet(() -> Forms.quiet(standard, of.tryRead(), text), of.value(),
+                    text));
         }
     }
 
-    private static final AcceptFormat.WriteRefusal HANDING = new AcceptFormat.WriteRefusal() {
-        @Override
-        public RuntimeException syntax(CharSequence text, AcceptFormat format, AcceptSyntaxException.Reason reason,
-                int index) {
-            return new Handed(text, format);
-        }
-
-        @Override
-        public RuntimeException length(AcceptFormat format, AcceptConstraintException.Constraint constraint, long count,
-                long bound) {
-            return new Handed(count + "/" + bound, format);
-        }
-    };
-
-    /** Writes and reads a value again, whatever the length the case read it under. */
-    private static final AcceptFormat WIDEST_FORMAT = AcceptFormat.builder().maxLength(8_192).build();
+    /** A field's text: read as given, and written as given, through the library's refusal and a caller's. */
+    private static void fieldText(Case c, Judgement j, AcceptFormat f, AcceptFormat q) {
+        String text = c.input();
+        Map<String, Object> options = c.options();
+        Answer string = c.accepted() != null ? Answer.value(text) : HubJudgement.read(c, Kind.SYNTAX);
+        Answer quietString = c.accepted() != null ? Answer.value(text) : Answer.nothing();
+        Function<Object, Object> same = Function.identity();
+        j.ask("read", string, () -> HubJudgement.outcome(() -> Forms.call(f, STRING, text), same, text, 0));
+        Buffer ranged = Buffer.about(text).get(2);
+        j.ask("read", string, () -> HubJudgement.outcome(() -> Forms.call(f, STRING_RANGE, ranged.text(),
+                ranged.from(), ranged.to()), same, text, ranged.from()));
+        StringBuilder whole = new StringBuilder(text);
+        CallerRead byString = new CallerRead(whole, 0, text.length());
+        j.ask("caller", string, () -> HubJudgement.outcome(() -> HubJudgement.byCaller(
+                () -> Forms.call(caller(options, byString, null), STRING, whole)), same, text, 0));
+        j.ask("quiet", quietString, () -> HubJudgement.quiet(() -> Forms.quiet(q, TRY_STRING, text), same, text));
+        Buffer held = Buffer.about(text).get(1);
+        j.ask("quiet", quietString, () -> HubJudgement.quiet(() -> Forms.quiet(q, TRY_STRING_RANGE, held.text(),
+                held.from(), held.to()), same, text));
+        j.ask("text", string, () -> HubJudgement.write(s -> Forms.call(f, WRITE_STRING, s, text), text));
+        CallerWrite byText = new CallerWrite(text);
+        j.ask("text by a caller", string, () -> HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byText), WRITE_STRING, s, text)), text));
+        j.ask("text", HubJudgement.whether(c.accepted() != null),
+                () -> HubJudgement.check(() -> Forms.check(f, WRITABLE_TEXT, text)));
+    }
 
     /**
-     * The cases whose value read the same format's write refuses, against the write rule: the canonical text joins the
-     * ranges with {@code ", "}, so a field of ranges joined by a bare comma can be read at the format's maximum and
-     * written past it. Each is a counter-example the pass reports, held here so that a change to it is seen.
+     * Every write of {@code value}, under {@code stage}'s name, through a format of {@code options}, the library's
+     * refusal and a caller's, and its check.
      */
-    static final Set<String> UNWRITABLE = Set.of("choice-accept-length.default.9");
+    private static void writes(String stage, Of of, Object value, Map<String, Object> options, Answer expected,
+                               Judgement j) {
+        AcceptFormat f = builder(options).build();
+        j.ask(stage, expected, () -> HubJudgement.write(s -> Forms.call(f, of.write(), s, value), null));
+        CallerWrite byValue = new CallerWrite(null);
+        j.ask(stage + " by a caller", expected, () -> HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byValue), of.write(), s, value)), null));
+        j.ask(stage, HubJudgement.whether(expected.isValue()),
+                () -> HubJudgement.check(() -> Forms.check(f, of.writable(), value)));
+    }
 
-    private static void raising(String name, String text, Supplier<Object> call, int offset, Case c,
-                                Function<Object, Object> value, Report differences) {
-        differences.asked++;
-        Object read;
+    private static void plainWrites(Of of, Object value, Answer expected, Judgement j) {
+        AcceptFormat standard = AcceptFormat.STANDARD;
+        j.ask("plain", expected, () -> HubJudgement.write(s -> Forms.call(standard, of.write(), s, value), null));
+        j.ask("plain", HubJudgement.whether(expected.isValue()),
+                () -> HubJudgement.check(() -> Forms.check(standard, of.writable(), value)));
+    }
+
+    /**
+     * The value read written by every write: its {@code written}, or, of a spelling out of bounds, refused for the
+     * length its {@code written} breaks, with the code points of {@code written} as its count, and written where the
+     * case sets that bound and the format is made without it.
+     */
+    private static void written(Case c, Of of, Judgement j) {
+        Object value;
         try {
-            read = call.get();
-        } catch (AcceptSyntaxException e) {
-            Integer index = codePoints(text, e.index() - offset);
-            HubSuite.Refusal expected = c.refused();
-            if (expected == null || !e.reason().name().equals(expected.reason())
-                    || !Objects.equals(index, expected.index())) {
-                differences.add(name + " refused " + e.reason() + " at " + (index == null ? "the UTF-16 index "
-                        + e.index() : index) + ", expected " + answer(c));
-            }
-            return;
-        } catch (AcceptConstraintException e) {
-            HubSuite.Refusal expected = c.refused();
-            if (expected == null || expected.constraint() == null
-                    || !e.constraint().name().equals(expected.constraint().toUpperCase(Locale.ROOT))) {
-                differences.add(name + " refused the constraint " + e.constraint() + ", expected " + answer(c));
-            }
-            return;
+            value = c.format().equals("accept") ? builder(c.options()).build().readAccept(c.input())
+                    : builder(c.options()).build().readMediaRange(c.input());
         } catch (RuntimeException e) {
-            differences.add(name + " raised " + e + ", expected " + answer(c));
+            j.fault("the value read could not be read to be written: " + e);
             return;
         }
-        if (c.accepted() == null) {
-            differences.add(name + " accepted " + read + ", expected " + answer(c));
-        } else if (!value.apply(read).equals(c.accepted())) {
-            differences.add(HubSuite.differs(name + " read", c.accepted(), value.apply(read)));
+        if (!of.canonical(c.accepted()).equals(c.written())) {
+            j.fault("fault of the reader: its canonical text of the value accepted, "
+                    + HubSuite.show(of.canonical(c.accepted())) + ", is not the case's written");
+        }
+        Answer expected = HubJudgement.writes(c.written(), c.options());
+        String broken = HubVectorsTest.outOfBounds(c);
+        if (broken != null) {
+            HubJudgement.spelling(c.id());
+        }
+        writes("written", of, value, c.options(), expected, j);
+        j.ask("written", Answer.value(c.written()), () -> Answer.value(Forms.call(value, of.toText())));
+        if (c.options() == null) {
+            plainWrites(of, value, expected, j);
+            if (of.field()) {
+                // The README's lenient reading gives what a strict read gives of a field it accepts.
+                j.ask("readme: the lenient reading", Answer.value(c.accepted()),
+                        () -> Answer.value(HubJudgement.accept(new Accept(FieldListTest.lenient(c.input())))));
+            }
+        }
+        if (broken != null && c.options() != null && c.options().containsKey(broken)) {
+            AcceptFormat f = builder(HubJudgement.without(c.options(), Set.of(broken))).build();
+            j.ask("unbounded", Answer.value(c.written()),
+                    () -> HubJudgement.write(s -> Forms.call(f, of.write(), s, value), null));
+            j.ask("unbounded", HubJudgement.whether(true),
+                    () -> HubJudgement.check(() -> Forms.check(f, of.writable(), value)));
         }
     }
 
-    private static void quiet(String name, Optional<?> read, Case c, Function<Object, Object> value,
-                              Report differences) {
-        differences.asked++;
-        boolean accepts = c.accepted() != null;
-        if (read.isPresent() != accepts) {
-            differences.add(name + (accepts ? " answered empty" : " answered " + read.get()) + ", expected "
-                    + answer(c));
-        } else if (accepts && !value.apply(read.get()).equals(c.accepted())) {
-            differences.add(HubSuite.differs(name + " read", c.accepted(), value.apply(read.get())));
+    /**
+     * A {@code value}: the range or field made from another spelling of it, read by the package-private
+     * {@link MediaRange#read}, which holds it to no length, and every write of it.
+     */
+    private static void value(Case c, Of of, Judgement j) {
+        Object[] made = new Object[1];
+        j.ask("made: " + (of.field() ? "new Accept(List)" : "MediaRange.read"), Answer.value(c.value()),
+                () -> HubJudgement.outcome(() -> made[0] = make(c.value(), of.field()), of.value(), "", 0));
+        if (made[0] == null) {
+            return;
+        }
+        String canonical = of.canonical(c.value());
+        if (c.written() != null && !canonical.equals(c.written())) {
+            j.fault("fault of the reader: its canonical text of the value, " + HubSuite.show(canonical)
+                    + ", is not the case's written");
+        }
+        Answer expected = c.written() != null ? Answer.value(c.written())
+                : HubJudgement.refused(c.refused(), c.options(), Kind.SYNTAX, false);
+        writes("value", of, made[0], c.options(), expected, j);
+        j.ask("value", Answer.value(canonical), () -> Answer.value(Forms.call(made[0], of.toText())));
+        if (c.options() == null) {
+            plainWrites(of, made[0], expected, j);
         }
     }
 
-    /** A range as a case holds it: its type, subtype, parameters and weight in thousandths. */
-    private static Object range(Object read) {
-        MediaRange range = (MediaRange) read;
-        Map<String, Object> value = new LinkedHashMap<>();
-        value.put("parameters", range.parameters());
-        value.put("subtype", range.subtype());
-        value.put("type", range.type());
-        value.put("weight", BigInteger.valueOf(range.weight()));
-        return value;
-    }
-
-    /** A field as a case holds it: its ranges in order. */
-    private static Object ranges(Object read) {
-        return ((Accept) read).ranges().stream().map(AcceptVectors::range).toList();
+    /** A range or a field made from the runner's other spelling of each range of {@code value}. */
+    static Object make(Object value, boolean field) {
+        List<MediaRange> ranges = new ArrayList<>();
+        for (Object range : field ? (List<?>) value : List.of(value)) {
+            String spelled = HubJudgement.respelled(range);
+            long refused = MediaRange.read(spelled, 0, spelled.length(), ranges);
+            if (refused != MediaType.PASSED) {
+                throw new IllegalStateException("the runner's spelling of a range was refused: " + refused);
+            }
+        }
+        return field ? new Accept(ranges) : ranges.get(0);
     }
 
     // accept-text
 
-    private static void text(Case c, Report differences) {
+    private static void text(Case c, Judgement j) {
         String text = c.input();
-        written("Accept.parse", () -> AcceptFormat.STANDARD.readAccept(text), c, differences);
-        written("STANDARD.readAccept(StringBuilder)", () -> AcceptFormat.STANDARD.readAccept(new StringBuilder(text)), c,
-                differences);
-        for (Buffer b : Buffer.about(text, NAME_CHARACTER, NAME_CHARACTER)) {
-            written("STANDARD.readAccept" + b.range(), () -> AcceptFormat.STANDARD.readAccept(b.text(), b.from(), b.to()), c,
-                    differences);
+        Answer expected = Answer.value(c.accepted());
+        AcceptFormat standard = AcceptFormat.STANDARD;
+        j.ask("text", expected, () -> canonical(() -> (Accept) Forms.call(standard, READ_ACCEPT, text)));
+        j.ask("text", expected,
+                () -> canonical(() -> (Accept) Forms.call(standard, READ_ACCEPT, new StringBuilder(text))));
+        for (Buffer b : Buffer.about(text)) {
+            j.ask("text", expected, () -> canonical(() -> (Accept) Forms.call(standard, READ_ACCEPT_RANGE, b.text(),
+                    b.from(), b.to())));
         }
-        differences.asked++;
-        StringBuilder sink = new StringBuilder("x");
-        try {
-            AcceptFormat.STANDARD.write(sink, AcceptFormat.STANDARD.readAccept(text));
-        } catch (RuntimeException e) {
-            differences.add("format.write of the value read raised " + e);
-            return;
-        }
-        if (!sink.substring(1).equals(c.accepted())) {
-            differences.add(HubSuite.differs("format.write", c.accepted(), sink.substring(1)));
-        }
+        j.ask("text", expected, () -> HubJudgement.write(s -> Forms.call(standard, WRITE_ACCEPT, s,
+                Forms.call(standard, READ_ACCEPT, text)), null));
     }
 
-    private static void written(String name, Supplier<Accept> call, Case c, Report differences) {
-        differences.asked++;
-        Accept read;
-        try {
-            read = call.get();
-        } catch (RuntimeException e) {
-            differences.add(name + " raised " + e + ", expected the text " + HubSuite.describe(c.accepted()));
-            return;
-        }
-        String text = read.toString();
-        if (!text.equals(c.accepted())) {
-            differences.add(HubSuite.differs(name + " then toString", c.accepted(), text));
-        } else if (!read.equals(WIDEST_FORMAT.tryReadAccept(text).orElse(null))) {
-            differences.add(name + " then toString wrote a text that does not read back to the same ranges");
-        }
+    /** Writes and reads a value again, whatever the length the case read it under. */
+    private static final AcceptFormat WIDEST_FORMAT = AcceptFormat.builder().maxLength(8_192).build();
+
+    /** The canonical text of the field read, which reads back to the same ranges, or what else it is besides. */
+    private static Answer canonical(Supplier<Accept> read) {
+        Accept accept = read.get();
+        String text = (String) Forms.call(accept, TO_STRING);
+        return accept.equals(WIDEST_FORMAT.tryReadAccept(text).orElse(null)) ? Answer.value(text)
+                : Answer.value(text).besides("a text that does not read back to the same ranges");
     }
 
     // accept-weight
 
-    private static void weight(Case c, Report differences) {
+    private static void weight(Case c, Judgement j) {
         Map<?, ?> value = (Map<?, ?>) c.value();
         String field = (String) value.get("accept");
         String type = (String) value.get("media_type");
         if (field == null || type == null || value.size() != 2) {
-            differences.add("the value is no object of accept and media_type alone");
+            j.fault("fault of the suite: the value is no object of accept and media_type alone");
             return;
         }
         MediaType mediaType;
         try {
             mediaType = MediaTypeFormat.STANDARD.readMediaType(type);
         } catch (RuntimeException e) {
-            differences.add("MediaType.parse of the media type raised " + e);
+            j.fault("fault of the suite: its media type is refused: " + e);
             return;
         }
-        weighed("Accept.parse", () -> AcceptFormat.STANDARD.readAccept(field), mediaType, c, differences);
-        for (Buffer b : Buffer.about(field, NAME_CHARACTER, NAME_CHARACTER)) {
-            weighed("STANDARD.readAccept" + b.range(), () -> AcceptFormat.STANDARD.readAccept(b.text(), b.from(), b.to()),
-                    mediaType,
-                    c, differences);
+        Answer expected = Answer.value(c.written());
+        AcceptFormat standard = AcceptFormat.STANDARD;
+        j.ask("weight", expected, () -> Answer.value(Integer.toString((Integer) Forms.call(
+                Forms.call(standard, READ_ACCEPT, field), WEIGHT, mediaType))));
+        for (Buffer b : Buffer.about(field)) {
+            j.ask("weight", expected, () -> Answer.value(Integer.toString((Integer) Forms.call(
+                    Forms.call(standard, READ_ACCEPT_RANGE, b.text(), b.from(), b.to()), WEIGHT, mediaType))));
         }
     }
 
-    private static void weighed(String name, Supplier<Accept> call, MediaType mediaType, Case c, Report differences) {
-        differences.asked++;
-        String written;
-        try {
-            written = Integer.toString(call.get().weight(mediaType));
-        } catch (RuntimeException e) {
-            differences.add(name + " then weight raised " + e + ", expected " + HubSuite.describe(c.written()));
-            return;
+    // A caller's refusals, each holding what it is handed to what it should be
+
+    /**
+     * A caller's read refusal, which answers what it is handed, with anything it was handed other than the sequence
+     * read, its range and the format named besides.
+     */
+    static final class CallerRead implements AcceptFormat.ReadRefusal {
+        private final CharSequence sequence;
+        private final int from;
+        private final int to;
+        AcceptFormat format;
+
+        CallerRead(CharSequence sequence, int from, int to) {
+            this.sequence = sequence;
+            this.from = from;
+            this.to = to;
         }
-        if (!written.equals(c.written())) {
-            differences.add(HubSuite.differs(name + " then weight", c.written(), written));
+
+        private String handed(CharSequence text, int from, int to, AcceptFormat format) {
+            return text == sequence && from == this.from && to == this.to && format == this.format ? null
+                    : "the read refusal handed [" + from + ", " + to + ") of another sequence or another format";
+        }
+
+        @Override
+        public RuntimeException syntax(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptSyntaxException.Reason reason, int index) {
+            return new Answered(Answer.refused(Kind.SYNTAX, reason.name(), index, null, null)
+                    .besides(handed(text, from, to, format)));
+        }
+
+        @Override
+        public RuntimeException length(CharSequence text, int from, int to, AcceptFormat format,
+                AcceptConstraintException.Constraint constraint, long count, long bound) {
+            return new Answered(Answer.refused(Kind.CONSTRAINT, constraint.name(), null, count, bound)
+                    .besides(handed(text, from, to, format)));
         }
     }
 
-    // shared
+    /**
+     * A caller's write refusal, which answers what it is handed, with anything it was handed other than the text
+     * written, {@code identity} itself, and the format named besides. A write of a value hands no text.
+     */
+    static final class CallerWrite implements AcceptFormat.WriteRefusal {
+        private final CharSequence identity;
+        AcceptFormat format;
 
-    /** The code points before the UTF-16 index, or null where it is outside the text or inside a character. */
-    private static Integer codePoints(String text, int index) {
-        try {
-            return Case.codePoints(text, index);
-        } catch (IllegalArgumentException e) {
-            return null;
+        CallerWrite(CharSequence identity) {
+            this.identity = identity;
         }
-    }
 
-    private static String answer(Case c) {
-        return c.refused() != null ? HubSuite.expected(c.refused()) : "the value " + HubSuite.describe(c.accepted());
-    }
+        @Override
+        public RuntimeException syntax(CharSequence text, AcceptFormat format, AcceptSyntaxException.Reason reason,
+                int index) {
+            return new Answered(Answer.refused(Kind.SYNTAX, reason.name(), index, null, null).besides(
+                    identity != null && text == identity && format == this.format ? null
+                            : "the write refusal handed another text or another format"));
+        }
 
-    private static void same(String name, boolean answered, boolean expected, Report differences) {
-        differences.asked++;
-        if (answered != expected) {
-            differences.add(name + " answered " + answered);
+        @Override
+        public RuntimeException length(AcceptFormat format, AcceptConstraintException.Constraint constraint,
+                long count, long bound) {
+            return new Answered(Answer.refused(Kind.CONSTRAINT, constraint.name(), null, count, bound)
+                    .besides(format == this.format ? null : "the write refusal handed another format"));
         }
     }
 }

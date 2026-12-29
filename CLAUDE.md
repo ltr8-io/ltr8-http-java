@@ -107,11 +107,16 @@ reason or constraint, its index in code points, its count and its bound, and any
 appended to before a refusal or a caller's refusal handed another text. Each read is asked whole and over a range of
 text that a read begun before the range or run past it would take, or end on, over a `String`, a `StringBuilder` and a
 `CharBuffer`, through the library's refusal and a caller's; each value read, made from a case's `value` or read again
-written through every write and check of the case's format; and each text written as given. A walk of a list holds each
-start to the end before it, and each end past its start and within the range, so that it ends and fails whatever the
-library answers. The wrapper, `HubJudgement.judged`, holds the names asked to those the case's format and shape require
-(`HubVectorsTest.required`), so a question left out fails. A spelling out of bounds is found by its rule, the code
-points of `written` against the case's lengths, and the cases found are held both ways to the README's list.
+written through every write and check of the case's format; each `written` read back, by the format that wrote it, as
+the value read; and each text written as given. A case of `accept-text` is asked every read of `accept`, of `STANDARD`
+and of a format made with no option, the field's text read and written as given, and the write of the value read and
+its read back. A walk of a list holds each start to the end before it, and each end past its start and within the
+range, so that it ends and fails whatever the library answers. The wrapper, `HubJudgement.judged`, holds the names asked
+to those the case's format and shape require (`HubVectorsTest.required`), so a question left out fails. A spelling out
+of bounds is found by its rule, the code points of `written` against the case's lengths, and the cases found are held
+both ways to the README's list. Its write is refused under the case's options, and `written` is written and read back
+by a format of the case's options with each length it breaks lifted: a `max_length`, set or by its default, to the
+ceiling of 8,192, and a `min_length` left out.
 `HubRunnerTest` proves each comparison: every question of real cases given every kind of wrong answer, and every part of
 a case an expected answer rests on planted wrong. It proves the names too: a form swapped for its sibling records
 another name; each ranged question, called from 0 or to its sequence's end in place of its range, fails some case; and a

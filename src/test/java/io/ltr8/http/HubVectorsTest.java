@@ -91,8 +91,9 @@ class HubVectorsTest {
     private static final Counts COUNTS = new Counts(17_954, Map.of("octets", 471));
 
     /**
-     * What the wrapper counts of the suite at {@code SUITE_PIN}, by format and shape, and the writes asked again of a
-     * value read where a constraint on it refused its text. It changes with the pin.
+     * What the wrapper counts of the suite at {@code SUITE_PIN}, by format and shape, the writes asked again of a
+     * value read where a constraint on it refused its text, and the texts written that were read back. It changes with
+     * the pin.
      */
     static final Map<String, Integer> FIGURES = figures();
 
@@ -101,6 +102,7 @@ class HubVectorsTest {
         figures.put("judged", 17_954);
         figures.put("again", 118);
         figures.put("spelling out of bounds", 13);
+        figures.put("read back", 3_118);
         String[][] shapes = {
             {"accept", "accepted", "1688"}, {"accept", "options", "8"}, {"accept", "refused for a length", "32"},
             {"accept", "refused for a reason", "4704"}, {"accept", "value refused", "38"},
@@ -424,14 +426,26 @@ class HubVectorsTest {
             if (c.options() == null) {
                 names.addAll(PLAIN_WRITES);
             }
-            if (outOfBounds(c) != null && c.options() != null && c.options().containsKey(outOfBounds(c))) {
-                names.addAll(named("unbounded", WRITE, WRITABLE));
-            }
+            names.addAll(readBack(c, WRITE, WRITABLE, READ));
         } else if (shape.equals("refused for a constraint")) {
             names.add(Forms.named("again", of(READ, "String")));
             names.addAll(writes("again"));
         }
         return names;
+    }
+
+    /**
+     * The questions of the write of an accepted case's {@code written} and its read back by {@code read}: of a spelling
+     * out of bounds, the write, its check and the read back by the parser of its lengths lifted, where one writes it;
+     * of any other case, the read back by the parser of the case's options, and by {@code STANDARD} where it has none.
+     */
+    static List<String> readBack(Case c, String write, String writable, String read) {
+        String back = of(read, "String");
+        if (outOfBounds(c) != null) {
+            return HubJudgement.lifted(c.written(), c.options()) == null ? List.of()
+                    : named("unbounded", write, writable, back);
+        }
+        return c.options() == null ? named("read back", back, on(back, "STANDARD")) : named("read back", back);
     }
 
     /** The names of the plain reads a case of a media type with no options requires: a test of the runner's. */
@@ -711,8 +725,8 @@ class HubVectorsTest {
 
     /**
      * The value read written by every write: its {@code written}, or, of a spelling out of bounds, refused for the
-     * length its {@code written} breaks, with the code points of {@code written} as its count, and written where the
-     * case sets that bound and the format is made without it.
+     * length its {@code written} breaks, with the code points of {@code written} as its count; and {@code written} read
+     * back ({@link #readBack(Case, Judgement, Function, Object, String, String, String, Object, Function)}).
      */
     private static void written(Case c, Judgement j) {
         MediaType value;
@@ -737,14 +751,42 @@ class HubVectorsTest {
         if (c.options() == null) {
             plainWrites(value, expected, j);
         }
-        if (broken != null && c.options() != null && c.options().containsKey(broken)) {
-            Map<String, Object> unbounded = HubJudgement.without(c.options(), Set.of(broken));
-            MediaTypeFormat f = builder(unbounded).build();
-            j.ask("unbounded", Answer.value(c.written()), () -> HubJudgement.write(s -> Forms.call(f, WRITE, s, value),
+        readBack(c, j, options -> builder(options).build(), MediaTypeFormat.STANDARD, WRITE, WRITABLE, READ, value,
+                HubJudgement::mediaType);
+    }
+
+    /**
+     * The write of an accepted case's {@code written} and its read back as the value read, by {@code read}, through
+     * the parser {@code make} makes of options. Of a spelling out of bounds, the parser of its lengths lifted writes
+     * {@code written}, by {@code write} and its check {@code writable}, and reads it back; where {@code written} is past
+     * the ceiling, no parser writes it and nothing is asked. Of any other case, the parser of the case's options, and
+     * {@code standard} where it has none, each of which wrote {@code written}, reads it back.
+     */
+    static void readBack(Case c, Judgement j, Function<Map<String, Object>, Object> make, Object standard, String write,
+                         String writable, String read, Object value, Function<Object, Object> made) {
+        String written = c.written();
+        Answer back = Answer.value(c.accepted());
+        if (outOfBounds(c) != null) {
+            Map<String, Object> lifted = HubJudgement.lifted(written, c.options());
+            if (lifted == null) {
+                HubJudgement.tally("written past the ceiling");
+                return;
+            }
+            Object f = make.apply(lifted);
+            j.ask("unbounded", Answer.value(written), () -> HubJudgement.write(s -> Forms.call(f, write, s, value),
                     null));
-            j.ask("unbounded", HubJudgement.whether(true), () -> HubJudgement.check(() -> Forms.check(f, WRITABLE,
+            j.ask("unbounded", HubJudgement.whether(true), () -> HubJudgement.check(() -> Forms.check(f, writable,
                     value)));
+            j.ask("unbounded", back, () -> HubJudgement.outcome(() -> Forms.call(f, read, written), made, written, 0));
+        } else {
+            Object f = make.apply(c.options());
+            j.ask("read back", back, () -> HubJudgement.outcome(() -> Forms.call(f, read, written), made, written, 0));
+            if (c.options() == null) {
+                j.ask("read back", back, () -> HubJudgement.outcome(() -> Forms.call(standard, read, written), made,
+                        written, 0));
+            }
         }
+        HubJudgement.tally("read back");
     }
 
     /**

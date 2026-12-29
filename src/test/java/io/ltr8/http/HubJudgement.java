@@ -296,6 +296,30 @@ final class HubJudgement {
                 null, count, bound(options, broken));
     }
 
+    /** The ceiling of every format's {@code max_length}, the README's table of ceilings: no format is made with more. */
+    static final long CEILING_MAX_LENGTH = 8_192;
+
+    /**
+     * The options of the parser that writes a spelling out of bounds, {@code written}: the case's, each length that
+     * {@code written} breaks lifted, a {@code max_length}, set or by its default, to the ceiling, and a
+     * {@code min_length}, which only a case sets, left out. Null where {@code written} is longer than the ceiling, so
+     * that no parser writes it and the refused write is all there is to ask.
+     */
+    static Map<String, Object> lifted(String written, Map<String, Object> options) {
+        long count = codePoints(written);
+        Map<String, Object> lifted = options == null ? new TreeMap<>() : new TreeMap<>(options);
+        for (String broken; (broken = broken(count, lifted)) != null; ) {
+            if (broken.equals("min_length")) {
+                lifted.remove(broken);
+            } else if (bound(lifted, broken) < CEILING_MAX_LENGTH) {
+                lifted.put(broken, BigInteger.valueOf(CEILING_MAX_LENGTH));
+            } else {
+                return null;
+            }
+        }
+        return lifted;
+    }
+
     /** {@code options} without {@code left}; null where none is left. */
     static Map<String, Object> without(Map<String, Object> options, Set<String> left) {
         if (options == null) {

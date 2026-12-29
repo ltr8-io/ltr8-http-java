@@ -24,8 +24,9 @@ import java.util.function.Supplier;
  * answers it: the whole text, over a {@code String} and a {@code StringBuilder}, and a range of it inside text chosen
  * so that a read past either end of the range changes the answer, over a {@code String}, a {@code StringBuilder} and a
  * {@code CharBuffer}; {@code read}, {@code tryRead} and the check alike, of a format of the case's options, through
- * the library's refusal and a caller's; each value read or stated written by every write of that format, and a field
- * written as given. Each is a question of the case's {@link Judgement}, by name. An index the library answers counts
+ * the library's refusal and a caller's; each value read or stated written by every write of that format, the text a
+ * value read is written as, read back by the format that wrote it, and a field written as given. Each is a question of
+ * the case's {@link Judgement}, by name. An index the library answers counts
  * UTF-16 units, and is converted to the code points a case states.
  */
 final class AcceptVectors {
@@ -122,6 +123,7 @@ final class AcceptVectors {
                 SEQUENCES.forEach(s -> names.add(Forms.named("text", standard(range(READ_ACCEPT_RANGE, s)),
                         TO_STRING)));
                 names.add(Forms.named("text", standard(of(READ_ACCEPT, "String")), standard(WRITE_ACCEPT)));
+                names.addAll(textNames(c));
             }
             case "accept-weight" -> {
                 names.add(Forms.named("weight", standard(of(READ_ACCEPT, "String")), WEIGHT));
@@ -159,13 +161,7 @@ final class AcceptVectors {
         names.add(Forms.named("check", of(of.valid(), "String")));
         names.add(Forms.named("check", range(of.validRange(), "StringBuilder")));
         if (of.field()) {
-            names.addAll(List.of(Forms.named("read", of(STRING, "String")),
-                    Forms.named("read", range(STRING_RANGE, "CharBuffer")),
-                    Forms.named("caller", of(STRING, "StringBuilder")), Forms.named("quiet", of(TRY_STRING, "String")),
-                    Forms.named("quiet", range(TRY_STRING_RANGE, "StringBuilder")),
-                    Forms.named("text", of(WRITE_STRING, "String")),
-                    Forms.named("text by a caller", of(WRITE_STRING, "String")),
-                    Forms.named("text", of(WRITABLE_TEXT, "String"))));
+            names.addAll(fieldTextNames(c));
         }
         if (c.options() == null) {
             names.add(Forms.named("plain", standard(of(of.read(), "String"))));
@@ -180,11 +176,43 @@ final class AcceptVectors {
                     names.add("readme: the lenient reading");
                 }
             }
-            String broken = HubVectorsTest.outOfBounds(c);
-            if (broken != null && c.options() != null && c.options().containsKey(broken)) {
-                names.addAll(List.of(Forms.named("unbounded", of.write()), Forms.named("unbounded", of.writable())));
-            }
+            names.addAll(HubVectorsTest.readBack(c, of.write(), of.writable(), of.read()));
         }
+    }
+
+    /** The questions of a field's text read as given and written as given, and on {@code STANDARD} without options. */
+    private static List<String> fieldTextNames(Case c) {
+        List<String> names = new ArrayList<>(List.of(Forms.named("read", of(STRING, "String")),
+                Forms.named("read", range(STRING_RANGE, "CharBuffer")),
+                Forms.named("caller", of(STRING, "StringBuilder")), Forms.named("quiet", of(TRY_STRING, "String")),
+                Forms.named("quiet", range(TRY_STRING_RANGE, "StringBuilder")),
+                Forms.named("text", of(WRITE_STRING, "String")),
+                Forms.named("text by a caller", of(WRITE_STRING, "String")),
+                Forms.named("text", of(WRITABLE_TEXT, "String"))));
+        if (c.options() == null) {
+            names.add(Forms.named("plain", standard(of(WRITE_STRING, "String"))));
+        }
+        return names;
+    }
+
+    /**
+     * The questions of {@code accept-text} beyond its reads on {@code STANDARD}: every other read of {@code accept},
+     * of the format made with no option and of {@code STANDARD}, the field's text as given, the writes of the value
+     * read and the read back of its text.
+     */
+    private static List<String> textNames(Case c) {
+        List<String> names = new ArrayList<>(List.of(Forms.named("text", of(READ_ACCEPT, "String"), TO_STRING),
+                Forms.named("quiet", of(FIELD.tryRead(), "String"), TO_STRING),
+                Forms.named("quiet", range(FIELD.tryReadRange(), "StringBuilder"), TO_STRING),
+                Forms.named("plain", standard(of(FIELD.tryRead(), "String")), TO_STRING),
+                Forms.named("check", of(FIELD.valid(), "String")),
+                Forms.named("check", range(FIELD.validRange(), "StringBuilder"))));
+        names.addAll(fieldTextNames(c));
+        names.addAll(writes("written", FIELD));
+        names.addAll(List.of(Forms.named("plain", standard(FIELD.writable())),
+                Forms.named("read back", of(READ_ACCEPT, "String")),
+                Forms.named("read back", standard(of(READ_ACCEPT, "String")))));
+        return names;
     }
 
     private static List<String> writes(String stage, Of of) {
@@ -444,6 +472,10 @@ final class AcceptVectors {
                 s -> Forms.call(caller(options, null, byText), WRITE_STRING, s, text)), text));
         j.ask("text", HubJudgement.whether(c.accepted() != null),
                 () -> HubJudgement.check(() -> Forms.check(f, WRITABLE_TEXT, text)));
+        if (options == null) {
+            j.ask("plain", string, () -> HubJudgement.write(s -> Forms.call(AcceptFormat.STANDARD, WRITE_STRING, s,
+                    text), text));
+        }
     }
 
     /**
@@ -470,8 +502,9 @@ final class AcceptVectors {
 
     /**
      * The value read written by every write: its {@code written}, or, of a spelling out of bounds, refused for the
-     * length its {@code written} breaks, with the code points of {@code written} as its count, and written where the
-     * case sets that bound and the format is made without it.
+     * length its {@code written} breaks, with the code points of {@code written} as its count; and {@code written} read
+     * back, as {@link HubVectorsTest#readBack(Case, Judgement, Function, Object, String, String, String, Object,
+     * Function)} asks it.
      */
     private static void written(Case c, Of of, Judgement j) {
         Object value;
@@ -501,13 +534,8 @@ final class AcceptVectors {
                         () -> Answer.value(HubJudgement.accept(new Accept(FieldListTest.lenient(c.input())))));
             }
         }
-        if (broken != null && c.options() != null && c.options().containsKey(broken)) {
-            AcceptFormat f = builder(HubJudgement.without(c.options(), Set.of(broken))).build();
-            j.ask("unbounded", Answer.value(c.written()),
-                    () -> HubJudgement.write(s -> Forms.call(f, of.write(), s, value), null));
-            j.ask("unbounded", HubJudgement.whether(true),
-                    () -> HubJudgement.check(() -> Forms.check(f, of.writable(), value)));
-        }
+        HubVectorsTest.readBack(c, j, options -> builder(options).build(), AcceptFormat.STANDARD, of.write(),
+                of.writable(), of.read(), value, of.value());
     }
 
     /**
@@ -563,6 +591,40 @@ final class AcceptVectors {
         }
         j.ask("text", expected, () -> HubJudgement.write(s -> Forms.call(standard, WRITE_ACCEPT, s,
                 Forms.call(standard, READ_ACCEPT, text)), null));
+
+        // Every other read of accept, of the format made with no option as of STANDARD, and the write of a text.
+        AcceptFormat f = builder(null).build();
+        AcceptFormat q = caller(null, new CallerRead("", 0, 0), null);
+        j.ask("text", expected, () -> canonical(() -> (Accept) Forms.call(f, READ_ACCEPT, text)));
+        j.ask("quiet", expected, () -> canonical(() -> (Accept) Forms.quiet(q, FIELD.tryRead(), text).orElseThrow()));
+        Buffer held = Buffer.about(text).get(1);
+        j.ask("quiet", expected, () -> canonical(() -> (Accept) Forms.quiet(q, FIELD.tryReadRange(), held.text(),
+                held.from(), held.to()).orElseThrow()));
+        j.ask("plain", expected, () -> canonical(() -> (Accept) Forms.quiet(standard, FIELD.tryRead(), text)
+                .orElseThrow()));
+        j.ask("check", HubJudgement.whether(true), () -> HubJudgement.check(() -> Forms.check(q, FIELD.valid(), text)));
+        j.ask("check", HubJudgement.whether(true), () -> HubJudgement.check(() -> Forms.check(q, FIELD.validRange(),
+                held.text(), held.from(), held.to())));
+        fieldText(c, j, f, q);
+
+        // The value read, written by every write of a field, and its text read back to the same value.
+        Accept value;
+        try {
+            value = f.readAccept(text);
+        } catch (RuntimeException e) {
+            j.fault("the value read could not be read to be written: " + e);
+            return;
+        }
+        writes("written", FIELD, value, null, expected, j);
+        j.ask("plain", HubJudgement.whether(true),
+                () -> HubJudgement.check(() -> Forms.check(standard, FIELD.writable(), value)));
+        Object ranges = HubJudgement.accept(value);
+        String written = c.accepted() instanceof String s ? s : "";
+        j.ask("read back", Answer.value(ranges), () -> HubJudgement.outcome(() -> Forms.call(f, READ_ACCEPT, written),
+                HubJudgement::accept, written, 0));
+        j.ask("read back", Answer.value(ranges), () -> HubJudgement.outcome(() -> Forms.call(standard, READ_ACCEPT,
+                written), HubJudgement::accept, written, 0));
+        HubJudgement.tally("read back");
     }
 
     /** Writes and reads a value again, whatever the length the case read it under. */

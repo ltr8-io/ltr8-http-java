@@ -269,8 +269,11 @@ class HubRunnerTest {
                     wrong.put("index", Map.entry(with(c, null, refusal(r, r.reason(), r.index() + 1, null, null),
                             null, null), n -> n.startsWith("read: ")));
                 } else {
+                    // Of accept-text, a text read or written as given rests on the input, and a check on the verdict.
+                    Predicate<String> asGiven = n -> n.contains(".readString(") || n.contains(".tryReadString(")
+                            || n.contains(".write(StringBuilder, String)") || n.contains(".isWritable(");
                     wrong.put("accepted", Map.entry(with(c, another(c.accepted()), null, null, null),
-                            n -> !n.startsWith("check: ") || c.accepted() instanceof Boolean));
+                            n -> (!n.startsWith("check: ") || c.accepted() instanceof Boolean) && !asGiven.test(n)));
                 }
             }
         }

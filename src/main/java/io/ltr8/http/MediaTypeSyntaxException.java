@@ -75,7 +75,8 @@ public final class MediaTypeSyntaxException extends MediaTypeParserException {
          * A parameter, where the format is built with {@code refuseParameters}: after a {@code ;} and the spaces and
          * tabs that follow it, a character other than {@code ;}, judged before any fault of the parameter's own. An
          * empty parameter is none, so {@code text/plain;} and {@code text/plain; ;} are read. The index is the
-         * parameter's first character; a write of a {@link MediaType} with a parameter names none, -1.
+         * parameter's first character, and of a write of a {@link MediaType} with a parameter, the first parameter's
+         * in its canonical text, as a read of that text gives it.
          */
         PARAMETER,
 

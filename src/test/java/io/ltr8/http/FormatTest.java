@@ -133,12 +133,12 @@ class FormatTest {
             MediaTypeParserException read = assertThrows(MediaTypeParserException.class,
                     () -> format.readMediaType(json.toString()));
             assertEquals(what(written), what(read), "the write refuses as the read of its text");
+            assertEquals(read.getMessage(), written.getMessage());
             if (read instanceof MediaTypeConstraintException constraint) {
                 assertEquals(constraint.bound(), ((MediaTypeConstraintException) written).bound());
-                assertEquals(read.getMessage(), written.getMessage());
             } else {
                 assertEquals(17, ((MediaTypeSyntaxException) read).index());
-                assertEquals(-1, ((MediaTypeSyntaxException) written).index(), "a write of a value names no index");
+                assertEquals(17, ((MediaTypeSyntaxException) written).index(), "the read's index into the text");
             }
         }
         assertEquals(30, json.toString().length());
@@ -375,10 +375,12 @@ class FormatTest {
                 Reason.SUBTYPE_LENGTH);
         List<Integer> indexes = List.of(5, 2, 2, 3);
         List<String> handed = new ArrayList<>();
+        List<Character> named = new ArrayList<>();
         MediaTypeFormat caller = MediaTypeFormat.builder().writeRefusal(new MediaTypeFormat.WriteRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, MediaTypeFormat format, Reason reason, int index) {
                 handed.add(text + " " + reason + " " + index);
+                named.add(index < text.length() ? text.charAt(index) : null);
                 return new IllegalStateException();
             }
 
@@ -410,6 +412,9 @@ class FormatTest {
             assertThrows(IllegalStateException.class, () -> caller.write(sink, text, r[0], r[1], r[2], r[3]));
             assertEquals(text.subSequence(r[0], r[1]) + " " + reasons.get(i) + " " + (indexes.get(i) - r[0]),
                     handed.get(i), "a caller's: handed the range's text, its index from that text's start");
+            Character refused = written.index() < text.length() ? text.charAt(written.index()) : null;
+            assertEquals(refused, named.get(i), "the text and the index a caller is handed are a pair: the character "
+                    + "at that index of that text is the one the library's own index names in the caller's sequence");
             assertEquals("ab", sink.toString(), "nothing appended");
         }
         // All of a sequence: the two counts are one.

@@ -90,15 +90,18 @@ class ConfigurableParserTest {
     }
 
     /**
-     * What a write of the media type {@code text} spells is refused for: a constraint, or {@code PARAMETER}, which
-     * names no index.
+     * What a write of the media type {@code text} spells is refused for: a constraint, or {@code PARAMETER}, refused as
+     * a read of its canonical text refuses it, with the same index and detail.
      */
     private static Enum<?> written(MediaTypeFormat format, String text) {
         MediaType mediaType = MediaTypeFormat.STANDARD.readMediaType(text);
         RuntimeException e = assertThrows(MediaTypeParserException.class,
                 () -> format.write(new StringBuilder(), mediaType));
         if (e instanceof MediaTypeSyntaxException syntax) {
-            assertEquals(-1, syntax.index(), text);
+            MediaTypeSyntaxException read = assertThrows(MediaTypeSyntaxException.class,
+                    () -> format.readMediaType(mediaType.toString()));
+            assertEquals(read.reason() + " " + read.index() + " " + read.detail(),
+                    syntax.reason() + " " + syntax.index() + " " + syntax.detail(), text);
             return syntax.reason();
         }
         return ((MediaTypeConstraintException) e).constraint();
@@ -355,8 +358,9 @@ class ConfigurableParserTest {
     }
 
     /**
-     * A write of a value with a parameter is refused for {@code PARAMETER}, naming no index, after its length and
-     * before {@code types} and {@code suffixes}; a write of a text, as its read refuses it, at the read's index.
+     * A write of a value with a parameter is refused for {@code PARAMETER} after its length and before {@code types}
+     * and {@code suffixes}, as a read of its canonical text refuses it, at that read's index; a write of a text, as
+     * its read refuses it, at the read's index.
      */
     @Test
     void aWriteOfAParameterIsRefusedAfterTheLengthAndBeforeTheOptionsOnTheValue() {
@@ -365,8 +369,12 @@ class ConfigurableParserTest {
                 .build();
         StringBuilder sink = new StringBuilder("x");
         MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class, () -> format.write(sink, value));
-        assertEquals("PARAMETER -1", e.reason() + " " + e.index());
-        assertEquals("the text has a parameter, and the format refuses parameters", e.getMessage());
+        assertEquals("PARAMETER 11", e.reason() + " " + e.index());
+        assertEquals("at index 11, the text has a parameter, and the format refuses parameters", e.getMessage());
+        MediaTypeSyntaxException read = assertThrows(MediaTypeSyntaxException.class,
+                () -> format.readMediaType(value.toString()));
+        assertEquals(read.reason() + " " + read.index() + " " + read.detail() + " " + read.getMessage(),
+                e.reason() + " " + e.index() + " " + e.detail() + " " + e.getMessage(), "as the read of its text");
         assertEquals("x", sink.toString());
         assertFalse(format.isWritable(value));
         MediaTypeConstraintException length = assertThrows(MediaTypeConstraintException.class,
@@ -388,14 +396,22 @@ class ConfigurableParserTest {
         assertEquals("ximage/json; ", sink.toString());
     }
 
-    /** A caller's write refusal of a value with a parameter is handed its canonical text, and no index. */
+    /**
+     * A caller's write refusal of a value with a parameter is handed its canonical text and the index of its first
+     * parameter, as a read of that text gives; of a text by parts of a range, the range's text and the index into it.
+     * Each index names, in the text it is handed with, the character refused.
+     */
     @Test
-    void aCallersWriteRefusalIsHandedTheCanonicalTextAndNoIndex() {
+    void aCallersWriteRefusalIsHandedTheTextAndTheIndexItsReadGives() {
         List<String> handed = new ArrayList<>();
+        List<CharSequence> texts = new ArrayList<>();
+        List<Integer> indexes = new ArrayList<>();
         MediaTypeFormat.WriteRefusal refusal = new MediaTypeFormat.WriteRefusal() {
             @Override
             public RuntimeException syntax(CharSequence text, MediaTypeFormat format, Reason reason, int index) {
                 handed.add(text + " " + reason + " " + index);
+                texts.add(text);
+                indexes.add(index);
                 return new IllegalStateException();
             }
 
@@ -414,9 +430,23 @@ class ConfigurableParserTest {
                 .build();
         MediaType value = MediaTypeFormat.STANDARD.readMediaType("Text/Plain; B=\"c d\"; a=b");
         assertThrows(IllegalStateException.class, () -> format.write(new StringBuilder(), value));
-        assertThrows(IllegalStateException.class, () -> format.write(new StringBuilder(), "x;text/plain;a=b", 2, 16,
-                6, 12));
-        assertEquals(List.of("text/plain;a=b;b=\"c d\" PARAMETER -1", "text/plain;a=b PARAMETER 11"), handed);
+        String larger = "x;text/plain;a=b";
+        assertThrows(IllegalStateException.class, () -> format.write(new StringBuilder(), larger, 2, 16, 6, 12));
+        assertEquals(List.of("text/plain;a=b;b=\"c d\" PARAMETER 11", "text/plain;a=b PARAMETER 11"), handed);
+        MediaTypeFormat refusing = MediaTypeFormat.builder().refuseParameters(true).build();
+        MediaTypeSyntaxException canonical = assertThrows(MediaTypeSyntaxException.class,
+                () -> refusing.readMediaType(texts.get(0)));
+        assertEquals(canonical.index(), indexes.get(0), "as a read of the canonical text handed");
+        MediaTypeSyntaxException ranged = assertThrows(MediaTypeSyntaxException.class,
+                () -> refusing.readMediaType(texts.get(1)));
+        assertEquals(ranged.index(), indexes.get(1), "as a read of the range's text handed");
+        MediaTypeSyntaxException own = assertThrows(MediaTypeSyntaxException.class,
+                () -> MediaTypeFormat.builder().refuseParameters(true).types("image").build()
+                        .write(new StringBuilder(), larger, 2, 16, 6, 12));
+        assertEquals(13, own.index(), "the library's own, into the caller's sequence");
+        assertEquals(larger.charAt(own.index()), texts.get(1).charAt(indexes.get(1)),
+                "the text and the index handed are a pair: the character refused");
+        assertEquals('a', texts.get(0).charAt(indexes.get(0)), "the canonical text's first parameter, a=b");
     }
 
     @Test

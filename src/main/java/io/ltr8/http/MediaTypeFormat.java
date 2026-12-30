@@ -223,8 +223,9 @@ public final class MediaTypeFormat {
      *         {@link MediaTypeConstraintException} or a {@link MediaTypeSyntaxException}: {@link WriteRefusal#length}
      *         where the length of the text refuses it, handed no text; {@link WriteRefusal#syntax} where it has a
      *         parameter and {@code refuseParameters} is true, handed the canonical text, spelled only then, with
-     *         {@link MediaTypeSyntaxException.Reason#PARAMETER} and no index, -1; and {@link WriteRefusal#constraint}
-     *         where an option on the value refuses it, handed the canonical text, spelled only then
+     *         {@link MediaTypeSyntaxException.Reason#PARAMETER} and the index a read of that text gives, its first
+     *         parameter's; and {@link WriteRefusal#constraint} where an option on the value refuses it, handed the
+     *         canonical text, spelled only then
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, MediaType mediaType) {
@@ -239,11 +240,13 @@ public final class MediaTypeFormat {
         if (parameter || broken != null) {
             // Spelled only now, for the refusal: within the format's bound, so never longer than 8,192 code points.
             StringBuilder text = spelled(new StringBuilder((int) length), mediaType);
-            if (parameter) {
-                throw writeRefusal.syntax(text, this, Reason.PARAMETER, -1);
-            }
             int slash = mediaType.type().length();
-            throw writeRefusal.constraint(text, this, broken, slash, slash + 1 + mediaType.subtype().length());
+            int subtypeEnd = slash + 1 + mediaType.subtype().length();
+            if (parameter) {
+                // The canonical text has no whitespace, so its first parameter follows the subtype's ';'.
+                throw writeRefusal.syntax(text, this, Reason.PARAMETER, subtypeEnd + 1);
+            }
+            throw writeRefusal.constraint(text, this, broken, slash, subtypeEnd);
         }
         spelled(sink, mediaType);
     }
@@ -637,9 +640,9 @@ public final class MediaTypeFormat {
         /**
          * The exception for {@code text}, a text written as given, a {@code String} or the range of the parts, which
          * the format's read refuses for {@code reason} at {@code index}, an index into {@code text} counted from its
-         * start, or -1. A write of a {@code MediaType} reaches it only for
+         * start, or -1 where the reason names no place. A write of a {@code MediaType} reaches it only for
          * {@link MediaTypeSyntaxException.Reason#PARAMETER}, under {@code refuseParameters}, handed its canonical text
-         * and -1, naming no index.
+         * and the index of its first parameter, as a read of that text gives it.
          */
         RuntimeException syntax(CharSequence text, MediaTypeFormat format, Reason reason, int index);
 

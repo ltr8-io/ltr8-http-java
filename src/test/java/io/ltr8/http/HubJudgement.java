@@ -249,7 +249,7 @@ final class HubJudgement {
     /**
      * The answer a refusal of a case asks, of {@code kind} for a reason: a reason at the case's index, or a constraint
      * named in upper case, as the port names it, with a length's count and the bound the case's options give it, or
-     * none of either. {@code indexed} is false of a write of a value, whose refusal names no index.
+     * none of either. {@code indexed} is false of a write of a value, whose case states no index.
      */
     static Answer refused(Refusal refused, Map<String, Object> options, Kind reasons, boolean indexed) {
         if (refused.reason() != null) {

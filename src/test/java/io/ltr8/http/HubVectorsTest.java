@@ -684,9 +684,9 @@ class HubVectorsTest {
     }
 
     /**
-     * A write of a value's refusal, its index left out: the contract compares no index of a write's refusal, and of
-     * {@code PARAMETER} the write of a value names none and the write of its parts the read's. The port's own tests
-     * hold each.
+     * A write of a value's refusal, its index left out: the contract at the pin states no index of a value's case, and
+     * compares none of a write's refusal. The port gives the index a read of the canonical text gives, of the write of
+     * a value and of its parts alike, and its own tests hold it.
      */
     private static Answer unindexed(Answer written) {
         return written.isRefusal() ? written.at(null) : written;

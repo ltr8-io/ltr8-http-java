@@ -225,7 +225,7 @@ type makes. A write
 of a `MediaType` refused by `refuseParameters`, `types` or `suffixes` hands the text the write would have appended had
 it not been refused: its canonical text, `toString()`, since no option of a format changes the spelling, spelled for
 the refusal alone; of `types` and `suffixes` with the parts as a read of it would hand them, and of
-`refuseParameters` to `syntax`, for `PARAMETER`, with no index, -1, since a write of a value names none. A
+`refuseParameters` to `syntax`, for `PARAMETER`, at the index of its first parameter, as a read of that text gives it. A
 successful write and `isWritable` spell nothing. A refusal of the length is handed no text at all, since the text may be
 long, but the format, the constraint, the count and the bound: of a value, its canonical text's length, counted and not
 made. `AcceptFormat`'s only refusal of a value is its length, so a write of an `Accept` or a range spells nothing. The
@@ -241,7 +241,7 @@ constraints are of different types.
 | `MediaTypeFormat.ReadRefusal.syntax(text, from, to, format, reason, index)` | every read of a text that is not a media type | words the fault from the text, `MediaTypeSyntaxException.detail`, or keeps the reason and the index |
 | `MediaTypeFormat.ReadRefusal.length(text, from, to, format, constraint, count, bound)` | every read of a text of a length the options refuse | says how long the text was and what the bound is, without quoting a long text |
 | `MediaTypeFormat.ReadRefusal.constraint(text, from, to, format, constraint, slash, subtypeEnd)` | a read of a media type `types` or `suffixes` refuse | names the type or the suffix it does not take, from the parts |
-| `MediaTypeFormat.WriteRefusal.syntax(text, format, reason, index)` | a write of a `String` or by parts that is no media type; of a value, only one with a parameter under `refuseParameters`, for `PARAMETER` and with -1, no index | the read's wording, of the caller's `String`, of the range written by parts, or of a value's canonical text; the index counts from the text's start |
+| `MediaTypeFormat.WriteRefusal.syntax(text, format, reason, index)` | a write of a `String` or by parts that is no media type; of a value, only one with a parameter under `refuseParameters`, for `PARAMETER` at its first parameter | the read's wording, of the caller's `String`, of the range written by parts, or of a value's canonical text; the index counts from the text's start |
 | `MediaTypeFormat.WriteRefusal.length(format, constraint, count, bound)` | a write of a value, a `String` or parts of a length the options refuse | says the length and the bound; no text is handed, since a media type may be long |
 | `MediaTypeFormat.WriteRefusal.constraint(text, format, constraint, slash, subtypeEnd)` | a write of a value, a `String` or parts that `types` or `suffixes` refuse | names the media type it would not write: the caller's `String`, the range written by parts, or of a value the text the write would have appended, its canonical text; the parts count from the text's start |
 | `AcceptFormat.ReadRefusal.syntax(text, from, to, format, reason, index)` | every read of a text that is no field or range | keeps or words the reason and the index |
@@ -719,7 +719,7 @@ The other reads and the writes, `FormatParseAllocationTest`. A write is into a `
 | `tryReadValue` with a function returning a held value | 16: the `Optional` |
 | `write` of `application/json`, configured or not; `write` of a `String`; `isWritable` of `application/json`, and of parts | 0 |
 | `write` of `text/html;charset=utf-8` | 88: the walks of the map of parameters, to count the text and then to write it |
-| a write refused, thrown, `text/html;charset=utf-8` under no parameters, for `PARAMETER` | 3,056 |
+| a write refused, thrown, `text/html;charset=utf-8` under no parameters, for `PARAMETER` | 3,064 |
 | the same write refused through a refusal that answers an exception it holds | 152: the walk of the map that counts the text, as `isWritable` makes it, and the canonical text spelled for the refusal, 80 |
 | the same value refused for its length, `maxLength(10)`, through such a refusal | 72: the walk that counts it; no text is spelled |
 | a write of a `String`, or by parts of all of a text, refused through such a refusal, for its syntax, its length or an option | 0 |

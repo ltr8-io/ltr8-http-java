@@ -37,7 +37,7 @@ class FormatParseAllocationTest {
     /** A refusal under {@code refuseParameters}, for {@code PARAMETER}, whose message is shorter. */
     private static final long PARAMETER_REFUSAL = 2_912;
     private static final long CONSTRAINT_REFUSAL = 2_928;
-    private static final long WRITE_REFUSAL = 3_056;
+    private static final long WRITE_REFUSAL = 3_064;
     /**
      * The canonical text a write of a value refused by an option hands its refusal, spelled only then: the builder, its
      * array and the walk that writes the parameters, of {@code text/html;charset=utf-8}.

@@ -86,7 +86,8 @@ class SyntaxReasonTest {
 
     @Test
     void everyReasonIsInTheTable() {
-        assertEquals(EnumSet.allOf(Reason.class), REFUSED.stream().map(Refused::reason)
+        // PARAMETER is refuseParameters' alone, and this table is STANDARD's: ConfigurableParserTest holds it.
+        assertEquals(EnumSet.complementOf(EnumSet.of(Reason.PARAMETER)), REFUSED.stream().map(Refused::reason)
                 .collect(Collectors.toCollection(() -> EnumSet.noneOf(Reason.class))));
     }
 

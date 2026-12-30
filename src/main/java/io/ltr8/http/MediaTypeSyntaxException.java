@@ -65,10 +65,19 @@ public final class MediaTypeSyntaxException extends MediaTypeParserException {
         TRAILING_WHITESPACE,
 
         /**
-         * A character other than {@code ;} after the subtype or a parameter, where a {@code ;} or the end belongs;
-         * the index is that character.
+         * A character other than {@code ;} after the subtype or a parameter, where a {@code ;} or the end belongs,
+         * but a parameter's first under {@code refuseParameters}, which is {@link #PARAMETER}; the index is that
+         * character.
          */
         SEPARATOR,
+
+        /**
+         * A parameter, where the format is built with {@code refuseParameters}: after a {@code ;} and the spaces and
+         * tabs that follow it, a character other than {@code ;}, judged before any fault of the parameter's own. An
+         * empty parameter is none, so {@code text/plain;} and {@code text/plain; ;} are read. The index is the
+         * parameter's first character; a write of a {@link MediaType} with a parameter names none, -1.
+         */
+        PARAMETER,
 
         /**
          * A parameter is not a token name followed by {@code =}; the index is the first character after the name's
@@ -135,6 +144,7 @@ public final class MediaTypeSyntaxException extends MediaTypeParserException {
             case SUBTYPE_CHARACTER -> character("subtype", index == MediaType.slash(text, from, to) + 1);
             case TRAILING_WHITESPACE -> "ends in whitespace";
             case SEPARATOR -> "has a character other than ';' where ';' or the end belongs";
+            case PARAMETER -> "has a parameter, and the format refuses parameters";
             case PARAMETER_NAME -> "has a parameter that is not a token name, '=', and a value";
             case UNCLOSED_QUOTE -> "has a quoted parameter value with no closing '\"'";
             case QUOTED_PAIR -> "has a '\\' escaping nothing it may escape";

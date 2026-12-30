@@ -47,9 +47,9 @@ class FormatSurfaceTest {
                 "isValid(CharSequence)", "isValid(CharSequence,int,int)", "write(StringBuilder,MediaType)",
                 "write(StringBuilder,CharSequence,int,int,int,int)", "write(StringBuilder,String)",
                 "isWritable(MediaType)", "isWritable(CharSequence)", "isWritable(CharSequence,int,int,int,int)",
-                "minLength()", "maxLength()", "allowParameters()", "types()", "suffixes()", "builder()", "field STANDARD"));
+                "minLength()", "maxLength()", "refuseParameters()", "types()", "suffixes()", "builder()", "field STANDARD"));
         assertEquals(members, publicMembers(MediaTypeFormat.class));
-        assertEquals(Set.of("minLength(long)", "maxLength(long)", "allowParameters(boolean)", "types(Collection)",
+        assertEquals(Set.of("minLength(long)", "maxLength(long)", "refuseParameters(boolean)", "types(Collection)",
                 "types(String[])", "suffixes(Collection)", "suffixes(String[])", "readRefusal(ReadRefusal)",
                 "writeRefusal(WriteRefusal)", "build()"), publicMembers(MediaTypeFormat.Builder.class));
         // the format after the text and its range, and the figures after the constraint
@@ -76,7 +76,7 @@ class FormatSurfaceTest {
         }
         assertEquals(Optional.class, MediaTypeFormat.class.getMethod("types").getReturnType());
         assertEquals(Optional.class, MediaTypeFormat.class.getMethod("suffixes").getReturnType());
-        assertEquals(boolean.class, MediaTypeFormat.class.getMethod("allowParameters").getReturnType());
+        assertEquals(boolean.class, MediaTypeFormat.class.getMethod("refuseParameters").getReturnType());
     }
 
     /**

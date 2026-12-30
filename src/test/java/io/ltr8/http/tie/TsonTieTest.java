@@ -50,7 +50,8 @@ class TsonTieTest {
 
     /** The facets made into a format whose write refuses in the caller's words, as TSON's diagnostics would. */
     static MediaTypeFormat configure(MediaTypeType facets, MediaTypeFormat.WriteRefusal refusal) {
-        MediaTypeFormat.Builder builder = MediaTypeFormat.builder().allowParameters(facets.allowParameters())
+        // TSON's facet admits, where the library's option refuses: TSON's schema still names it allow_parameters.
+        MediaTypeFormat.Builder builder = MediaTypeFormat.builder().refuseParameters(!facets.allowParameters())
                 .writeRefusal(refusal);
         facets.types().ifPresent(builder::types);
         facets.suffixes().ifPresent(builder::suffixes);
@@ -271,9 +272,10 @@ class TsonTieTest {
         });
         assertEquals("x", untouched.toString(), "a refused write appends nothing");
         Tie bare = tie(configure(MEDIA_TYPE), MediaType.class);
-        assertThrows(MediaTypeConstraintException.class, () -> {
+        MediaTypeSyntaxException parameter = assertThrows(MediaTypeSyntaxException.class, () -> {
             bare.write().invokeExact(new StringBuilder(), read);
         }, "TSON's media_type refuses parameters");
+        assertEquals(MediaTypeSyntaxException.Reason.PARAMETER, parameter.reason());
     }
 
     /** A {@code String} field keeps the text as given: every option judges it, and its write appends it. */
@@ -290,9 +292,10 @@ class TsonTieTest {
         });
         assertEquals(MediaTypeSyntaxException.Reason.MEDIA_RANGE, refused.reason());
         assertEquals(5, refused.index());
-        assertThrows(MediaTypeConstraintException.class, () -> {
+        MediaTypeSyntaxException parameter = assertThrows(MediaTypeSyntaxException.class, () -> {
             text.write().invokeExact(sink, "text/html;charset=utf-8");
         });
+        assertEquals(MediaTypeSyntaxException.Reason.PARAMETER + " 10", parameter.reason() + " " + parameter.index());
         assertEquals("Text/HTML", sink.toString());
     }
 

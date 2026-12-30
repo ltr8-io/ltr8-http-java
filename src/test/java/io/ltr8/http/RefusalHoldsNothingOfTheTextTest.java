@@ -373,7 +373,7 @@ class RefusalHoldsNothingOfTheTextTest {
                 Map.entry("QZX/" + "W".repeat(2_000), any),
                 Map.entry("QZX/WVKJ", MediaTypeFormat.builder().minLength(100)),
                 Map.entry("QZX/WVKX", MediaTypeFormat.builder().maxLength(5)),
-                Map.entry("QZX/WVK;JQ=V", MediaTypeFormat.builder().allowParameters(false)),
+                Map.entry("QZX/WVK;JQ=V", MediaTypeFormat.builder().refuseParameters(true)),
                 Map.entry("QZX/WVK", MediaTypeFormat.builder().types("text")),
                 Map.entry("QZX/WVK+XQZ", MediaTypeFormat.builder().suffixes("json")));
     }

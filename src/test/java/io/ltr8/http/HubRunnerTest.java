@@ -527,7 +527,7 @@ class HubRunnerTest {
         }
         AssertionFailedError failed = assertThrows(AssertionFailedError.class,
                 () -> tests.getLast().getExecutable().execute());
-        assertTrue(failed.getMessage().contains("it counts 118 of again, and the suite at the pin comes to 119"),
+        assertTrue(failed.getMessage().contains("it counts 110 of again, and the suite at the pin comes to 111"),
                 failed.getMessage());
     }
 

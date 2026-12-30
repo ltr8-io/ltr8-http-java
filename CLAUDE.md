@@ -10,15 +10,16 @@ takes the JDK's answer itself; this library does not go round it.
 
 The JDK has no type for a media type, so the library defines its own, `MediaType`: immutable, equal by type, subtype and
 parameter map, its `toString()` the canonical text. `MediaTypeFormat` reads and writes one: `MediaTypeFormat.STANDARD`
-has no option set, and `MediaTypeFormat.builder()` builds one that also judges a media type against its options (no
-parameters, the top-level types listed, the RFC 6839 suffixes listed) and refuses one it does not admit with a
-`MediaTypeConstraintException`. Its builder takes a `ReadRefusal` and a `WriteRefusal`, handed what was read or what a
-write was asked to write and then the format, which answer the exception a read or a write throws and no value; a read
-takes the caller's `MediaTypeValue`, which makes the result (`readValue`). `HeldMediaTypes` is a value function that
-returns the instance it holds where the text spells a media type equal to it. `FieldGrammar` answers RFC 9110 section
-5's grammar of a field as static questions, a token, a field name, a quoted string, a field value and the elements of a
-list, and refuses with `FieldSyntaxException`, the field grammar's one kind of refusal; the media type reads and writes
-its parameters through the same code.
+has no option set, and `MediaTypeFormat.builder()` builds one that also judges a media type against its options (the
+top-level types listed, the RFC 6839 suffixes listed) and refuses one it does not admit with a
+`MediaTypeConstraintException`; under `refuseParameters` a media type with a parameter is no text of the format, a
+`MediaTypeSyntaxException` for `PARAMETER`. Its builder takes a `ReadRefusal` and a `WriteRefusal`, handed what was
+read or what a write was asked to write and then the format, which answer the exception a read or a write throws and
+no value; a read takes the caller's `MediaTypeValue`, which makes the result (`readValue`). `HeldMediaTypes` is a
+value function that returns the instance it holds where the text spells a media type equal to it. `FieldGrammar`
+answers RFC 9110 section 5's grammar of a field as static questions, a token, a field name, a quoted string, a field
+value and the elements of a list, and refuses with `FieldSyntaxException`, the field grammar's one kind of refusal;
+the media type reads and writes its parameters through the same code.
 
 `Accept` is the value of RFC 9110's `Accept` field: the `MediaRange`s it lists, each with its weight in thousandths, and
 `weight(mediaType)`, the weight it gives a media type. `AcceptFormat` reads and writes one, `STANDARD` or built with
@@ -231,7 +232,9 @@ Each is easy to break silently; the test that holds it is named.
 
 - **The reason and the index of a refusal are the contract between ports**, and the order a media type is judged
   in decides the reason where text breaks two rules: the `/`, then `MEDIA_RANGE`, then the type and then the subtype,
-  each by its length before its characters, then the parameters from the left, each wholly before the next. The index
+  each by its length before its characters, then the parameters from the left, each wholly before the next; under
+  `refuseParameters` the first parameter is `PARAMETER` at its first character, before any fault of its own
+  (`ConfigurableParserTest.aParameterIsRefusedAtItsFirstCharacterBeforeAnyFaultOfItsOwn`). The index
   counts UTF-16 units from the start of the sequence given, a range's into the caller's buffer; `NO_SLASH` alone has
   none, -1. `SyntaxReasonTest.eachRefusalHasItsReasonAndIndex` and `HubVectorsTest`.
 - **A text's length is judged before anything else of it**, and is its code points, a lone surrogate one.
@@ -247,9 +250,11 @@ Each is easy to break silently; the test that holds it is named.
 - **Equality is the RFCs'**: names without ASCII case, parameters a map, a quoted value equal to its token, and only
   `charset`'s value folded, a closed list. `MediaTypeTest.namesFoldAndAQuotedValueEqualsItsToken`,
   `aValueOtherThanCharsetKeepsItsCase` and `parametersAreAMap`.
-- **A format judges the text before the options on its value, and those in `Constraint`'s order**: parameters,
-  then type, then suffix. `ConfigurableParserTest.aSyntaxErrorIsThrownBeforeAnyOptionIsJudged` and
-  `theOptionsAreJudgedParametersThenTypeThenSuffix`.
+- **A format judges the text before the options on its value, and those in `Constraint`'s order**: type, then
+  suffix. `refuseParameters` is of the text, so a write of a value judges a parameter after its length and before
+  them. `ConfigurableParserTest.aSyntaxErrorIsThrownBeforeAnyOptionIsJudged`,
+  `theOptionsAreJudgedParametersThenTypeThenSuffix` and
+  `aWriteOfAParameterIsRefusedAfterTheLengthAndBeforeTheOptionsOnTheValue`.
 - **A list of options is the set it holds**: an unset `types` or `suffixes` admits every media type, and an empty one
   admits none, so `build()` refuses it. `ConfigurableParserTest.anEmptyListAdmitsNoMediaTypeAndBuildsNoFormat`
   and `anyIsAParserWithNoOptionSet`.
@@ -315,7 +320,7 @@ Each is easy to break silently; the test that holds it is named.
 - **The module requires `java.base` and `io.ltr8.unicode.units` alone, neither transitively**: no type of
   ltr8-unicode-units is in the public surface (`PublicSurfaceTest`).
 - **The public names are exactly those `PublicSurfaceTest` lists**: the public types, their members, the media type's
-  fourteen reasons and five constraints, the field grammar's ten reasons, and `Accept`'s fourteen reasons and two
+  fifteen reasons and four constraints, the field grammar's ten reasons, and `Accept`'s fourteen reasons and two
   constraints, so that nothing is added unnoticed. The test does not read the hub's `docs/surface.md`: a change to a
   public name is a change to that page too.
 - **Over the README's inputs, a read that succeeds allocates its value and only what the README names beyond it, and

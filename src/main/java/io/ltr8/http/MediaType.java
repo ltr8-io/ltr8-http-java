@@ -260,7 +260,16 @@ public final class MediaType {
      * names read so that a repeat is found without reading them again.
      */
     static long parameters(CharSequence text, int to, int i, Map<String, String> into) {
-        return parameters(text, to, i, into, null);
+        return parameters(text, to, i, into, null, false);
+    }
+
+    /**
+     * {@link #parameters(CharSequence, int, int, Map)} with no map, but that where {@code refuse} is true the first
+     * parameter is a {@link Reason#PARAMETER} at its first character, before anything of its own is judged, and the
+     * separators before it are judged as they are without it.
+     */
+    static long parameters(CharSequence text, int to, int i, boolean refuse) {
+        return parameters(text, to, i, null, null, refuse);
     }
 
     /**
@@ -271,6 +280,11 @@ public final class MediaType {
      * none has been read. Its value is judged by the caller, which knows the grammar of a {@code qvalue}.
      */
     static long parameters(CharSequence text, int to, int i, Map<String, String> into, int[] weight) {
+        return parameters(text, to, i, into, weight, false);
+    }
+
+    private static long parameters(CharSequence text, int to, int i, Map<String, String> into, int[] weight,
+            boolean refuse) {
         int first = -1;
         Set<String> names = null;
         while (i < to) {
@@ -285,6 +299,9 @@ public final class MediaType {
             i = skipWhitespace(text, i + 1, to);
             if (i == to || charAt(text, i) == ';') {
                 continue;
+            }
+            if (refuse) {
+                return refused(Reason.PARAMETER, i);
             }
             int nameStart = i;
             int nameEnd = tokenEnd(text, i, to);

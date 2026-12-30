@@ -48,10 +48,13 @@ import org.junit.jupiter.api.TestFactory;
  */
 class HubVectorsTest {
 
-    private static final Set<String> OPTIONS = Set.of("min_length", "max_length", "allow_parameters", "types",
+    private static final Set<String> OPTIONS = Set.of("min_length", "max_length", "refuse_parameters", "types",
             "suffixes");
-    /** The options that judge a media type read, and not its text, which a value read again is read without. */
-    static final Set<String> ON_THE_VALUE = Set.of("allow_parameters", "types", "suffixes");
+    /**
+     * The options that judge a media type read, and not its text, which a value read again is read without:
+     * {@code refuse_parameters} says how a text is read, and is kept.
+     */
+    static final Set<String> ON_THE_VALUE = Set.of("types", "suffixes");
     static final Map<String, Format> FORMATS = formats();
 
     /**
@@ -88,7 +91,7 @@ class HubVectorsTest {
     private static final Set<String> LACKS = Set.of("octets");
 
     /** What the suite at {@code SUITE_PIN} comes to: the cases asked, and those skipped. It changes with the pin. */
-    private static final Counts COUNTS = new Counts(17_954, Map.of("octets", 471));
+    private static final Counts COUNTS = new Counts(17_988, Map.of("octets", 471));
 
     /**
      * What the wrapper counts of the suite at {@code SUITE_PIN}, by format and shape, the writes asked again of a
@@ -99,10 +102,10 @@ class HubVectorsTest {
 
     private static Map<String, Integer> figures() {
         Map<String, Integer> figures = new TreeMap<>();
-        figures.put("judged", 17_954);
-        figures.put("again", 118);
+        figures.put("judged", 17_988);
+        figures.put("again", 110);
         figures.put("spelling out of bounds", 13);
-        figures.put("read back", 3_118);
+        figures.put("read back", 3_134);
         String[][] shapes = {
             {"accept", "accepted", "1688"}, {"accept", "options", "8"}, {"accept", "refused for a length", "32"},
             {"accept", "refused for a reason", "4704"}, {"accept", "value refused", "38"},
@@ -112,9 +115,9 @@ class HubVectorsTest {
             {"list-elements", "accepted", "1231"}, {"media-range", "accepted", "256"},
             {"media-range", "options", "8"}, {"media-range", "refused for a length", "30"},
             {"media-range", "refused for a reason", "562"}, {"media-range", "value refused", "29"},
-            {"media-range", "value written", "35"}, {"media-type", "accepted", "1133"},
-            {"media-type", "options", "43"}, {"media-type", "refused for a constraint", "118"},
-            {"media-type", "refused for a length", "38"}, {"media-type", "refused for a reason", "1231"},
+            {"media-range", "value written", "35"}, {"media-type", "accepted", "1149"},
+            {"media-type", "options", "43"}, {"media-type", "refused for a constraint", "110"},
+            {"media-type", "refused for a length", "39"}, {"media-type", "refused for a reason", "1256"},
             {"media-type", "value refused", "190"}, {"media-type", "value written", "107"},
             {"ows-char", "accepted", "382"}, {"ows-end", "accepted", "271"}, {"ows-start", "accepted", "271"},
             {"quoted-string", "accepted", "399"}, {"quoted-string", "refused for a reason", "861"},
@@ -476,8 +479,8 @@ class HubVectorsTest {
         if (options.get("max_length") != null) {
             builder.maxLength(HubSuite.longValue(options.get("max_length")));
         }
-        if (options.get("allow_parameters") != null) {
-            builder.allowParameters((Boolean) options.get("allow_parameters"));
+        if (options.get("refuse_parameters") != null) {
+            builder.refuseParameters((Boolean) options.get("refuse_parameters"));
         }
         if (options.get("types") != null) {
             builder.types(strings(options.get("types")));
@@ -665,19 +668,28 @@ class HubVectorsTest {
         MediaTypeFormat f = builder(options).build();
         Answer writable = HubJudgement.whether(expected.isValue());
         int[] parts = HubJudgement.parts(canonical, 0, canonical.length());
-        j.ask(stage, expected, () -> HubJudgement.write(s -> Forms.call(f, WRITE, s, value), null));
+        j.ask(stage, expected, () -> unindexed(HubJudgement.write(s -> Forms.call(f, WRITE, s, value), null)));
         CallerWrite byValue = new CallerWrite(null, canonical);
-        j.ask(stage + " by a caller", expected, () -> HubJudgement.write(HubJudgement.writingByCaller(
-                s -> Forms.call(caller(options, null, byValue), WRITE, s, value)), null));
+        j.ask(stage + " by a caller", expected, () -> unindexed(HubJudgement.write(HubJudgement.writingByCaller(
+                s -> Forms.call(caller(options, null, byValue), WRITE, s, value)), null)));
         j.ask(stage, writable, () -> HubJudgement.check(() -> Forms.check(f, WRITABLE, value)));
-        j.ask(stage, expected, () -> HubJudgement.write(s -> Forms.call(f, WRITE_PARTS, s, canonical, 0,
-                canonical.length(), parts[0], parts[1]), canonical));
+        j.ask(stage, expected, () -> unindexed(HubJudgement.write(s -> Forms.call(f, WRITE_PARTS, s, canonical, 0,
+                canonical.length(), parts[0], parts[1]), canonical)));
         CallerWrite byParts = new CallerWrite(canonical, canonical);
-        j.ask(stage + " by a caller", expected, () -> HubJudgement.write(HubJudgement.writingByCaller(
+        j.ask(stage + " by a caller", expected, () -> unindexed(HubJudgement.write(HubJudgement.writingByCaller(
                 s -> Forms.call(caller(options, null, byParts), WRITE_PARTS, s, canonical, 0, canonical.length(),
-                        parts[0], parts[1])), canonical));
+                        parts[0], parts[1])), canonical)));
         j.ask(stage, writable, () -> HubJudgement.check(() -> Forms.check(f, WRITABLE_PARTS, canonical, 0,
                 canonical.length(), parts[0], parts[1])));
+    }
+
+    /**
+     * A write of a value's refusal, its index left out: the contract compares no index of a write's refusal, and of
+     * {@code PARAMETER} the write of a value names none and the write of its parts the read's. The port's own tests
+     * hold each.
+     */
+    private static Answer unindexed(Answer written) {
+        return written.isRefusal() ? written.at(null) : written;
     }
 
     private static void plainWrites(MediaType value, Answer expected, Judgement j) {

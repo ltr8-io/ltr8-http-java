@@ -211,7 +211,7 @@ public final class MediaRange {
             case QUOTED_CHARACTER -> Reason.QUOTED_CHARACTER;
             case NO_VALUE -> Reason.NO_VALUE;
             case DUPLICATE_PARAMETER -> Reason.DUPLICATE_PARAMETER;
-            case NO_SLASH, MEDIA_RANGE, TYPE_LENGTH, TYPE_CHARACTER, SUBTYPE_LENGTH, SUBTYPE_CHARACTER ->
+            case NO_SLASH, MEDIA_RANGE, TYPE_LENGTH, TYPE_CHARACTER, SUBTYPE_LENGTH, SUBTYPE_CHARACTER, PARAMETER ->
                     throw new AssertionError(reason + " is no refusal of parameters");
         };
     }

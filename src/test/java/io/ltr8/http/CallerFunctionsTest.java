@@ -35,14 +35,14 @@ class CallerFunctionsTest {
     private static final MediaTypeFormat JSON_ONLY = jsonOnly().build();
 
     private static MediaTypeFormat.Builder jsonOnly() {
-        return MediaTypeFormat.builder().allowParameters(false).types("application").suffixes("json");
+        return MediaTypeFormat.builder().refuseParameters(true).types("application").suffixes("json");
     }
 
     /** Builders and not formats, so that each test builds its own refusal into the same options. */
     static Stream<MediaTypeFormat.Builder> builders() {
-        return Stream.of(MediaTypeFormat.builder(), MediaTypeFormat.builder().allowParameters(false),
+        return Stream.of(MediaTypeFormat.builder(), MediaTypeFormat.builder().refuseParameters(true),
                 MediaTypeFormat.builder().types("Text", "image"), MediaTypeFormat.builder().suffixes("JSON"),
-                MediaTypeFormat.builder().allowParameters(false).types("application").suffixes("json", "xml"));
+                MediaTypeFormat.builder().refuseParameters(true).types("application").suffixes("json", "xml"));
     }
 
     /** Never called: a read that calls it fails the test. */
@@ -305,10 +305,13 @@ class CallerFunctionsTest {
 
     @Test
     void theValueFunctionIsNotCalledWhereAConstraintRefuses() {
-        for (String text : List.of("text/html", "application/json;a=b", "application/xml")) {
+        for (String text : List.of("text/html", "application/xml")) {
             assertThrows(MediaTypeConstraintException.class, () -> JSON_ONLY.readValue(text, NOT_CALLED_VALUE), text);
             assertEquals(Optional.empty(), JSON_ONLY.tryReadValue(text, NOT_CALLED_VALUE), text);
         }
+        assertThrows(MediaTypeSyntaxException.class, () -> JSON_ONLY.readValue("application/json;a=b",
+                NOT_CALLED_VALUE));
+        assertEquals(Optional.empty(), JSON_ONLY.tryReadValue("application/json;a=b", NOT_CALLED_VALUE));
         assertThrows(MediaTypeConstraintException.class,
                 () -> JSON_ONLY.readValue("<application/xml>", 1, 16, NOT_CALLED_VALUE));
     }

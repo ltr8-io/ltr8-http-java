@@ -67,10 +67,11 @@ is this port's own.
   type or the subtype, and the text's length, come first. A write of a `MediaType` with a parameter is refused for
   `PARAMETER` after its length and before `types` and `suffixes`, through `WriteRefusal.syntax`, handed the canonical
   text and the index of its first parameter, as a read of that text gives it; a write of a `String` or by parts, as its
-  read refuses it. `PARAMETER` joins `MediaTypeSyntaxException.Reason`, and the constraint `ALLOW_PARAMETERS` is
-  removed from `MediaTypeConstraintException.Constraint`. A caller that set `allowParameters(false)` sets `refuseParameters(true)`,
-  and one that caught the `MediaTypeConstraintException` of `ALLOW_PARAMETERS` catches the `MediaTypeSyntaxException`
-  and matches `PARAMETER`. A format built without the option, or with it false, answers as before.
+  read refuses it. `PARAMETER` joins `MediaTypeSyntaxException.Reason`, and the constraint `ALLOW_PARAMETERS` is removed
+  from `MediaTypeConstraintException.Constraint`. A caller that set `allowParameters(false)` sets
+  `refuseParameters(true)`, and one that caught the `MediaTypeConstraintException` of `ALLOW_PARAMETERS` catches the
+  `MediaTypeSyntaxException` and matches `PARAMETER`. A format built without the option, or with it false, answers as
+  before.
 
 ## 1.0.0 - 2026-12-17
 

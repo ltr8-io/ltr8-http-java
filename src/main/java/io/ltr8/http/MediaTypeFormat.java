@@ -20,9 +20,9 @@ import java.util.OptionalLong;
  *
  * <p>A read takes a whole text or a range {@code [from, to)} of one. The length of the text, in code points, is judged
  * first, by {@code minLength} and {@code maxLength}, which is 1,024 unless it is set; then the grammar, as
- * {@link MediaTypeSyntaxException.Reason} orders its reasons; then the options on the value, in the order
- * {@link Constraint} declares them: no parameters where {@code allowParameters} is false, a type of {@code types} and a
- * subtype of {@code suffixes} where each is set. A name is compared without ASCII case. Each read is named for what it
+ * {@link MediaTypeSyntaxException.Reason} orders its reasons, which under {@code refuseParameters} admits no parameter;
+ * then the options on the value, in the order {@link Constraint} declares them: a type of {@code types} and a subtype
+ * of {@code suffixes} where each is set. A name is compared without ASCII case. Each read is named for what it
  * answers: {@link #readMediaType}, {@link #readString}, the text as given, and
  * {@link #readValue(CharSequence, MediaTypeValue)}, what the caller's value function makes of where the components
  * stand, given at the read. A refused read throws what the format's {@link ReadRefusal} answers. {@code tryRead} and
@@ -59,7 +59,7 @@ public final class MediaTypeFormat {
 
     private final int minLength;
     private final int maxLength;
-    private final boolean allowParameters;
+    private final boolean refuseParameters;
     /** Each null where unset. */
     private final List<String> types;
     private final List<String> suffixes;
@@ -71,7 +71,7 @@ public final class MediaTypeFormat {
     private MediaTypeFormat(Builder builder) {
         this.minLength = (int) builder.minLength.orElse(0);
         this.maxLength = (int) builder.maxLength.orElse(DEFAULT_MAX_LENGTH);
-        this.allowParameters = builder.allowParameters;
+        this.refuseParameters = builder.refuseParameters;
         this.types = builder.types;
         this.suffixes = builder.suffixes;
         this.foldedTypes = folded(types);
@@ -216,25 +216,32 @@ public final class MediaTypeFormat {
      * Appends {@code mediaType}'s canonical text to {@code sink}, {@link MediaType#toString()}, which
      * {@link #readMediaType} reads back to an equal media type: the names in lowercase, {@code charset}'s value folded,
      * the parameters sorted by name, each value a token where it is one and quoted otherwise, joined by {@code ;} with
-     * no whitespace. The text is judged as a read of it would be, its length first and then the options, without being
-     * made.
+     * no whitespace. The text is judged as a read of it would be, its length first, then a parameter under
+     * {@code refuseParameters}, and then the options on the value, without being made.
      *
      * @throws RuntimeException what the format's {@link WriteRefusal} answers, by default a
-     *         {@link MediaTypeConstraintException}: {@link WriteRefusal#length} where the length of the text refuses
-     *         it, handed no text, and {@link WriteRefusal#constraint} where an option refuses it, handed the canonical
-     *         text, spelled only then
+     *         {@link MediaTypeConstraintException} or a {@link MediaTypeSyntaxException}: {@link WriteRefusal#length}
+     *         where the length of the text refuses it, handed no text; {@link WriteRefusal#syntax} where it has a
+     *         parameter and {@code refuseParameters} is true, handed the canonical text, spelled only then, with
+     *         {@link MediaTypeSyntaxException.Reason#PARAMETER} and no index, -1; and {@link WriteRefusal#constraint}
+     *         where an option on the value refuses it, handed the canonical text, spelled only then
      * @throws NullPointerException if an argument is null
      */
     public void write(StringBuilder sink, MediaType mediaType) {
         Objects.requireNonNull(sink, "sink");
         long length = writtenLength(Objects.requireNonNull(mediaType, "mediaType"));
-        Constraint broken = violated(mediaType, length);
-        if (broken == Constraint.MIN_LENGTH || broken == Constraint.MAX_LENGTH) {
+        Constraint broken = lengthBroken(length);
+        if (broken != null) {
             throw writeRefusal.length(this, broken, length, broken == Constraint.MIN_LENGTH ? minLength : maxLength);
         }
-        if (broken != null) {
+        boolean parameter = isRefused(mediaType);
+        broken = parameter ? null : judge(mediaType);
+        if (parameter || broken != null) {
             // Spelled only now, for the refusal: within the format's bound, so never longer than 8,192 code points.
             StringBuilder text = spelled(new StringBuilder((int) length), mediaType);
+            if (parameter) {
+                throw writeRefusal.syntax(text, this, Reason.PARAMETER, -1);
+            }
             int slash = mediaType.type().length();
             throw writeRefusal.constraint(text, this, broken, slash, slash + 1 + mediaType.subtype().length());
         }
@@ -294,13 +301,14 @@ public final class MediaTypeFormat {
 
     /**
      * Whether {@link #write(StringBuilder, MediaType)} would write {@code mediaType}: the length of its canonical text,
-     * counted and not made, and then the options, judged as the write judges them. No refusal is called and no
-     * exception is made; a caller who wants what it breaks writes it, and the refusal is handed that.
+     * counted and not made, then its parameters and the options, judged as the write judges them. No refusal is called
+     * and no exception is made; a caller who wants what it breaks writes it, and the refusal is handed that.
      *
      * @throws NullPointerException if {@code mediaType} is null
      */
     public boolean isWritable(MediaType mediaType) {
-        return violated(Objects.requireNonNull(mediaType, "mediaType")) == null;
+        return lengthBroken(writtenLength(Objects.requireNonNull(mediaType, "mediaType"))) == null
+                && !isRefused(mediaType) && judge(mediaType) == null;
     }
 
     /**
@@ -343,9 +351,9 @@ public final class MediaTypeFormat {
         return maxLength;
     }
 
-    /** Whether a media type may carry parameters: true unless it was given false, the one default that admits. */
-    public boolean allowParameters() {
-        return allowParameters;
+    /** Whether a media type with a parameter is refused, for {@code PARAMETER}: false unless it was given true. */
+    public boolean refuseParameters() {
+        return refuseParameters;
     }
 
     /** The top-level types admitted, as given; empty where it was not, and every type is admitted. */
@@ -358,21 +366,21 @@ public final class MediaTypeFormat {
         return Optional.ofNullable(suffixes);
     }
 
-    private Constraint violated(MediaType mediaType) {
-        return violated(mediaType, writtenLength(mediaType));
+    /** The bound a canonical text of {@code length} code points breaks, or null. */
+    private Constraint lengthBroken(long length) {
+        return length < minLength ? Constraint.MIN_LENGTH : length > maxLength ? Constraint.MAX_LENGTH : null;
     }
 
-    /** What a write of {@code mediaType}, whose canonical text is {@code length} code points, breaks, or null. */
-    private Constraint violated(MediaType mediaType, long length) {
-        if (length < minLength) {
-            return Constraint.MIN_LENGTH;
-        }
-        if (length > maxLength) {
-            return Constraint.MAX_LENGTH;
-        }
+    /** Whether the read of {@code mediaType}'s canonical text would refuse it for {@code PARAMETER}. */
+    private boolean isRefused(MediaType mediaType) {
+        return refuseParameters && !mediaType.parameters().isEmpty();
+    }
+
+    /** The option on the value {@code mediaType} breaks, or null. */
+    private Constraint judge(MediaType mediaType) {
         String type = mediaType.type();
         String subtype = mediaType.subtype();
-        return judge(!mediaType.parameters().isEmpty(), type, 0, type.length(), subtype, 0, subtype.length());
+        return judge(type, 0, type.length(), subtype, 0, subtype.length());
     }
 
     /**
@@ -445,12 +453,11 @@ public final class MediaTypeFormat {
         if (refused >= 0) {
             return syntax(text, from, to, Reason.SUBTYPE_CHARACTER, refused, mode);
         }
-        long parameters = MediaType.parameters(text, to, subtypeEnd, null);
+        long parameters = MediaType.parameters(text, to, subtypeEnd, refuseParameters);
         if (parameters != MediaType.PASSED) {
             return syntax(text, from, to, MediaType.reason(parameters), MediaType.index(parameters), mode);
         }
-        Constraint broken = judge(!allowParameters && MediaType.hasParameters(text, subtypeEnd, to), text, from,
-                slash, text, slash + 1, subtypeEnd);
+        Constraint broken = judge(text, from, slash, text, slash + 1, subtypeEnd);
         if (broken == null) {
             return value.of(text, from, to, slash, subtypeEnd);
         }
@@ -497,15 +504,9 @@ public final class MediaTypeFormat {
         return from == 0 && to == text.length() ? text : text.subSequence(from, to);
     }
 
-    /**
-     * Judged on the components in place, so that a media type the options refuse is never built to be judged.
-     * {@code parameters} is whether it has any, which need not be found where {@code allowParameters} is true.
-     */
-    private Constraint judge(boolean parameters, CharSequence type, int typeFrom, int typeTo, CharSequence subtype,
-            int subtypeFrom, int subtypeTo) {
-        if (!allowParameters && parameters) {
-            return Constraint.ALLOW_PARAMETERS;
-        }
+    /** Judged on the components in place, so that a media type the options refuse is never built to be judged. */
+    private Constraint judge(CharSequence type, int typeFrom, int typeTo, CharSequence subtype, int subtypeFrom,
+            int subtypeTo) {
         if (foldedTypes.length > 0 && !isOneOf(type, typeFrom, typeTo, foldedTypes)) {
             return Constraint.TYPES;
         }
@@ -598,7 +599,7 @@ public final class MediaTypeFormat {
         /**
          * The exception for {@code [from, to)} of {@code text}, a media type whose components lie as
          * {@link MediaTypeValue#of} receives them, which breaks {@code constraint}, the first option in judging order
-         * it breaks, and none on its length: {@code ALLOW_PARAMETERS}, {@code TYPES} or {@code SUFFIXES}, and never
+         * it breaks, and none on its length: {@code TYPES} or {@code SUFFIXES}, and never
          * {@code MIN_LENGTH} or {@code MAX_LENGTH}, which arrive at {@link #length} alone.
          *
          * @param slash the index into {@code text} of the type's {@code /}
@@ -636,7 +637,9 @@ public final class MediaTypeFormat {
         /**
          * The exception for {@code text}, a text written as given, a {@code String} or the range of the parts, which
          * the format's read refuses for {@code reason} at {@code index}, an index into {@code text} counted from its
-         * start, or -1. A write of a {@code MediaType} never reaches it.
+         * start, or -1. A write of a {@code MediaType} reaches it only for
+         * {@link MediaTypeSyntaxException.Reason#PARAMETER}, under {@code refuseParameters}, handed its canonical text
+         * and -1, naming no index.
          */
         RuntimeException syntax(CharSequence text, MediaTypeFormat format, Reason reason, int index);
 
@@ -653,7 +656,7 @@ public final class MediaTypeFormat {
         /**
          * The exception for {@code text}, a media type whose type is {@code [0, slash)} and whose subtype ends at
          * {@code subtypeEnd}, counted from its start, which breaks {@code constraint}, an option on the value:
-         * {@code ALLOW_PARAMETERS}, {@code TYPES} or {@code SUFFIXES}, and never {@code MIN_LENGTH} or
+         * {@code TYPES} or {@code SUFFIXES}, and never {@code MIN_LENGTH} or
          * {@code MAX_LENGTH}, which arrive at {@link #length} alone. The text is the caller's of a write of a
          * {@code String} or by parts, and the canonical text of a write of a {@code MediaType}.
          */
@@ -680,7 +683,7 @@ public final class MediaTypeFormat {
 
         private OptionalLong minLength = OptionalLong.empty();
         private OptionalLong maxLength = OptionalLong.empty();
-        private boolean allowParameters = true;
+        private boolean refuseParameters;
         /** Each null where unset. */
         private List<String> types;
         private List<String> suffixes;
@@ -705,9 +708,13 @@ public final class MediaTypeFormat {
             return this;
         }
 
-        /** Whether a media type may carry parameters; true, the default, admits them. */
-        public Builder allowParameters(boolean allow) {
-            allowParameters = allow;
+        /**
+         * Whether a media type with a parameter is refused: false, the default, admits parameters. Where true, a
+         * parameter is no text of the format, refused as syntax, for {@code PARAMETER}, at its first character; an
+         * empty parameter is none, so {@code text/plain;} is read.
+         */
+        public Builder refuseParameters(boolean refuse) {
+            refuseParameters = refuse;
             return this;
         }
 

@@ -92,7 +92,7 @@ final class Forms {
             aside.put(format + ".minLength()", options);
             aside.put(format + ".maxLength()", options);
         }
-        aside.put("MediaTypeFormat.allowParameters()", options);
+        aside.put("MediaTypeFormat.refuseParameters()", options);
         aside.put("MediaTypeFormat.types()", options);
         aside.put("MediaTypeFormat.suffixes()", options);
         String held = "a value function of a set the caller holds; the suite states no set, and HeldMediaTypesTest"

@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class HeldMediaTypesTest {
 
-    private static final MediaTypeFormat JSON_ONLY = MediaTypeFormat.builder().allowParameters(false)
+    private static final MediaTypeFormat JSON_ONLY = MediaTypeFormat.builder().refuseParameters(true)
             .types("application").suffixes("json").build();
 
     /** Spellings of {@code canonical} that {@code parse} reads to the one value. */

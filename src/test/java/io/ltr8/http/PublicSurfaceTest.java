@@ -203,22 +203,22 @@ class PublicSurfaceTest {
     }
 
     @Test
-    void theConstraintsAreTheFiveCodesInJudgingOrder() {
+    void theConstraintsAreTheFourCodesInJudgingOrder() {
         assertEquals(List.of(MediaTypeConstraintException.Constraint.MIN_LENGTH,
-                MediaTypeConstraintException.Constraint.MAX_LENGTH, MediaTypeConstraintException.Constraint.ALLOW_PARAMETERS,
-                MediaTypeConstraintException.Constraint.TYPES, MediaTypeConstraintException.Constraint.SUFFIXES),
+                MediaTypeConstraintException.Constraint.MAX_LENGTH, MediaTypeConstraintException.Constraint.TYPES,
+                MediaTypeConstraintException.Constraint.SUFFIXES),
                 List.of(MediaTypeConstraintException.Constraint.values()));
-        assertEquals(Set.of("field MIN_LENGTH", "field MAX_LENGTH", "field ALLOW_PARAMETERS", "field TYPES",
-                "field SUFFIXES", "values()", "valueOf(String)"),
+        assertEquals(Set.of("field MIN_LENGTH", "field MAX_LENGTH", "field TYPES", "field SUFFIXES", "values()",
+                "valueOf(String)"),
                 publicMembers(MediaTypeConstraintException.Constraint.class));
     }
 
     @Test
-    void theReasonsAreTheFourteenCodes() {
+    void theReasonsAreTheFifteenCodes() {
         assertEquals(Set.of("field NO_SLASH", "field MEDIA_RANGE", "field TYPE_LENGTH", "field TYPE_CHARACTER",
                 "field SUBTYPE_LENGTH", "field SUBTYPE_CHARACTER", "field TRAILING_WHITESPACE", "field SEPARATOR",
-                "field PARAMETER_NAME", "field UNCLOSED_QUOTE", "field QUOTED_PAIR", "field QUOTED_CHARACTER",
-                "field NO_VALUE", "field DUPLICATE_PARAMETER", "values()", "valueOf(String)"),
+                "field PARAMETER", "field PARAMETER_NAME", "field UNCLOSED_QUOTE", "field QUOTED_PAIR",
+                "field QUOTED_CHARACTER", "field NO_VALUE", "field DUPLICATE_PARAMETER", "values()", "valueOf(String)"),
                 publicMembers(MediaTypeSyntaxException.Reason.class));
     }
 

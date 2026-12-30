@@ -20,7 +20,7 @@ class FormatParseAllocationTest {
     private static final String LONG = "a/" + "b".repeat(1_023);
     private static final String FIELD = "text/html, application/xml;q=0.9, */*;q=0.8";
     private static final String FIELD_REFUSED = "text/html, application/xml;q=2";
-    private static final MediaTypeFormat JSON_ONLY = MediaTypeFormat.builder().allowParameters(false)
+    private static final MediaTypeFormat JSON_ONLY = MediaTypeFormat.builder().refuseParameters(true)
             .types("application").suffixes("json").build();
     private static final MediaType HTML_VALUE = MediaTypeFormat.STANDARD.readMediaType(HTML);
     private static final MediaType JSON_VALUE = MediaTypeFormat.STANDARD.readMediaType(JSON);
@@ -34,8 +34,10 @@ class FormatParseAllocationTest {
     /** What a call allocates beyond its value, or refusing without throwing, the figures the README states. */
     private static final long OPTIONAL = 16;
     private static final long SYNTAX_REFUSAL = 2_920;
+    /** A refusal under {@code refuseParameters}, for {@code PARAMETER}, whose message is shorter. */
+    private static final long PARAMETER_REFUSAL = 2_912;
     private static final long CONSTRAINT_REFUSAL = 2_928;
-    private static final long WRITE_REFUSAL = 3_064;
+    private static final long WRITE_REFUSAL = 3_056;
     /**
      * The canonical text a write of a value refused by an option hands its refusal, spelled only then: the builder, its
      * array and the walk that writes the parameters, of {@code text/html;charset=utf-8}.
@@ -85,8 +87,11 @@ class FormatParseAllocationTest {
         ledger.none("STANDARD.tryReadString refused", () -> sink = MediaTypeFormat.STANDARD.tryReadString(REFUSED));
         ledger.throwsAtMost("STANDARD.readMediaType refused", MediaTypeSyntaxException.class,
                 () -> sink = MediaTypeFormat.STANDARD.readMediaType(REFUSED), SYNTAX_REFUSAL);
-        ledger.throwsAtMost("no parameters, types(application), suffixes(json) .readMediaType refused",
-                MediaTypeConstraintException.class, () -> sink = JSON_ONLY.readMediaType(HTML), CONSTRAINT_REFUSAL);
+        ledger.throwsAtMost("no parameters, types(application), suffixes(json) .readMediaType \"" + HTML + "\" refused",
+                MediaTypeSyntaxException.class, () -> sink = JSON_ONLY.readMediaType(HTML), PARAMETER_REFUSAL);
+        ledger.throwsAtMost("no parameters, types(application), suffixes(json) .readMediaType \"application/xml\" "
+                + "refused", MediaTypeConstraintException.class, () -> sink = JSON_ONLY.readMediaType("application/xml"),
+                CONSTRAINT_REFUSAL);
 
         ledger.none("STANDARD.write \"" + JSON + "\"", () -> {
             SINK.setLength(0);
@@ -106,7 +111,7 @@ class FormatParseAllocationTest {
         });
         ledger.none("STANDARD.isWritable \"" + JSON + "\"", () -> sink = MediaTypeFormat.STANDARD.isWritable(JSON_VALUE));
         ledger.throwsAtMost("no parameters, types(application), suffixes(json) .write refused",
-                MediaTypeConstraintException.class, () -> JSON_ONLY.write(SINK, HTML_VALUE), WRITE_REFUSAL);
+                MediaTypeSyntaxException.class, () -> JSON_ONLY.write(SINK, HTML_VALUE), WRITE_REFUSAL);
         // A write refusal is handed the text: through a refusal that answers an exception it holds, a refused write
         // allocates what judging it does, which is what isWritable allocates of the same value, and, where an option
         // refuses a value, the canonical text spelled for the refusal; a length refused is handed none.
@@ -162,7 +167,7 @@ class FormatParseAllocationTest {
         }
     };
 
-    private static final MediaTypeFormat HELD_JSON = MediaTypeFormat.builder().allowParameters(false)
+    private static final MediaTypeFormat HELD_JSON = MediaTypeFormat.builder().refuseParameters(true)
             .types("application").suffixes("json").writeRefusal(HELD_WRITE).build();
     private static final MediaTypeFormat HELD_SHORT = MediaTypeFormat.builder().maxLength(10).writeRefusal(HELD_WRITE)
             .build();

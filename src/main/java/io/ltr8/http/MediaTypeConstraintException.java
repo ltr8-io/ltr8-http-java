@@ -24,9 +24,6 @@ public final class MediaTypeConstraintException extends MediaTypeParserException
         /** The text has more code points than {@code maxLength}. It may be no media type. */
         MAX_LENGTH,
 
-        /** The media type has parameters, and {@code allowParameters} is false. */
-        ALLOW_PARAMETERS,
-
         /** The media type's type is not one {@code types} lists. */
         TYPES,
 
@@ -42,7 +39,6 @@ public final class MediaTypeConstraintException extends MediaTypeParserException
     /** {@code constraint} is one judged on the media type, and not on the text's length. */
     MediaTypeConstraintException(Constraint constraint) {
         this(constraint, -1, -1, "the media type " + switch (constraint) {
-            case ALLOW_PARAMETERS -> "carries parameters, which are not admitted";
             case TYPES -> "has a type that is not admitted";
             case SUFFIXES -> "has a subtype that neither is nor ends with an admitted suffix";
             case MIN_LENGTH, MAX_LENGTH -> throw new IllegalArgumentException(constraint + " refuses a text");

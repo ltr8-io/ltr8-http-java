@@ -31,7 +31,7 @@ is this port's own.
   parameter like any other.
 - `MediaTypeFormat` and `AcceptFormat`, an experiment of ltr8-io/ltr8-io-standards#99: one immutable object a type,
   `STANDARD` or built by `builder()` with `minLength` and `maxLength`, a `long` each, and of a media type
-  `allowParameters`, `types` and `suffixes`, and with a `readRefusal` and a `writeRefusal`. It reads and writes.
+  `refuseParameters`, `types` and `suffixes`, and with a `readRefusal` and a `writeRefusal`. It reads and writes.
   - Reads, each whole or over a range: `readMediaType`, `readValue(text, value)` and `readString` of a media type;
     `readAccept`, `readMediaRange` and `readString` of `Accept`; `tryRead` beside each, and `isValid` and
     `isValidMediaRange`. An `Accept` is at most 1,024 code points unless `maxLength` is set, and 8,192 at most.
@@ -39,7 +39,7 @@ is this port's own.
     as given; and of the parts a `MediaTypeValue` is handed. `isWritable` of each answers whether the write takes it.
     A value a format reads is a value it writes, for every option but the bound on the length: the canonical text may
     be shorter than `minLength`, or, of an `Accept`, longer than `maxLength`, though the text read was within them.
-  - Accessors: `minLength()` and `maxLength()` the bounds in force, a `long`; `allowParameters()`; `types()` and
+  - Accessors: `minLength()` and `maxLength()` the bounds in force, a `long`; `refuseParameters()`; `types()` and
     `suffixes()` an `Optional` of the list, empty where unset.
   - The refusals, nested in each format, `ReadRefusal` and `WriteRefusal`, with `throwing()`, answer the exception
     to throw. A read's is handed the very sequence the read was given, with the range. A length's is handed the count
@@ -59,6 +59,18 @@ is this port's own.
   constraint is on the media type. The message of a refusal for a length states the count beside the bound.
 - Breaking: a value function that returns null makes `readValue` and `tryReadValue` throw a `NullPointerException`
   that names it, where the parser's read returned the null and its `tryParse` answered empty.
+- Breaking: the option `allowParameters`, true where unset, is removed with no alias, and in its place is
+  `refuseParameters(boolean)`, false where unset, with its accessor `refuseParameters()` (ltr8-io/ltr8-http#56). Under
+  true, a media type with a parameter is no text of the format: a `MediaTypeSyntaxException` for the new reason
+  `PARAMETER`, at the parameter's first character, after the `;` and the spaces and tabs that follow it, judged at the
+  first parameter and before any fault of its own. An empty parameter is none, so `text/html;` is read. A fault of the
+  type or the subtype, and the text's length, come first. A write of a `MediaType` with a parameter is refused for
+  `PARAMETER` after its length and before `types` and `suffixes`, through `WriteRefusal.syntax`, handed the canonical
+  text and -1, no index; a write of a `String` or by parts, as its read refuses it. `PARAMETER` joins
+  `MediaTypeSyntaxException.Reason`, and the constraint `ALLOW_PARAMETERS` is removed from
+  `MediaTypeConstraintException.Constraint`. A caller that set `allowParameters(false)` sets `refuseParameters(true)`,
+  and one that caught the `MediaTypeConstraintException` of `ALLOW_PARAMETERS` catches the `MediaTypeSyntaxException`
+  and matches `PARAMETER`. A format built without the option, or with it false, answers as before.
 
 ## 1.0.0 - 2026-12-17
 

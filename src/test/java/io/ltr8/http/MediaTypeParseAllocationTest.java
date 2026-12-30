@@ -42,7 +42,7 @@ class MediaTypeParseAllocationTest {
     private static final String JSON = "application/json";
     private static final String REFUSED = "text/html;charset";
     private static final MediaTypeFormat.Builder JSON_ONLY_OPTIONS = MediaTypeFormat.builder()
-            .allowParameters(false).types("application").suffixes("json");
+            .refuseParameters(true).types("application").suffixes("json");
     private static final MediaTypeFormat JSON_ONLY = JSON_ONLY_OPTIONS.build();
     private static final String LD_JSON = "application/ld+json";
     private static final String HAL_JSON = "application/hal+json";
@@ -65,6 +65,8 @@ class MediaTypeParseAllocationTest {
 
     /** A thrown refusal, the figures the README states. */
     private static final long SYNTAX_REFUSAL = 2_920;
+    /** The same text refused under {@code refuseParameters}, for {@code PARAMETER}, whose message is shorter. */
+    private static final long PARAMETER_REFUSAL = 2_912;
     private static final long CONSTRAINT_REFUSAL = 2_928;
     private static final long LENGTH_REFUSAL = 2_904;
     /** What a call allocates beyond its value, or refusing without throwing, the figures the README states. */
@@ -107,7 +109,7 @@ class MediaTypeParseAllocationTest {
             return HELD_REFUSED;
         }
     };
-    private static final MediaTypeFormat HELD_JSON = MediaTypeFormat.builder().allowParameters(false)
+    private static final MediaTypeFormat HELD_JSON = MediaTypeFormat.builder().refuseParameters(true)
             .types("application").suffixes("json").readRefusal(SENTINEL).build();
     private static final MediaTypeFormat HELD_ANY = MediaTypeFormat.builder().readRefusal(SENTINEL).build();
 
@@ -208,7 +210,7 @@ class MediaTypeParseAllocationTest {
         ledger.beyondAtMost(configured + " .tryParse", () -> sink = JSON_ONLY.tryReadMediaType(LD_JSON), ldJson, OPTIONAL);
         ledger.none(configured + " .isValid", () -> sink = JSON_ONLY.isValid(LD_JSON));
         ledger.throwsAtMost(configured + " .parse refused \"" + REFUSED + "\"", MediaTypeSyntaxException.class,
-                () -> sink = JSON_ONLY.readMediaType(REFUSED), SYNTAX_REFUSAL);
+                () -> sink = JSON_ONLY.readMediaType(REFUSED), PARAMETER_REFUSAL);
         ledger.none(configured + " .tryParse refused", () -> sink = JSON_ONLY.tryReadMediaType(REFUSED));
         ledger.none(configured + " .isValid refused", () -> sink = JSON_ONLY.isValid(REFUSED));
         ledger.throwsAtMost(configured + " .parse refused \"" + XML + "\"", MediaTypeConstraintException.class,
@@ -264,7 +266,7 @@ class MediaTypeParseAllocationTest {
                 () -> sink = HELD_ANY.readValue(REPEATED, HELD), NAMES_READ_REPEATED);
 
         ledger.throwsAtMost(ofThrowing + " refused", MediaTypeSyntaxException.class,
-                () -> sink = JSON_ONLY.readValue(REFUSED, of), SYNTAX_REFUSAL);
+                () -> sink = JSON_ONLY.readValue(REFUSED, of), PARAMETER_REFUSAL);
         ledger.throwsAtMost(ofThrowing + " constraint refused", MediaTypeConstraintException.class,
                 () -> sink = JSON_ONLY.readValue(XML, of), CONSTRAINT_REFUSAL);
     }

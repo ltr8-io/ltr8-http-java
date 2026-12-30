@@ -84,7 +84,7 @@ class FormatTest {
                 MediaTypeFormat.builder().maxLength(mediaType.toString().length()).build(),
                 MediaTypeFormat.builder().minLength(mediaType.toString().length()).build()));
         if (mediaType.parameters().isEmpty()) {
-            formats.add(MediaTypeFormat.builder().allowParameters(false).build());
+            formats.add(MediaTypeFormat.builder().refuseParameters(true).build());
         }
         String suffix = mediaType.suffix().filter(MediaType::isRestrictedName).orElse(mediaType.subtype());
         if (suffix.indexOf('+') < 0) {
@@ -115,31 +115,44 @@ class FormatTest {
         Object[][] refusals = {
             {MediaTypeFormat.builder().types("text").build(), Constraint.TYPES},
             {MediaTypeFormat.builder().suffixes("xml").build(), Constraint.SUFFIXES},
-            {MediaTypeFormat.builder().allowParameters(false).build(), Constraint.ALLOW_PARAMETERS},
+            {MediaTypeFormat.builder().refuseParameters(true).build(), Reason.PARAMETER},
             {MediaTypeFormat.builder().maxLength(29).build(), Constraint.MAX_LENGTH},
             {MediaTypeFormat.builder().minLength(31).build(), Constraint.MIN_LENGTH},
-            {MediaTypeFormat.builder().allowParameters(false).types("text").maxLength(10).build(),
+            {MediaTypeFormat.builder().refuseParameters(true).types("text").maxLength(10).build(),
                 Constraint.MAX_LENGTH},
-            {MediaTypeFormat.builder().allowParameters(false).types("text").build(), Constraint.ALLOW_PARAMETERS},
+            {MediaTypeFormat.builder().refuseParameters(true).types("text").build(), Reason.PARAMETER},
         };
         for (Object[] refusal : refusals) {
             MediaTypeFormat format = (MediaTypeFormat) refusal[0];
             StringBuilder sink = new StringBuilder("x");
-            MediaTypeConstraintException written = assertThrows(MediaTypeConstraintException.class,
+            MediaTypeParserException written = assertThrows(MediaTypeParserException.class,
                     () -> format.write(sink, json));
-            assertEquals(refusal[1], written.constraint());
+            assertEquals(refusal[1], what(written));
             assertEquals("x", sink.toString(), "a refused write appends nothing");
             assertFalse(format.isWritable(json));
-            MediaTypeConstraintException read = assertThrows(MediaTypeConstraintException.class,
+            MediaTypeParserException read = assertThrows(MediaTypeParserException.class,
                     () -> format.readMediaType(json.toString()));
-            assertEquals(written.constraint(), read.constraint(), "the write refuses as the read of its text");
-            assertEquals(read.bound(), written.bound());
-            assertEquals(read.getMessage(), written.getMessage());
+            assertEquals(what(written), what(read), "the write refuses as the read of its text");
+            if (read instanceof MediaTypeConstraintException constraint) {
+                assertEquals(constraint.bound(), ((MediaTypeConstraintException) written).bound());
+                assertEquals(read.getMessage(), written.getMessage());
+            } else {
+                assertEquals(17, ((MediaTypeSyntaxException) read).index());
+                assertEquals(-1, ((MediaTypeSyntaxException) written).index(), "a write of a value names no index");
+            }
         }
         assertEquals(30, json.toString().length());
         StringBuilder sink = new StringBuilder();
         MediaTypeFormat.builder().maxLength(30).minLength(30).build().write(sink, json);
         assertEquals("application/json;charset=utf-8", sink.toString());
+    }
+
+    /** The reason or the constraint of a refusal. */
+    private static Enum<?> what(MediaTypeParserException e) {
+        return switch (e) {
+            case MediaTypeSyntaxException syntax -> syntax.reason();
+            case MediaTypeConstraintException constraint -> constraint.constraint();
+        };
     }
 
     /** A value's text is counted, not made, and is counted as the canonical text is written: quotes and escapes. */
@@ -223,9 +236,10 @@ class FormatTest {
             assertEquals(read.getMessage(), written.getMessage(), refused);
             assertEquals("x", untouched.toString());
         }
-        MediaTypeFormat noParameters = MediaTypeFormat.builder().allowParameters(false).build();
-        assertEquals(Constraint.ALLOW_PARAMETERS, assertThrows(MediaTypeConstraintException.class,
-                () -> noParameters.write(new StringBuilder(), spelled)).constraint());
+        MediaTypeFormat noParameters = MediaTypeFormat.builder().refuseParameters(true).build();
+        MediaTypeSyntaxException parameter = assertThrows(MediaTypeSyntaxException.class,
+                () -> noParameters.write(new StringBuilder(), spelled));
+        assertEquals(Reason.PARAMETER + " 12", parameter.reason() + " " + parameter.index());
     }
 
     /** What a read's refusal is handed: the sequence and range read, and what the library's exception holds. */
@@ -531,16 +545,16 @@ class FormatTest {
 
     @Test
     void theOptionsAreReadableAndTheBuilderRefusesWhatAdmitsNothing() {
-        MediaTypeFormat format = MediaTypeFormat.builder().minLength(3).maxLength(8_192).allowParameters(false)
+        MediaTypeFormat format = MediaTypeFormat.builder().minLength(3).maxLength(8_192).refuseParameters(true)
                 .types("Text", "image").suffixes("json").build();
         assertEquals(3, format.minLength());
         assertEquals(8_192, format.maxLength());
-        assertFalse(format.allowParameters());
+        assertTrue(format.refuseParameters());
         assertEquals(Optional.of(List.of("Text", "image")), format.types());
         assertEquals(Optional.of(List.of("json")), format.suffixes());
         assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.types());
         assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.suffixes());
-        assertTrue(MediaTypeFormat.STANDARD.allowParameters());
+        assertFalse(MediaTypeFormat.STANDARD.refuseParameters());
         assertEquals(0, MediaTypeFormat.STANDARD.minLength(), "the minimum in force, 0 where none was given");
         assertEquals(1_024, MediaTypeFormat.STANDARD.maxLength(), "the default in force");
         for (MediaTypeFormat.Builder refused : List.of(MediaTypeFormat.builder().types(List.of()),

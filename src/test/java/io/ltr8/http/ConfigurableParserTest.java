@@ -1,6 +1,7 @@
 package io.ltr8.http;
 
 import io.ltr8.http.MediaTypeConstraintException.Constraint;
+import io.ltr8.http.MediaTypeSyntaxException.Reason;
 import io.ltr8.unicode.units.Quote;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -23,26 +24,30 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class ConfigurableParserTest {
 
-    private static final MediaTypeFormat NO_PARAMETERS = MediaTypeFormat.builder().allowParameters(false).build();
+    private static final MediaTypeFormat NO_PARAMETERS = MediaTypeFormat.builder().refuseParameters(true).build();
     private static final MediaTypeFormat TEXT_OR_IMAGE = MediaTypeFormat.builder().types("Text", "image").build();
     private static final MediaTypeFormat JSON = MediaTypeFormat.builder().suffixes("JSON").build();
-    private static final MediaTypeFormat ALL = MediaTypeFormat.builder().allowParameters(false).types("application")
+    private static final MediaTypeFormat ALL = MediaTypeFormat.builder().refuseParameters(true).types("application")
             .suffixes("json", "xml").build();
 
     static final List<String> MEDIA_TYPES = List.of("text/html", "text/html;charset=utf-8", "image/svg+xml",
             "application/json", "application/ld+json", "Application/LD+JSON", "application/jsonx", "application/xjson",
             "application/a+json+xml", "application/json+xml;q=1", "text/json");
 
-    private static Constraint verdict(MediaTypeFormat parser, String text) {
+    /** The constraint a read refuses {@code text} for, or {@code PARAMETER}, the one reason an option gives. */
+    private static Enum<?> verdict(MediaTypeFormat parser, String text) {
         try {
             parser.readMediaType(text);
             return null;
         } catch (MediaTypeConstraintException e) {
             return e.constraint();
+        } catch (MediaTypeSyntaxException e) {
+            assertEquals(Reason.PARAMETER, e.reason(), text);
+            return e.reason();
         }
     }
 
-    private static void judges(MediaTypeFormat parser, Constraint... verdicts) {
+    private static void judges(MediaTypeFormat parser, Enum<?>... verdicts) {
         List<String> expected = new ArrayList<>();
         List<String> actual = new ArrayList<>();
         for (int i = 0; i < MEDIA_TYPES.size(); i++) {
@@ -54,7 +59,7 @@ class ConfigurableParserTest {
 
     @Test
     void eachParserAdmitsAndRefusesAsWritten() {
-        Constraint p = Constraint.ALLOW_PARAMETERS;
+        Reason p = Reason.PARAMETER;
         Constraint t = Constraint.TYPES;
         Constraint s = Constraint.SUFFIXES;
         judges(MediaTypeFormat.STANDARD, null, null, null, null, null, null, null, null, null, null, null);
@@ -76,17 +81,27 @@ class ConfigurableParserTest {
 
     @Test
     void theOptionsAreJudgedParametersThenTypeThenSuffix() {
-        assertEquals(Constraint.ALLOW_PARAMETERS, written(ALL, "text/plain;a=b"));
+        assertEquals(Reason.PARAMETER, written(ALL, "text/plain;a=b"));
         assertEquals(Constraint.TYPES, written(ALL, "text/plain"));
         assertEquals(Constraint.SUFFIXES, written(ALL, "application/plain"));
         assertTrue(ALL.isWritable(MediaTypeFormat.STANDARD.readMediaType("application/xml")));
+        assertEquals(Reason.PARAMETER, written(ALL, "application/plain;a=b"));
+        assertEquals(Reason.PARAMETER, written(ALL, "application/json;a=b"));
     }
 
-    /** What a write of the media type {@code text} spells is refused for. */
-    private static Constraint written(MediaTypeFormat format, String text) {
+    /**
+     * What a write of the media type {@code text} spells is refused for: a constraint, or {@code PARAMETER}, which
+     * names no index.
+     */
+    private static Enum<?> written(MediaTypeFormat format, String text) {
         MediaType mediaType = MediaTypeFormat.STANDARD.readMediaType(text);
-        return assertThrows(MediaTypeConstraintException.class, () -> format.write(new StringBuilder(), mediaType))
-                .constraint();
+        RuntimeException e = assertThrows(MediaTypeParserException.class,
+                () -> format.write(new StringBuilder(), mediaType));
+        if (e instanceof MediaTypeSyntaxException syntax) {
+            assertEquals(-1, syntax.index(), text);
+            return syntax.reason();
+        }
+        return ((MediaTypeConstraintException) e).constraint();
     }
 
     /** {@code json} admits the subtype {@code json} as well as every subtype ending {@code +json}. */
@@ -126,7 +141,7 @@ class ConfigurableParserTest {
 
     @Test
     void aSyntaxErrorIsThrownBeforeAnyOptionIsJudged() {
-        MediaTypeFormat none = MediaTypeFormat.builder().allowParameters(false).types("none").suffixes("none").build();
+        MediaTypeFormat none = MediaTypeFormat.builder().types("none").suffixes("none").build();
         for (SyntaxReasonTest.Refused refused : SyntaxReasonTest.REFUSED) {
             MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class,
                     () -> none.readMediaType(refused.text()), refused.text());
@@ -140,8 +155,8 @@ class ConfigurableParserTest {
                 () -> ALL.readMediaType("Application/LD+YAML"));
         assertEquals(Constraint.SUFFIXES, e.constraint());
         assertEquals("the media type has a subtype that neither is nor ends with an admitted suffix", e.getMessage());
-        assertEquals("the media type carries parameters, which are not admitted",
-                assertThrows(MediaTypeConstraintException.class, () -> ALL.readMediaType("text/plain; A=b")).getMessage());
+        assertEquals("at index 12, the text has a parameter, and the format refuses parameters",
+                assertThrows(MediaTypeSyntaxException.class, () -> ALL.readMediaType("text/plain; A=b")).getMessage());
         assertEquals("the media type has a type that is not admitted",
                 assertThrows(MediaTypeConstraintException.class, () -> ALL.readMediaType("Text/Plain")).getMessage());
     }
@@ -155,7 +170,6 @@ class ConfigurableParserTest {
         assertEquals(Constraint.MIN_LENGTH + " 100", constraintAndBound(() -> MediaTypeFormat.builder().minLength(100)
                 .build()
                 .readMediaType("text/html")));
-        assertEquals(Constraint.ALLOW_PARAMETERS + " -1", constraintAndBound(() -> ALL.readMediaType("text/plain; A=b")));
         assertEquals(Constraint.TYPES + " -1", constraintAndBound(() -> ALL.readMediaType("Text/Plain")));
         assertEquals(Constraint.SUFFIXES + " -1", constraintAndBound(() -> ALL.readMediaType("Application/LD+YAML")));
     }
@@ -167,9 +181,10 @@ class ConfigurableParserTest {
 
     @Test
     void anOptionGivenTwiceIsTheSecond() {
-        MediaTypeFormat parser = MediaTypeFormat.builder().allowParameters(false).allowParameters(true).types("text")
+        MediaTypeFormat parser = MediaTypeFormat.builder().refuseParameters(true).refuseParameters(false).types("text")
                 .types("image").suffixes("xml").suffixes("json").maxLength(5).maxLength(9).minLength(8).minLength(7).build();
-        assertTrue(parser.allowParameters());
+        assertFalse(parser.refuseParameters());
+        assertTrue(MediaTypeFormat.builder().refuseParameters(false).refuseParameters(true).build().refuseParameters());
         assertEquals(7, parser.minLength());
         assertEquals(9, parser.maxLength());
         assertEquals(Optional.of(List.of("image")), parser.types());
@@ -190,10 +205,10 @@ class ConfigurableParserTest {
     void theAccessorsAnswerTheOptionsAsGivenAndUnmodifiable() {
         assertEquals(Optional.of(List.of("Text", "image")), TEXT_OR_IMAGE.types());
         assertEquals(Optional.empty(), TEXT_OR_IMAGE.suffixes());
-        assertTrue(TEXT_OR_IMAGE.allowParameters());
+        assertFalse(TEXT_OR_IMAGE.refuseParameters());
         assertEquals(Optional.of(List.of("JSON")), JSON.suffixes());
         assertEquals(Optional.empty(), JSON.types());
-        assertFalse(ALL.allowParameters());
+        assertTrue(ALL.refuseParameters());
         assertThrows(UnsupportedOperationException.class, () -> TEXT_OR_IMAGE.types().orElseThrow().add("audio"));
         assertThrows(UnsupportedOperationException.class, () -> JSON.suffixes().orElseThrow().clear());
     }
@@ -212,7 +227,7 @@ class ConfigurableParserTest {
     void anyIsAParserWithNoOptionSet() {
         assertEquals(0, MediaTypeFormat.STANDARD.minLength());
         assertEquals(1_024, MediaTypeFormat.STANDARD.maxLength());
-        assertTrue(MediaTypeFormat.STANDARD.allowParameters());
+        assertFalse(MediaTypeFormat.STANDARD.refuseParameters());
         assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.types());
         assertEquals(Optional.empty(), MediaTypeFormat.STANDARD.suffixes());
         for (String text : MEDIA_TYPES) {
@@ -257,6 +272,151 @@ class ConfigurableParserTest {
             assertFalse(MediaType.isRestrictedName(name), name);
         }
         assertThrows(NullPointerException.class, () -> MediaType.isRestrictedName(null));
+    }
+
+    /** The reason and index a read of {@code text} by {@code format} refuses it for, or what it reads. */
+    private static String read(MediaTypeFormat format, CharSequence text, int from, int to) {
+        try {
+            return format.readMediaType(text, from, to).toString();
+        } catch (MediaTypeSyntaxException e) {
+            return e.reason() + " " + e.index();
+        } catch (MediaTypeConstraintException e) {
+            return e.constraint() + " " + e.count();
+        }
+    }
+
+    private static String read(MediaTypeFormat format, String text) {
+        return read(format, text, 0, text.length());
+    }
+
+    /**
+     * A parameter is refused at its first character: after the {@code ;} and the spaces and tabs that follow it, and
+     * before anything of its own is judged, a character that is no token's among them; an empty parameter is none.
+     */
+    @Test
+    void aParameterIsRefusedAtItsFirstCharacterBeforeAnyFaultOfItsOwn() {
+        String[][] refused = {
+            {"a/b;c=d", "4"}, {"a/b; c=d", "5"}, {"a/b;\tc=d", "5"}, {"a/b;;c=d", "5"}, {"a/b; ;c=d", "6"},
+            {"a/b ;c=d", "5"}, {"a/b \t; \t;\t c=d", "11"}, {"a/b;=", "4"}, {"a/b;\"x\"", "4"}, {"a/b;c=d ", "4"},
+            {"a/b; c", "5"}, {"text/html;a", "10"}, {"a/b;@", "4"}, {"a/b;c=\"d", "4"}, {"a/b;c=d;c=d", "4"},
+            {"a/b;c=\u00e9", "4"}, {"a/b;\u00e9", "4"}, {"a/b;c=d;e", "4"}, {"a/b;,", "4"}, {"a/b;/", "4"},
+        };
+        for (String[] r : refused) {
+            assertEquals("PARAMETER " + r[1], read(NO_PARAMETERS, r[0]), r[0]);
+            assertFalse(read(MediaTypeFormat.STANDARD, r[0]).startsWith("PARAMETER "), r[0]);
+        }
+    }
+
+    @Test
+    void anEmptyParameterIsNoneAndWhatComesBeforeAParameterIsJudgedFirst() {
+        for (String text : List.of("a/b;", "a/b; ", "a/b;;", "a/b; ;", "a/b ;", "a/b\t;\t", "a/b;;;")) {
+            assertEquals("a/b", read(NO_PARAMETERS, text), text);
+        }
+        String[][] first = {
+            {"a/b x;c=d", "SEPARATOR 4"}, {"a/b ", "TRAILING_WHITESPACE 3"}, {"a/b;c", "PARAMETER 4"},
+            {"*/b;c=d", "MEDIA_RANGE 0"}, {"a/*;c=d", "MEDIA_RANGE 2"}, {"a/b@;c=d", "SUBTYPE_CHARACTER 3"},
+            {"-a/b;c=d", "TYPE_CHARACTER 0"}, {"/b;c=d", "TYPE_LENGTH 0"}, {"a/;c=d", "SUBTYPE_LENGTH 2"},
+            {"ab;c=d", "NO_SLASH -1"}, {"a/b;x", "PARAMETER 4"},
+        };
+        for (String[] f : first) {
+            assertEquals(f[1], read(NO_PARAMETERS, f[0]), f[0]);
+        }
+        assertEquals("MAX_LENGTH 7", read(MediaTypeFormat.builder().refuseParameters(true).maxLength(6).build(),
+                "a/b;c=d"));
+        assertEquals("MIN_LENGTH 7", read(MediaTypeFormat.builder().refuseParameters(true).minLength(8).build(),
+                "a/b;c=d"));
+    }
+
+    /** The index of a range read counts from the start of the caller's sequence, as every index does. */
+    @Test
+    void theIndexOfARangeReadIsIntoTheCallersText() {
+        String text = "x; a/b; c=d;e";
+        assertEquals("PARAMETER 8", read(NO_PARAMETERS, text, 3, 11));
+        assertEquals("PARAMETER 8", read(NO_PARAMETERS, new StringBuilder(text), 3, 11));
+        assertEquals("a/b", read(NO_PARAMETERS, text, 3, 7));
+    }
+
+    /** A format built with {@code refuseParameters(false)} answers every text and value as one built without it. */
+    @Test
+    void refuseParametersFalseIsTheFormatWithoutIt() {
+        MediaTypeFormat unset = MediaTypeFormat.builder().types("text", "a").build();
+        MediaTypeFormat off = MediaTypeFormat.builder().refuseParameters(false).types("text", "a").build();
+        List<String> texts = Stream.concat(Stream.concat(MEDIA_TYPES.stream(), SyntaxReasonTest.ADMITTED.stream()),
+                SyntaxReasonTest.REFUSED.stream().map(SyntaxReasonTest.Refused::text)).toList();
+        for (String text : texts) {
+            assertEquals(read(unset, text), read(off, text), text);
+            assertEquals(read(MediaTypeFormat.STANDARD, text),
+                    read(MediaTypeFormat.builder().refuseParameters(false).build(), text), text);
+        }
+        for (String text : MEDIA_TYPES) {
+            MediaType value = MediaTypeFormat.STANDARD.readMediaType(text);
+            assertEquals(unset.isWritable(value), off.isWritable(value), text);
+        }
+    }
+
+    /**
+     * A write of a value with a parameter is refused for {@code PARAMETER}, naming no index, after its length and
+     * before {@code types} and {@code suffixes}; a write of a text, as its read refuses it, at the read's index.
+     */
+    @Test
+    void aWriteOfAParameterIsRefusedAfterTheLengthAndBeforeTheOptionsOnTheValue() {
+        MediaType value = MediaTypeFormat.STANDARD.readMediaType("text/plain;a=b");
+        MediaTypeFormat format = MediaTypeFormat.builder().refuseParameters(true).types("image").suffixes("json")
+                .build();
+        StringBuilder sink = new StringBuilder("x");
+        MediaTypeSyntaxException e = assertThrows(MediaTypeSyntaxException.class, () -> format.write(sink, value));
+        assertEquals("PARAMETER -1", e.reason() + " " + e.index());
+        assertEquals("the text has a parameter, and the format refuses parameters", e.getMessage());
+        assertEquals("x", sink.toString());
+        assertFalse(format.isWritable(value));
+        MediaTypeConstraintException length = assertThrows(MediaTypeConstraintException.class,
+                () -> MediaTypeFormat.builder().refuseParameters(true).types("image").maxLength(13).build()
+                        .write(sink, value));
+        assertEquals("MAX_LENGTH 14", length.constraint() + " " + length.count());
+        assertEquals(Constraint.TYPES, written(format, "text/plain"));
+        assertTrue(format.isWritable(MediaTypeFormat.STANDARD.readMediaType("image/json")));
+        MediaTypeSyntaxException text = assertThrows(MediaTypeSyntaxException.class,
+                () -> format.write(sink, "image/json; a=b"));
+        assertEquals("PARAMETER 12", text.reason() + " " + text.index());
+        MediaTypeSyntaxException parts = assertThrows(MediaTypeSyntaxException.class,
+                () -> format.write(sink, "x;image/json; a=b", 2, 17, 7, 12));
+        assertEquals("PARAMETER 14", parts.reason() + " " + parts.index());
+        assertFalse(format.isWritable("image/json; a=b"));
+        assertFalse(format.isWritable("x;image/json; a=b", 2, 17, 7, 12));
+        assertEquals("x", sink.toString());
+        format.write(sink, "image/json; ");
+        assertEquals("ximage/json; ", sink.toString());
+    }
+
+    /** A caller's write refusal of a value with a parameter is handed its canonical text, and no index. */
+    @Test
+    void aCallersWriteRefusalIsHandedTheCanonicalTextAndNoIndex() {
+        List<String> handed = new ArrayList<>();
+        MediaTypeFormat.WriteRefusal refusal = new MediaTypeFormat.WriteRefusal() {
+            @Override
+            public RuntimeException syntax(CharSequence text, MediaTypeFormat format, Reason reason, int index) {
+                handed.add(text + " " + reason + " " + index);
+                return new IllegalStateException();
+            }
+
+            @Override
+            public RuntimeException length(MediaTypeFormat format, Constraint constraint, long count, long bound) {
+                throw new AssertionError("length");
+            }
+
+            @Override
+            public RuntimeException constraint(CharSequence text, MediaTypeFormat format, Constraint constraint,
+                    int slash, int subtypeEnd) {
+                throw new AssertionError("constraint");
+            }
+        };
+        MediaTypeFormat format = MediaTypeFormat.builder().refuseParameters(true).types("image").writeRefusal(refusal)
+                .build();
+        MediaType value = MediaTypeFormat.STANDARD.readMediaType("Text/Plain; B=\"c d\"; a=b");
+        assertThrows(IllegalStateException.class, () -> format.write(new StringBuilder(), value));
+        assertThrows(IllegalStateException.class, () -> format.write(new StringBuilder(), "x;text/plain;a=b", 2, 16,
+                6, 12));
+        assertEquals(List.of("text/plain;a=b;b=\"c d\" PARAMETER -1", "text/plain;a=b PARAMETER 11"), handed);
     }
 
     @Test

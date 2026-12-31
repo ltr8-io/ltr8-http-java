@@ -1,9 +1,10 @@
 package io.ltr8.http;
 
 /**
- * A refusal of a text by a parse: a {@link MediaTypeSyntaxException} where the text is not a media type, or a
- * {@link MediaTypeConstraintException} where a parser's options do not admit it. A caller catches this one type and
- * switches over it, and the switch needs no {@code default}, as the permitted kinds are all there are:
+ * The sealed base of what a {@link MediaTypeFormat}'s own refusals throw, of a read and of a write: a
+ * {@link MediaTypeSyntaxException} where the text is not a media type, or a {@link MediaTypeConstraintException} where
+ * the format's options do not admit it. A caller catches this one type and switches over it, and the switch needs no
+ * {@code default}, as the permitted kinds are all there are:
  *
  * <pre>{@code
  * try {

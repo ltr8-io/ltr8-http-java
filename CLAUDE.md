@@ -30,9 +30,9 @@ type's own code (`MediaType.parameters`, the name checks) with `*` admitted wher
 `FieldGrammar`'s public `listElementStart` and `listElementEnd`, and the weight's grammar `QualityValue`'s, each in that
 one place.
 
-The formats are an experiment of ltr8-io/ltr8-io-standards#99, which replaced the parsers (`MediaTypeParser`,
-`MediaTypeRefusal`, `AcceptParser`) and the static reads of `MediaType`, `Accept` and `MediaRange`; the README's
-table, What the parsers became, maps each. A write is judged as a read of the text it writes.
+The formats, of ltr8-io/ltr8-io-standards#99, replaced the parsers (`MediaTypeParser`, `MediaTypeRefusal`,
+`AcceptParser`) and the static reads of `MediaType`, `Accept` and `MediaRange`; the changelog's table maps each of the
+released ones to its replacement. A write is judged as a read of the text it writes.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this repository keeps no list
 of its own.
@@ -49,9 +49,9 @@ This repository is the Java port of the ltr8-http project, one library in severa
   answers with the JDK's type, and adds what the type lacks as functions over it. Where the JDK has no such type, or
   its type cannot hold the standard's value exactly, the library defines its own. The ports agree in their answers,
   not in their types.
-- **A parser refuses with a typed syntax exception** that carries a stable reason code and an index, and nothing
+- **A format refuses with a typed syntax exception** that carries a stable reason code and an index, and nothing
   returns null. The reason and the index are the contract between ports; the message is this port's own. A check that
-  answers a boolean, with no exception, may stand beside a parser.
+  answers a boolean, with no exception, stands beside each read.
 - **A change starts from an issue at the hub**, which commits and pull requests reference as
   `Refs ltr8-io/ltr8-http#N` and never close: an issue that names ports is closed at the hub, when its fix is released
   in every port it names. No issue is opened in this repository, and no pull request is taken from outside the
@@ -72,7 +72,7 @@ original, and an issue or pull request such a message names is that repository's
 ```
 scripts/fetch-suite.sh           # the conformance suite at the hub commit SUITE_PIN names, into .suite/
 ./gradlew build                  # compiles, generates the Javadoc (doclint) and runs the tests
-./gradlew parseAllocation        # what each parse allocates, in the interpreter; `test` runs it
+./gradlew parseAllocation        # what each read and write allocates, in the interpreter; `test` runs it
 ./gradlew test --tests "io.ltr8.http.<a test class>"
 ./gradlew publishToMavenLocal    # unsigned, and needs no key
 scripts/check-line-length.sh     # lines this working tree adds over 125 characters

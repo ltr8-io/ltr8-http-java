@@ -11,7 +11,7 @@ package io.ltr8.http;
 public final class MediaTypeConstraintException extends MediaTypeParserException {
 
     /**
-     * The option that refused the text or the media type, in the order a parser judges them. A minor version may add
+     * The option that refused the text or the media type, in the order a format judges them. A minor version may add
      * a constraint; a caller that matches every constraint keeps a default arm. A new kind of refusal, a subtype
      * {@link MediaTypeParserException} permits, is a change a caller sees: it breaks a switch over the kinds with no
      * {@code default}.
@@ -64,7 +64,7 @@ public final class MediaTypeConstraintException extends MediaTypeParserException
     }
 
     /**
-     * The parser's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names, where it
+     * The format's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names, where it
      * is {@code MIN_LENGTH} or {@code MAX_LENGTH}; -1 where the constraint is judged on the media type. It is the
      * option's figure and nothing of the text.
      */

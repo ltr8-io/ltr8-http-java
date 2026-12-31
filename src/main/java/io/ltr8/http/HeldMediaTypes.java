@@ -12,9 +12,9 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * A {@link MediaTypeValue} holding a fixed set of media types: where the media type a parse admits is equal to one it
+ * A {@link MediaTypeValue} holding a fixed set of media types: where the media type a read admits is equal to one it
  * holds, it returns that instance, and otherwise the media type {@link MediaType#of} makes. A text matches a held
- * media type exactly where {@link MediaType#equals} would say so of the value a parse builds, so the instance
+ * media type exactly where {@link MediaType#equals} would say so of the value a read builds, so the instance
  * returned is indistinguishable from that value but for its identity: {@code Application/JSON} and
  * {@code text/plain; Charset="UTF-8"} match the held {@code application/json} and {@code text/plain;charset=utf-8}.
  *
@@ -148,7 +148,7 @@ public final class HeldMediaTypes implements MediaTypeValue<MediaType> {
     }
 
     /**
-     * The media type held that the components equal, and otherwise {@link MediaType#of} of them. Arguments a parse
+     * The media type held that the components equal, and otherwise {@link MediaType#of} of them. Arguments a read
      * would not give match nothing held, so {@code MediaType.of} refuses them.
      *
      * @throws IllegalArgumentException if those are not the components of a media type

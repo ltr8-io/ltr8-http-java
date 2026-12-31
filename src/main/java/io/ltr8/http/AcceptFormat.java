@@ -21,7 +21,8 @@ import java.util.OptionalLong;
  * element of it alone, by the same code, and {@link #readString} answers the text of a field as given. A refused read
  * throws what the format's {@link ReadRefusal} answers. {@code tryRead} and its siblings answer empty in place of
  * refusing, and {@link #isValid} and {@link #isValidMediaRange} a boolean; neither calls the refusal, and neither makes
- * an exception or a range.
+ * an exception or a range. It takes no value function: a read answers an {@link Accept}, a {@link MediaRange} or the
+ * text, and has no {@code readValue}.
  *
  * <p>A write appends to a {@link StringBuilder} the text that a read of this format gives back as the same value: of an
  * {@link Accept} or a {@link MediaRange}, its canonical text, and of a text, the text as given. It refuses where that
@@ -46,7 +47,10 @@ public final class AcceptFormat {
     static final int DEFAULT_MAX_LENGTH = 1_024;
     static final int GREATEST_MAX_LENGTH = 8 * DEFAULT_MAX_LENGTH;
 
-    /** The format of the standard's reading: no option set, and the library's refusals. */
+    /**
+     * The format of the standard's reading under the library's default bounds, a text of 1,024 code points at most:
+     * no option set, and the library's refusals.
+     */
     public static final AcceptFormat STANDARD = builder().build();
 
     /** What {@link #scan} answers of a text too short or too long: positive, where a syntax refusal is negative. */
@@ -65,7 +69,10 @@ public final class AcceptFormat {
         this.writeRefusal = builder.writeRefusal;
     }
 
-    /** A builder of the standard's reading: no option set, and the library's refusals. */
+    /**
+     * A builder of the standard's reading under the library's default bounds: no option set, and the library's
+     * refusals.
+     */
     public static Builder builder() {
         return new Builder();
     }

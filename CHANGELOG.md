@@ -29,7 +29,7 @@ is this port's own.
   `AcceptConstraintException`, with the constraint and its `bound()`, a `long`. A refusal holds nothing of the text.
 - `MediaType` answers as it did: it refuses a media range with `MEDIA_RANGE`, and a parameter named `q` is its
   parameter like any other.
-- `MediaTypeFormat` and `AcceptFormat`, an experiment of ltr8-io/ltr8-io-standards#99: one immutable object a type,
+- `MediaTypeFormat` and `AcceptFormat` (ltr8-io/ltr8-io-standards#99): one immutable object a type,
   `STANDARD` or built by `builder()` with `minLength` and `maxLength`, a `long` each, and of a media type
   `refuseParameters`, `types` and `suffixes`, and with a `readRefusal` and a `writeRefusal`. It reads and writes.
   - Reads, each whole or over a range: `readMediaType`, `readValue(text, value)` and `readString` of a media type;
@@ -52,9 +52,33 @@ is this port's own.
     read of the range does, and a caller's refusal is handed the range's text, with its index from that text's start.
 - Breaking: the formats replace the parser. `MediaTypeParser`, with `ANY`, its `Builder` and
   `reading(value, refusal)`, and `MediaTypeRefusal`, with `of`, `throwing` and its three function interfaces, are
-  removed, as are `MediaType.parse`, `tryParse`, `isValid` and `parser()`. The README's table, What the parsers
-  became, gives each one's replacement. `MediaTypeParser.violation`, an `Optional` of the constraint broken, has no
-  counterpart: `isWritable` answers whether, and a write's refusal is handed which.
+  removed, as are `MediaType.parse`, `tryParse`, `isValid` and `parser()`. Each removed, and what a caller writes in
+  its place:
+
+  | Removed | In its place |
+  |---|---|
+  | `MediaType.parse(text)` | `MediaTypeFormat.STANDARD.readMediaType(text)` |
+  | `MediaType.tryParse(text)` | `MediaTypeFormat.STANDARD.tryReadMediaType(text)` |
+  | `MediaType.isValid(text)` | `MediaTypeFormat.STANDARD.isValid(text)` |
+  | `MediaType.parser()` | `MediaTypeFormat.builder()` |
+  | `MediaTypeParser.ANY` | `MediaTypeFormat.STANDARD` |
+  | `MediaTypeParser.parse(text)`, `parse(text, from, to)` | `MediaTypeFormat.readMediaType`, or `readValue(text, value)` of a value function |
+  | `MediaTypeParser.tryParse(text)` | `MediaTypeFormat.tryReadMediaType`, or `tryReadValue(text, value)` |
+  | `MediaTypeParser.isValid(text)` | `MediaTypeFormat.isValid(text)`, also over a range |
+  | `MediaTypeParser.violation(mediaType)`, an `Optional` of the constraint broken | `MediaTypeFormat.isWritable(mediaType)`, a boolean; what a write breaks is handed to its refusal |
+  | `MediaTypeParser.minLength()`, `maxLength()` | the same on `MediaTypeFormat`, each the `long` in force |
+  | `MediaTypeParser.types()`, `suffixes()` | the same on `MediaTypeFormat`, answering an `Optional` of the list, empty where unset |
+  | `MediaTypeParser.allowParameters()` | `MediaTypeFormat.refuseParameters()`, its negation |
+  | `MediaTypeParser.Builder`, its options | `MediaTypeFormat.Builder`, the same options under the same names, each length a `long`, but `allowParameters(b)`, which is `refuseParameters(!b)` |
+  | `MediaTypeParser.Builder.reading(value, refusal)` | `readValue(text, value)` at the read, and `Builder.readRefusal(refusal)` |
+  | `MediaTypeRefusal<T>` | `MediaTypeFormat.ReadRefusal`, whose methods answer the exception to throw and no value |
+  | `MediaTypeRefusal.throwing()` | `MediaTypeFormat.ReadRefusal.throwing()` |
+  | `MediaTypeRefusal.of(syntax, length, constraint)`, `SyntaxFunction`, `LengthFunction`, `ConstraintFunction` | a `ReadRefusal` of the caller's, each method its own |
+
+  A refusal function that answered a value, a sentinel or a `Boolean`, has no place: a read answers its value or
+  throws, and a caller that wants an answer with no exception asks `tryRead` or `isValid`. `MediaType.of`,
+  `MediaType.isRestrictedName`, `MediaTypeValue` and `HeldMediaTypes` keep their signatures, and the exceptions their
+  names; what changed of the exceptions, and of a value function that answers null, is in the entries below.
 - Breaking: `MediaTypeConstraintException.bound()` answers a `long`, in place of an `int`.
 - `MediaTypeConstraintException.count()` and `AcceptConstraintException.count()`, a `long`: the code points of the text
   a length was held to, of the text read or of the canonical text a write would have written, and -1 where the

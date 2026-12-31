@@ -25,7 +25,10 @@ public final class AcceptSyntaxException extends AcceptParserException {
      */
     public enum Reason {
 
-        /** A media range holds no {@code /}; the index is where the range begins. */
+        /**
+         * A media range holds no {@code /}; the index is where the range begins, the element's first character, where
+         * a media type's {@code NO_SLASH} names no place.
+         */
         NO_SLASH,
 
         /**
@@ -148,7 +151,9 @@ public final class AcceptSyntaxException extends AcceptParserException {
 
     /**
      * What is wrong, for a person, as a predicate on the text that does not quote it, so a caller can lead with its
-     * own subject. Its words may change; it is not the contract and not a format to parse.
+     * own subject. Its words may change; it is not the contract and not a format to parse. They turn on the reason
+     * alone, and there is no static form of them, as {@code MediaTypeSyntaxException.detail} is of a media type's: a
+     * caller's refusal words its own from the reason.
      */
     public String detail() {
         return detail;

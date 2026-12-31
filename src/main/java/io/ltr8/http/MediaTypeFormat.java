@@ -46,7 +46,10 @@ public final class MediaTypeFormat {
     static final int DEFAULT_MAX_LENGTH = 1_024;
     static final int GREATEST_MAX_LENGTH = 8 * DEFAULT_MAX_LENGTH;
 
-    /** The format of the standard's reading: no option set, and the library's refusals. */
+    /**
+     * The format of the standard's reading under the library's default bounds, a text of 1,024 code points at most:
+     * no option set, and the library's refusals.
+     */
     public static final MediaTypeFormat STANDARD = builder().build();
 
     private static final MediaTypeValue<MediaType> MEDIA_TYPE = MediaType::of;
@@ -80,7 +83,10 @@ public final class MediaTypeFormat {
         this.writeRefusal = builder.writeRefusal;
     }
 
-    /** A builder of the standard's reading: no option set, and the library's refusals. */
+    /**
+     * A builder of the standard's reading under the library's default bounds: no option set, and the library's
+     * refusals.
+     */
     public static Builder builder() {
         return new Builder();
     }

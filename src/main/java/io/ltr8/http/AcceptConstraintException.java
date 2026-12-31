@@ -11,7 +11,7 @@ package io.ltr8.http;
 public final class AcceptConstraintException extends AcceptParserException {
 
     /**
-     * The option that refused the text, in the order a parser judges them. A minor version may add a constraint; a
+     * The option that refused the text, in the order a format judges them. A minor version may add a constraint; a
      * caller that matches every constraint keeps a default arm.
      */
     public enum Constraint {
@@ -42,7 +42,7 @@ public final class AcceptConstraintException extends AcceptParserException {
     }
 
     /**
-     * The parser's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names. It is
+     * The format's {@code minLength} or {@code maxLength} in code points, the one {@link #constraint()} names. It is
      * the option's figure and nothing of the text.
      */
     public long bound() {

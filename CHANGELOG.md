@@ -39,8 +39,10 @@ is this port's own.
     as given; and of the parts a `MediaTypeValue` is handed. `isWritable` of each answers whether the write takes it.
     A value a format reads is a value it writes, for every option but the bound on the length: the canonical text may
     be shorter than `minLength`, or, of an `Accept`, longer than `maxLength`, though the text read was within them.
-  - Accessors: `minLength()` and `maxLength()` the bounds in force, a `long`; `refuseParameters()`; `types()` and
-    `suffixes()` an `Optional` of the list, empty where unset.
+  - Accessors: `minLength()` and `maxLength()` the bounds in force, a `long`; `maxLengthCeiling()`, a `long`, the
+    greatest `maxLength` the builder takes, 8,192, so that a `MAX_LENGTH` refusal whose `bound()` is the format's
+    `maxLengthCeiling()` is told as one that cannot be moved by raising the option; `refuseParameters()`; `types()`
+    and `suffixes()` an `Optional` of the list, empty where unset.
   - The refusals, nested in each format, `ReadRefusal` and `WriteRefusal`, with `throwing()`, answer the exception
     to throw. A read's is handed the very sequence the read was given, with the range. A length's is handed the count
     of code points and the bound, a `long` each. A write's is text-only and whole, each index from the text's start:
@@ -57,8 +59,10 @@ is this port's own.
 - `MediaTypeConstraintException.count()` and `AcceptConstraintException.count()`, a `long`: the code points of the text
   a length was held to, of the text read or of the canonical text a write would have written, and -1 where the
   constraint is on the media type. The message of a refusal for a length states the count beside the bound.
-- Breaking: a value function that returns null makes `readValue` and `tryReadValue` throw a `NullPointerException`
-  that names it, where the parser's read returned the null and its `tryParse` answered empty.
+- Breaking: a value function may not answer null: every read through it, `readValue` and `tryReadValue` alike, throws
+  a `NullPointerException` whose message is `the value function answered null`, where the parser's read returned the
+  null and its `tryParse` answered empty. So an empty `tryReadValue` is always a refusal. `AcceptFormat` takes no
+  value function.
 - Breaking: the option `allowParameters`, true where unset, is removed with no alias, and in its place is
   `refuseParameters(boolean)`, false where unset, with its accessor `refuseParameters()` (ltr8-io/ltr8-http#56). Under
   true, a media type with a parameter is no text of the format: a `MediaTypeSyntaxException` for the new reason

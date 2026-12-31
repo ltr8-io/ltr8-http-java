@@ -47,7 +47,8 @@ class FormatSurfaceTest {
                 "isValid(CharSequence)", "isValid(CharSequence,int,int)", "write(StringBuilder,MediaType)",
                 "write(StringBuilder,CharSequence,int,int,int,int)", "write(StringBuilder,String)",
                 "isWritable(MediaType)", "isWritable(CharSequence)", "isWritable(CharSequence,int,int,int,int)",
-                "minLength()", "maxLength()", "refuseParameters()", "types()", "suffixes()", "builder()", "field STANDARD"));
+                "minLength()", "maxLength()", "maxLengthCeiling()", "refuseParameters()", "types()", "suffixes()",
+                "builder()", "field STANDARD"));
         assertEquals(members, publicMembers(MediaTypeFormat.class));
         assertEquals(Set.of("minLength(long)", "maxLength(long)", "refuseParameters(boolean)", "types(Collection)",
                 "types(String[])", "suffixes(Collection)", "suffixes(String[])", "readRefusal(ReadRefusal)",
@@ -73,6 +74,7 @@ class FormatSurfaceTest {
         for (Class<?> format : List.of(MediaTypeFormat.class, AcceptFormat.class)) {
             assertEquals(long.class, format.getMethod("minLength").getReturnType());
             assertEquals(long.class, format.getMethod("maxLength").getReturnType());
+            assertEquals(long.class, format.getMethod("maxLengthCeiling").getReturnType());
         }
         assertEquals(Optional.class, MediaTypeFormat.class.getMethod("types").getReturnType());
         assertEquals(Optional.class, MediaTypeFormat.class.getMethod("suffixes").getReturnType());
@@ -114,7 +116,7 @@ class FormatSurfaceTest {
                 "isValidMediaRange(CharSequence)", "isValidMediaRange(CharSequence,int,int)",
                 "write(StringBuilder,Accept)", "write(StringBuilder,MediaRange)", "write(StringBuilder,String)",
                 "isWritable(Accept)", "isWritable(MediaRange)", "isWritable(CharSequence)", "minLength()", "maxLength()",
-                "builder()", "field STANDARD"));
+                "maxLengthCeiling()", "builder()", "field STANDARD"));
         assertEquals(members, publicMembers(AcceptFormat.class));
         assertEquals(Set.of("minLength(long)", "maxLength(long)", "readRefusal(ReadRefusal)",
                 "writeRefusal(WriteRefusal)", "build()"), publicMembers(AcceptFormat.Builder.class));

@@ -3,8 +3,55 @@
 What each version of `ltr8-http` changed. Its `MAJOR.MINOR` is the project's, the same in every port; its patch
 is this port's own.
 
-## Unreleased
+## 1.1.0 - YYYY-MM-DD
 
+- Breaking: the formats replace the parser. `MediaTypeParser`, with `ANY`, its `Builder` and
+  `reading(value, refusal)`, and `MediaTypeRefusal`, with `of`, `throwing` and its three function interfaces, are
+  removed, as are `MediaType.parse`, `tryParse`, `isValid` and `parser()`. Each removed, and what a caller writes in
+  its place:
+
+  | Removed | In its place |
+  |---|---|
+  | `MediaType.parse(text)` | `MediaTypeFormat.STANDARD.readMediaType(text)` |
+  | `MediaType.tryParse(text)` | `MediaTypeFormat.STANDARD.tryReadMediaType(text)` |
+  | `MediaType.isValid(text)` | `MediaTypeFormat.STANDARD.isValid(text)` |
+  | `MediaType.parser()` | `MediaTypeFormat.builder()` |
+  | `MediaTypeParser.ANY` | `MediaTypeFormat.STANDARD` |
+  | `MediaTypeParser.parse(text)`, `parse(text, from, to)` | `MediaTypeFormat.readMediaType`, or `readValue(text, value)` of a value function |
+  | `MediaTypeParser.tryParse(text)` | `MediaTypeFormat.tryReadMediaType`, or `tryReadValue(text, value)` |
+  | `MediaTypeParser.isValid(text)` | `MediaTypeFormat.isValid(text)`, also over a range |
+  | `MediaTypeParser.violation(mediaType)`, an `Optional` of the constraint broken | `MediaTypeFormat.isWritable(mediaType)`, a boolean; what a write breaks is handed to its refusal |
+  | `MediaTypeParser.minLength()`, `maxLength()` | the same on `MediaTypeFormat`, each the `long` in force |
+  | `MediaTypeParser.types()`, `suffixes()` | the same on `MediaTypeFormat`, answering an `Optional` of the list, empty where unset |
+  | `MediaTypeParser.allowParameters()` | `MediaTypeFormat.refuseParameters()`, its negation |
+  | `MediaTypeParser.Builder`, its options | `MediaTypeFormat.Builder`, the same options under the same names, each length a `long`, but `allowParameters(b)`, which is `refuseParameters(!b)` |
+  | `MediaTypeParser.Builder.reading(value, refusal)` | `readValue(text, value)` at the read, and `Builder.readRefusal(refusal)` |
+  | `MediaTypeRefusal<T>` | `MediaTypeFormat.ReadRefusal`, whose methods answer the exception to throw and no value |
+  | `MediaTypeRefusal.throwing()` | `MediaTypeFormat.ReadRefusal.throwing()` |
+  | `MediaTypeRefusal.of(syntax, length, constraint)`, `SyntaxFunction`, `LengthFunction`, `ConstraintFunction` | a `ReadRefusal` of the caller's, each method its own |
+
+  A refusal function that answered a value, a sentinel or a `Boolean`, has no place: a read answers its value or
+  throws, and a caller that wants an answer with no exception asks `tryRead` or `isValid`. `MediaType.of`,
+  `MediaType.isRestrictedName`, `MediaTypeValue` and `HeldMediaTypes` keep their signatures, and the exceptions their
+  names; what changed of the exceptions, and of a value function that answers null, is in the entries below.
+- Breaking: `MediaTypeConstraintException.bound()` answers a `long`, in place of an `int`.
+- Breaking: a value function may not answer null: every read through it, `readValue` and `tryReadValue` alike, throws
+  a `NullPointerException` whose message is `the value function answered null`, where the parser's read returned the
+  null and its `tryParse` answered empty. So an empty `tryReadValue` is always a refusal. `AcceptFormat` takes no
+  value function.
+- Breaking: the option `allowParameters`, true where unset, is removed with no alias, and in its place is
+  `refuseParameters(boolean)`, false where unset, with its accessor `refuseParameters()` (ltr8-io/ltr8-http#56). Under
+  true, a media type with a parameter is no text of the format: a `MediaTypeSyntaxException` for the new reason
+  `PARAMETER`, at the parameter's first character, after the `;` and the spaces and tabs that follow it, judged at the
+  first parameter and before any fault of its own. An empty parameter is none, so `text/html;` is read. A fault of the
+  type or the subtype, and the text's length, come first. A write of a `MediaType` with a parameter is refused for
+  `PARAMETER` after its length and before `types` and `suffixes`, through `WriteRefusal.syntax`, handed the canonical
+  text and the index of its first parameter, as a read of that text gives it; a write of a `String` or by parts, as its
+  read refuses it. `PARAMETER` joins `MediaTypeSyntaxException.Reason`, and the constraint `ALLOW_PARAMETERS` is removed
+  from `MediaTypeConstraintException.Constraint`. A caller that set `allowParameters(false)` sets
+  `refuseParameters(true)`, and one that caught the `MediaTypeConstraintException` of `ALLOW_PARAMETERS` catches the
+  `MediaTypeSyntaxException` and matches `PARAMETER`. A format built without the option, or with it false, answers as
+  before.
 - `FieldGrammar`: RFC 9110 section 5's grammar of a field, as questions. `isTchar`, `isToken`, `tokenEnd` and
   `tokenStart` of a token; `isOwsChar`, `owsEnd` and `owsStart` of a field's whitespace, a space and a tab;
   `isFieldName`; `parseQuotedString`, `tryParseQuotedString` and `isQuotedString` of a quoted string, and
@@ -50,56 +97,9 @@ is this port's own.
     a write's refusal of the length is handed no text. The library's own exceptions hold nothing of the text. Of a
     write by parts of a range, the library's own exception counts its index from the start of the sequence given, as a
     read of the range does, and a caller's refusal is handed the range's text, with its index from that text's start.
-- Breaking: the formats replace the parser. `MediaTypeParser`, with `ANY`, its `Builder` and
-  `reading(value, refusal)`, and `MediaTypeRefusal`, with `of`, `throwing` and its three function interfaces, are
-  removed, as are `MediaType.parse`, `tryParse`, `isValid` and `parser()`. Each removed, and what a caller writes in
-  its place:
-
-  | Removed | In its place |
-  |---|---|
-  | `MediaType.parse(text)` | `MediaTypeFormat.STANDARD.readMediaType(text)` |
-  | `MediaType.tryParse(text)` | `MediaTypeFormat.STANDARD.tryReadMediaType(text)` |
-  | `MediaType.isValid(text)` | `MediaTypeFormat.STANDARD.isValid(text)` |
-  | `MediaType.parser()` | `MediaTypeFormat.builder()` |
-  | `MediaTypeParser.ANY` | `MediaTypeFormat.STANDARD` |
-  | `MediaTypeParser.parse(text)`, `parse(text, from, to)` | `MediaTypeFormat.readMediaType`, or `readValue(text, value)` of a value function |
-  | `MediaTypeParser.tryParse(text)` | `MediaTypeFormat.tryReadMediaType`, or `tryReadValue(text, value)` |
-  | `MediaTypeParser.isValid(text)` | `MediaTypeFormat.isValid(text)`, also over a range |
-  | `MediaTypeParser.violation(mediaType)`, an `Optional` of the constraint broken | `MediaTypeFormat.isWritable(mediaType)`, a boolean; what a write breaks is handed to its refusal |
-  | `MediaTypeParser.minLength()`, `maxLength()` | the same on `MediaTypeFormat`, each the `long` in force |
-  | `MediaTypeParser.types()`, `suffixes()` | the same on `MediaTypeFormat`, answering an `Optional` of the list, empty where unset |
-  | `MediaTypeParser.allowParameters()` | `MediaTypeFormat.refuseParameters()`, its negation |
-  | `MediaTypeParser.Builder`, its options | `MediaTypeFormat.Builder`, the same options under the same names, each length a `long`, but `allowParameters(b)`, which is `refuseParameters(!b)` |
-  | `MediaTypeParser.Builder.reading(value, refusal)` | `readValue(text, value)` at the read, and `Builder.readRefusal(refusal)` |
-  | `MediaTypeRefusal<T>` | `MediaTypeFormat.ReadRefusal`, whose methods answer the exception to throw and no value |
-  | `MediaTypeRefusal.throwing()` | `MediaTypeFormat.ReadRefusal.throwing()` |
-  | `MediaTypeRefusal.of(syntax, length, constraint)`, `SyntaxFunction`, `LengthFunction`, `ConstraintFunction` | a `ReadRefusal` of the caller's, each method its own |
-
-  A refusal function that answered a value, a sentinel or a `Boolean`, has no place: a read answers its value or
-  throws, and a caller that wants an answer with no exception asks `tryRead` or `isValid`. `MediaType.of`,
-  `MediaType.isRestrictedName`, `MediaTypeValue` and `HeldMediaTypes` keep their signatures, and the exceptions their
-  names; what changed of the exceptions, and of a value function that answers null, is in the entries below.
-- Breaking: `MediaTypeConstraintException.bound()` answers a `long`, in place of an `int`.
 - `MediaTypeConstraintException.count()` and `AcceptConstraintException.count()`, a `long`: the code points of the text
   a length was held to, of the text read or of the canonical text a write would have written, and -1 where the
   constraint is on the media type. The message of a refusal for a length states the count beside the bound.
-- Breaking: a value function may not answer null: every read through it, `readValue` and `tryReadValue` alike, throws
-  a `NullPointerException` whose message is `the value function answered null`, where the parser's read returned the
-  null and its `tryParse` answered empty. So an empty `tryReadValue` is always a refusal. `AcceptFormat` takes no
-  value function.
-- Breaking: the option `allowParameters`, true where unset, is removed with no alias, and in its place is
-  `refuseParameters(boolean)`, false where unset, with its accessor `refuseParameters()` (ltr8-io/ltr8-http#56). Under
-  true, a media type with a parameter is no text of the format: a `MediaTypeSyntaxException` for the new reason
-  `PARAMETER`, at the parameter's first character, after the `;` and the spaces and tabs that follow it, judged at the
-  first parameter and before any fault of its own. An empty parameter is none, so `text/html;` is read. A fault of the
-  type or the subtype, and the text's length, come first. A write of a `MediaType` with a parameter is refused for
-  `PARAMETER` after its length and before `types` and `suffixes`, through `WriteRefusal.syntax`, handed the canonical
-  text and the index of its first parameter, as a read of that text gives it; a write of a `String` or by parts, as its
-  read refuses it. `PARAMETER` joins `MediaTypeSyntaxException.Reason`, and the constraint `ALLOW_PARAMETERS` is removed
-  from `MediaTypeConstraintException.Constraint`. A caller that set `allowParameters(false)` sets
-  `refuseParameters(true)`, and one that caught the `MediaTypeConstraintException` of `ALLOW_PARAMETERS` catches the
-  `MediaTypeSyntaxException` and matches `PARAMETER`. A format built without the option, or with it false, answers as
-  before.
 
 ## 1.0.0 - 2026-12-17
 

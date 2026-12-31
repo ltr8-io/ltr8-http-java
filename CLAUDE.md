@@ -243,7 +243,9 @@ Each is easy to break silently; the test that holds it is named.
   units, none of one of more than twice it, and between them no further than the answer needs, so a bound of n reads
   at most 2n units (`LengthBoundTest.everyTextIsHeldToItsCodePoints`, `aTextOfUpToItsBoundInUnitsIsNotCounted`,
   `noCharacterIsReadOfATextOfMoreThanTwiceTheBoundInUnits` and `aTextIsCountedNoFurtherThanTheAnswerNeeds`). The
-  README's table states the default and the greatest bound: `theReadmeStatesTheBounds`.
+  README's table states the default and the greatest bound: `theReadmeStatesTheBounds`. Each format's
+  `maxLengthCeiling()` answers the greatest bound from the constant its builder holds `maxLength` to, so the two
+  cannot part: `aFormatAnswersItsCeilingAndATextPastItIsRefusedWithItAsTheBound`.
 - **A character of a text is read by `MediaType.charAt`**, never by the sequence's own method, which is an interface call
   in a program that passes sequences of several types, and several times as slow for a `String` (`CharacterReadTest`, over
   the sources).
@@ -259,8 +261,9 @@ Each is easy to break silently; the test that holds it is named.
   admits none, so `build()` refuses it. `ConfigurableParserTest.anEmptyListAdmitsNoMediaTypeAndBuildsNoFormat`
   and `anyIsAParserWithNoOptionSet`.
 - **Nothing is built for a refused media type**: the text and the options are judged in place before the value
-  function is called. `tryRead`, `isValid` and `isWritable` never call the format's refusal. A value function's null
-  is refused with a `NullPointerException` naming it, by `readValue` and `tryReadValue` alike.
+  function is called. `tryRead`, `isValid` and `isWritable` never call the format's refusal. A value function may not
+  answer null: every read through it, `readValue` and `tryReadValue` alike, throws a `NullPointerException` whose
+  message is `the value function answered null`, so an empty `tryReadValue` is always a refusal.
   `CallerFunctionsTest.theValueFunctionIsNotCalledWhereTheTextIsRefused`,
   `theValueFunctionIsNotCalledWhereAConstraintRefuses`, `theFormsThatStateAVerdictConsultNoRefusal` and
   `tryReadValueMakesItsValueWithTheFunctionGiven`.

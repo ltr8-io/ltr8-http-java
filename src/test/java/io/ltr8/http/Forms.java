@@ -91,6 +91,8 @@ final class Forms {
             aside.put(format + ".builder()", "makes each format the reader asks, by the case's options");
             aside.put(format + ".minLength()", options);
             aside.put(format + ".maxLength()", options);
+            aside.put(format + ".maxLengthCeiling()", "the greatest maxLength, which no case asks; LengthBoundTest "
+                    + "holds it");
         }
         aside.put("MediaTypeFormat.refuseParameters()", options);
         aside.put("MediaTypeFormat.types()", options);

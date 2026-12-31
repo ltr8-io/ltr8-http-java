@@ -249,9 +249,9 @@ class CallerFunctionsTest {
         MediaTypeValue<String> named = (text, from, to, slash, subtypeEnd) -> text.subSequence(from, slash)
                 .toString();
         assertEquals("Text", MediaTypeFormat.STANDARD.readValue("Text/html", named));
-        assertEquals("value, the value function, returned null", assertThrows(NullPointerException.class,
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
                 () -> MediaTypeFormat.STANDARD.readValue("Text/html", (text, from, to, slash, end) -> null))
-                .getMessage(), "a value function's null is refused by name, and not answered");
+                .getMessage(), "a value function's null is refused, and not answered");
     }
 
     /** A refusal may keep why and where, and answer one exception it holds: a read then makes none. */
@@ -360,9 +360,36 @@ class CallerFunctionsTest {
         assertEquals(Optional.empty(), types.tryReadValue("text/json", named));
         assertEquals(Optional.empty(), types.tryReadValue("text", named));
         assertEquals(Optional.empty(), types.tryReadValue("x".repeat(1_025), named));
-        assertEquals("value, the value function, returned null", assertThrows(NullPointerException.class,
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
                 () -> MediaTypeFormat.STANDARD.tryReadValue("text/html", (text, from, to, slash, end) -> (String) null))
                 .getMessage());
+    }
+
+    /**
+     * A value function that answers null is the caller's fault, in every read through it, whole or ranged, over each
+     * type of sequence and under a caller's refusal: the same exception and message, and never an answer, so an empty
+     * {@code tryReadValue} is a refusal and nothing else.
+     */
+    @Test
+    void aValueFunctionThatAnswersNullFailsEveryReadThroughIt() {
+        MediaTypeValue<String> none = (text, from, to, slash, subtypeEnd) -> null;
+        MediaTypeFormat callers = jsonOnly().readRefusal(NOT_CALLED_REFUSAL).build();
+        for (MediaTypeFormat format : List.of(MediaTypeFormat.STANDARD, callers)) {
+            for (CharSequence text : List.<CharSequence>of("<application/json>", new StringBuilder("<application/json>"),
+                    java.nio.CharBuffer.wrap("<application/json>"))) {
+                CharSequence whole = text.subSequence(1, 17);
+                List<Supplier<Object>> reads = List.of(() -> format.readValue(whole, none),
+                        () -> format.readValue(text, 1, 17, none), () -> format.tryReadValue(whole, none),
+                        () -> format.tryReadValue(text, 1, 17, none));
+                for (Supplier<Object> read : reads) {
+                    assertEquals("the value function answered null",
+                            assertThrows(NullPointerException.class, read::get).getMessage());
+                }
+            }
+        }
+        assertEquals(Optional.empty(), callers.tryReadValue("text/json", none), "a refusal is still empty");
+        assertEquals(Optional.empty(), callers.tryReadValue("text", none), "a refusal is still empty");
+        assertEquals(Optional.empty(), callers.tryReadValue("<text/json>", 1, 10, none), "a refusal is still empty");
     }
 
     /** A format holds what its builder held when it was built: a builder changed later builds another. */

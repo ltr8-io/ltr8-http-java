@@ -115,17 +115,18 @@ public final class MediaTypeFormat {
     /**
      * What {@code value} makes of the media type {@code [from, to)} of {@code text} spells, if the options admit it.
      * The text and the options are judged before {@code value} is called, once, so a refused media type is never made;
-     * what it returns or throws is the read's, and it must not return null. {@link HeldMediaTypes} is one such
-     * function.
+     * what it returns or throws is the read's. A value function may not answer null: every read through it,
+     * {@code readValue} and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}. {@link HeldMediaTypes} is one such function.
      *
      * @throws RuntimeException what the format's {@link ReadRefusal} answers, where the text is refused
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null, or naming the value function where
-     *         {@code value} returns null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or where {@code value} answers null, with
+     *         the message {@code the value function answered null}
      */
     @SuppressWarnings("unchecked")
     public <T> T readValue(CharSequence text, int from, int to, MediaTypeValue<T> value) {
-        return (T) made(judged(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), READ));
+        return (T) judged(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), READ);
     }
 
     /** As {@link #readString(CharSequence, int, int)}, of the whole of {@code text}. */
@@ -169,11 +170,13 @@ public final class MediaTypeFormat {
 
     /**
      * What {@link #readValue(CharSequence, int, int, MediaTypeValue)} would answer, or empty where it would refuse the
-     * text. The refusal is not called.
+     * text. The refusal is not called. A value function may not answer null: every read through it, {@code readValue}
+     * and {@code tryReadValue} alike, throws a {@link NullPointerException} whose message is
+     * {@code the value function answered null}. So an empty answer is always a refusal.
      *
      * @throws IndexOutOfBoundsException if the range is not within {@code text}
-     * @throws NullPointerException if {@code text} or {@code value} is null, or naming the value function where
-     *         {@code value} returns null
+     * @throws NullPointerException if {@code text} or {@code value} is null, or where {@code value} answers null, with
+     *         the message {@code the value function answered null}
      */
     public <T> Optional<T> tryReadValue(CharSequence text, int from, int to, MediaTypeValue<T> value) {
         return optional(judged(checked(text, from, to), from, to, Objects.requireNonNull(value, "value"), QUIET));
@@ -354,6 +357,15 @@ public final class MediaTypeFormat {
         return maxLength;
     }
 
+    /**
+     * The largest {@code maxLength} the builder takes, in code points: 8,192, eight times the default. A
+     * {@code MAX_LENGTH} refusal whose {@code bound()} is the format's {@code maxLengthCeiling()} cannot be moved by
+     * raising the option.
+     */
+    public long maxLengthCeiling() {
+        return GREATEST_MAX_LENGTH;
+    }
+
     /** Whether a media type with a parameter is refused, for {@code PARAMETER}: false unless it was given true. */
     public boolean refuseParameters() {
         return refuseParameters;
@@ -462,7 +474,8 @@ public final class MediaTypeFormat {
         }
         Constraint broken = judge(text, from, slash, text, slash + 1, subtypeEnd);
         if (broken == null) {
-            return value.of(text, from, to, slash, subtypeEnd);
+            return Objects.requireNonNull(value.of(text, from, to, slash, subtypeEnd),
+                    "the value function answered null");
         }
         if (mode == QUIET) {
             return REFUSED;
@@ -556,12 +569,7 @@ public final class MediaTypeFormat {
     /** What a quiet read answered, empty where it is refused. */
     @SuppressWarnings("unchecked")
     private static <T> Optional<T> optional(Object answer) {
-        return answer == REFUSED ? Optional.empty() : Optional.of((T) made(answer));
-    }
-
-    /** What a value function made, which is not null. */
-    private static Object made(Object answer) {
-        return Objects.requireNonNull(answer, "value, the value function, returned null");
+        return answer == REFUSED ? Optional.empty() : Optional.of((T) answer);
     }
 
     /**

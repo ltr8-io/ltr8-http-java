@@ -481,7 +481,7 @@ class FormatTest {
             assertEquals(Optional.empty(), format.tryReadValue(refused, 0, refused.length(), NOT_MADE), refused);
         }
         assertEquals(Optional.of("text/html"), format.tryReadString("text/html"));
-        assertEquals("value, the value function, returned null", assertThrows(NullPointerException.class,
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
                 () -> format.tryReadValue("text/html", (text, from, to, slash, end) -> null)).getMessage());
     }
 
@@ -498,7 +498,7 @@ class FormatTest {
         assertThrows(MediaTypeConstraintException.class, () -> format.readValue("text/html", subtype));
         assertThrows(MediaTypeSyntaxException.class, () -> format.readValue("text/json;x", subtype));
         assertEquals(1, calls.get(), "no value function is called for a refused text");
-        assertEquals("value, the value function, returned null", assertThrows(NullPointerException.class,
+        assertEquals("the value function answered null", assertThrows(NullPointerException.class,
                 () -> format.readValue("a/json", (text, from, to, slash, end) -> null)).getMessage());
         MediaType held = HeldMediaTypes.COMMON.mediaTypes().iterator().next();
         assertSame(held, MediaTypeFormat.STANDARD.readValue(held.toString().toUpperCase(java.util.Locale.ROOT),

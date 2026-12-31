@@ -225,6 +225,81 @@ class LengthBoundTest {
                 exact.isValid("text/html;")));
     }
 
+    /**
+     * Each format answers the largest {@code maxLength} its builder takes, whatever its options; the builder takes that
+     * and refuses one more; and a text of one code point more than the ceiling, under a {@code maxLength} at it, is
+     * refused with the ceiling as its bound, by the library's refusal and to a caller's.
+     */
+    @Test
+    void aFormatAnswersItsCeilingAndATextPastItIsRefusedWithItAsTheBound() {
+        List<MediaTypeFormat> mediaTypes = List.of(MediaTypeFormat.STANDARD, MediaTypeFormat.builder().maxLength(5)
+                .build(), MediaTypeFormat.builder().types("text").suffixes("json").refuseParameters(true).build());
+        for (MediaTypeFormat format : mediaTypes) {
+            assertEquals(8_192L, format.maxLengthCeiling());
+        }
+        for (AcceptFormat format : List.of(AcceptFormat.STANDARD, AcceptFormat.builder().maxLength(5).build())) {
+            assertEquals(8_192L, format.maxLengthCeiling());
+        }
+        long ceiling = MediaTypeFormat.STANDARD.maxLengthCeiling();
+        MediaTypeFormat widest = MediaTypeFormat.builder().maxLength(ceiling).build();
+        assertEquals(ceiling, widest.maxLength());
+        assertEquals("maxLength is 8193, and is from 1 to 8192", refused(MediaTypeFormat.builder().maxLength(ceiling + 1)));
+        long acceptCeiling = AcceptFormat.STANDARD.maxLengthCeiling();
+        AcceptFormat widestAccept = AcceptFormat.builder().maxLength(acceptCeiling).build();
+        assertEquals(acceptCeiling, widestAccept.maxLength());
+        assertEquals("maxLength is 8193, and is from 1 to 8192", assertThrows(IllegalArgumentException.class,
+                () -> AcceptFormat.builder().maxLength(acceptCeiling + 1).build()).getMessage());
+
+        String past = PAIR.repeat((int) ceiling + 1);
+        MediaTypeConstraintException read = assertThrows(MediaTypeConstraintException.class,
+                () -> widest.readMediaType(past));
+        assertEquals(List.of(Constraint.MAX_LENGTH, ceiling, ceiling + 1), List.of(read.constraint(), read.bound(),
+                read.count()));
+        MediaTypeConstraintException written = assertThrows(MediaTypeConstraintException.class,
+                () -> widest.write(new StringBuilder(), past));
+        assertEquals(List.of(Constraint.MAX_LENGTH, ceiling, ceiling + 1), List.of(written.constraint(),
+                written.bound(), written.count()));
+        assertEquals(MediaTypeSyntaxException.class, assertThrows(MediaTypeParserException.class,
+                () -> widest.readMediaType(PAIR.repeat((int) ceiling))).getClass(), "the ceiling itself is within");
+        long[] handed = new long[2];
+        MediaTypeFormat callers = MediaTypeFormat.builder().maxLength(ceiling).readRefusal(
+                new MediaTypeFormat.ReadRefusal() {
+                    @Override
+                    public RuntimeException syntax(CharSequence text, int from, int to, MediaTypeFormat format,
+                            MediaTypeSyntaxException.Reason reason, int index) {
+                        throw new AssertionError(reason);
+                    }
+
+                    @Override
+                    public RuntimeException length(CharSequence text, int from, int to, MediaTypeFormat format,
+                            Constraint constraint, long count, long bound) {
+                        handed[0] = count;
+                        handed[1] = bound;
+                        return new IllegalStateException();
+                    }
+
+                    @Override
+                    public RuntimeException constraint(CharSequence text, int from, int to, MediaTypeFormat format,
+                            Constraint constraint, int slash, int subtypeEnd) {
+                        throw new AssertionError(constraint);
+                    }
+                }).build();
+        assertThrows(IllegalStateException.class, () -> callers.readMediaType(past));
+        assertEquals(List.of(ceiling + 1, callers.maxLengthCeiling()), List.of(handed[0], handed[1]));
+
+        String acceptPast = PAIR.repeat((int) acceptCeiling + 1);
+        AcceptConstraintException accept = assertThrows(AcceptConstraintException.class,
+                () -> widestAccept.readAccept(acceptPast));
+        assertEquals(List.of(AcceptConstraintException.Constraint.MAX_LENGTH, acceptCeiling, acceptCeiling + 1),
+                List.of(accept.constraint(), accept.bound(), accept.count()));
+        AcceptConstraintException range = assertThrows(AcceptConstraintException.class,
+                () -> widestAccept.readMediaRange(acceptPast));
+        assertEquals(List.of(acceptCeiling, acceptCeiling + 1), List.of(range.bound(), range.count()));
+        AcceptConstraintException acceptWritten = assertThrows(AcceptConstraintException.class,
+                () -> widestAccept.write(new StringBuilder(), acceptPast));
+        assertEquals(List.of(acceptCeiling, acceptCeiling + 1), List.of(acceptWritten.bound(), acceptWritten.count()));
+    }
+
     private static String refused(MediaTypeFormat.Builder builder) {
         return assertThrows(IllegalArgumentException.class, builder::build).getMessage();
     }
@@ -262,6 +337,8 @@ class LengthBoundTest {
         int most = number(rows.get(0)[3]);
         assertTrue(MediaTypeFormat.builder().maxLength(most).build().isValid("a/b;c=" + "d".repeat(most - 6)));
         refused(MediaTypeFormat.builder().maxLength(most + 1));
+        assertEquals(List.of((long) most, (long) acceptMost), List.of(MediaTypeFormat.STANDARD.maxLengthCeiling(),
+                AcceptFormat.STANDARD.maxLengthCeiling()), "the README's At most is each format's ceiling");
         assertTrue(readme.contains("A text of more than " + rows.get(0)[2].strip() + " code points is refused for its"));
     }
 

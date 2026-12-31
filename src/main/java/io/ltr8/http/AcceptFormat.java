@@ -330,6 +330,15 @@ public final class AcceptFormat {
         return maxLength;
     }
 
+    /**
+     * The largest {@code maxLength} the builder takes, in code points: 8,192, eight times the default. A
+     * {@code MAX_LENGTH} refusal whose {@code bound()} is the format's {@code maxLengthCeiling()} cannot be moved by
+     * raising the option.
+     */
+    public long maxLengthCeiling() {
+        return GREATEST_MAX_LENGTH;
+    }
+
     private static long writtenLength(Accept accept) {
         List<MediaRange> ranges = accept.ranges();
         long length = ranges.isEmpty() ? 0 : 2L * (ranges.size() - 1);

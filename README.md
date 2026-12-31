@@ -144,9 +144,11 @@ The options are `maxLength`, from 1 to the table's At most, and `minLength`, whi
 `long`, and each accessor answers the bound in force as a `long`: `maxLength()` 1,024 and `minLength()` 0 where none
 was given. Any other `maxLength`, a negative `minLength`, or one greater than
 `maxLength` is refused by `build()` with an `IllegalArgumentException`. There is no way to say no bound: a text longer
-than 8,192 code points takes a reader of the caller's own. **A value holds no bound**, so `toString()` may give a text
-longer than a read takes. A format's write holds the text it would write to the format's bound, as its read does, and
-`isWritable` says whether the write would take it.
+than 8,192 code points takes a reader of the caller's own. `maxLengthCeiling()` answers that greatest `maxLength`, a
+`long`, of either format, and `build()` holds the option to the same figure. A `MAX_LENGTH` refusal whose `bound()` is
+the format's `maxLengthCeiling()` cannot be moved by raising the option. **A value holds no bound**, so `toString()`
+may give a text longer than a read takes. A format's write holds the text it would write to the format's bound, as its
+read does, and `isWritable` says whether the write would take it.
 
 `FieldGrammar` holds no text to a length, and each of its questions takes time linear in the text. A question that
 answers whether, or an index, builds nothing and reads each character once at most, but the list's two:
@@ -292,17 +294,19 @@ own judging does. `isWritable(text)` is true exactly where `write(sink, text)` w
 answers. A caller who wants what a write breaks writes, and its refusal is handed it. A format's option accessors
 answer what holds in it: `minLength()` and `maxLength()` the bounds in force, the defaults included, and
 `refuseParameters()` its boolean, false unless it was given true; and, where an unset option is no restriction,
-`types()` and `suffixes()` an `Optional` of the list, each empty where it was not set.
+`types()` and `suffixes()` an `Optional` of the list, each empty where it was not set. `maxLengthCeiling()` answers
+the greatest `maxLength` the builder takes, 8,192.
 
 ## The caller's functions
 
 The library scans and judges; the caller can decide what is built, at the read, and what is thrown, on the builder.
 `readValue(text, value)` takes a `MediaTypeValue<T>`, which makes the result from the text and the ranges of its
 components (the type is `[from, slash)`, the subtype `[slash + 1, subtypeEnd)`, the parameters `[subtypeEnd, to)`),
-and returns its `T`, which must not be null: a value function that returns null makes `readValue` and
-`tryReadValue` throw a `NullPointerException` that names it. The text and the options are judged in place before the
-value function is called, so a refused media type is never built. `MediaType::of` is one value function and
-`HeldMediaTypes` another ([below](#held-media-types)). `tryReadValue` answers a refusal empty.
+and returns its `T`. A value function may not answer null: every read through it, `readValue` and `tryReadValue`
+alike, throws a `NullPointerException` whose message is `the value function answered null`. The text and the options
+are judged in place before the value function is called, so a refused media type is never built. `MediaType::of` is
+one value function and `HeldMediaTypes` another ([below](#held-media-types)). `tryReadValue` answers a refusal empty,
+and only a refusal. `AcceptFormat` takes no value function.
 
 A `MediaTypeFormat.ReadRefusal`, given to the builder by `readRefusal`, answers the exception a read throws: for text
 that is not a media type, with the reason and the index `MediaTypeSyntaxException` would carry; for text of a length the

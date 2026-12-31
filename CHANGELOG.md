@@ -3,7 +3,7 @@
 What each version of `ltr8-http` changed. Its `MAJOR.MINOR` is the project's, the same in every port; its patch
 is this port's own.
 
-## Unreleased
+## 1.1.0 - YYYY-MM-DD
 
 - `FieldGrammar`: RFC 9110 section 5's grammar of a field, as questions. `isTchar`, `isToken`, `tokenEnd` and
   `tokenStart` of a token; `isOwsChar`, `owsEnd` and `owsStart` of a field's whitespace, a space and a tab;
